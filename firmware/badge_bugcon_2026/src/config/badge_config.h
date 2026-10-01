@@ -1,0 +1,142 @@
+/**
+ * @file badge_config.h
+ * @brief Configuración centralizada del Badge BugCon 2026.
+ *
+ * ÚNICO lugar donde viven los pines, direcciones I²C, frecuencias, tiempos
+ * y constantes del sistema. Ningún módulo debe tener números "mágicos" de
+ * hardware: si cambia una revisión de la PCB, solo se edita este archivo.
+ *
+ * Fuente de los pines: firmware/Badge_Bugcon_2026_conexiones.md (§2.5 y §4),
+ * extraído del esquema hardware/Badge_Bugcon_2026.kicad_sch.
+ *
+ * Los valores marcados con "VERIFICAR" no están definidos en el esquema y
+ * deben confirmarse con el datasheet o en la placa real.
+ */
+#pragma once
+
+#include <Arduino.h>
+
+namespace cfg {
+
+// ---------------------------------------------------------------------------
+// Identificación del firmware
+// ---------------------------------------------------------------------------
+namespace fw {
+constexpr const char *NAME = "Badge BugCon 2026";
+constexpr const char *VERSION = "0.1.0";
+} // namespace fw
+
+// ---------------------------------------------------------------------------
+// Mapa de pines del ESP32-S3-MINI-1 (U4)
+// ---------------------------------------------------------------------------
+namespace pins {
+// Bus compartido: las MISMAS líneas son I²C (LIS2DH, SAO) y SPI de la e-paper.
+// Ver drivers/shared_bus.h. Pull-ups externos R10/R7 de 4.7 kΩ.
+constexpr int8_t BUS_SDA = 15; // /SDA  -> I²C SDA  | SPI MOSI (J4.11)
+constexpr int8_t BUS_SCL = 16; // /SCL  -> I²C SCL  | SPI SCK  (J4.12)
+
+// Acelerómetro LIS2DH (U10)
+constexpr int8_t ACCEL_INT1 = 6; // /INT1, salida push-pull activa en alto
+
+// Pantalla e-paper (J4, FPC 24 pines, BS1 = GND -> SPI de 4 hilos)
+constexpr int8_t EPD_CS = 1;    // /CS#   activo en bajo
+constexpr int8_t EPD_DC = 2;    // /D/C#  0 = comando, 1 = datos
+constexpr int8_t EPD_RST = 13;  // /RES#  activo en bajo
+constexpr int8_t EPD_BUSY = 4;  // /BUSY  salida del panel
+constexpr int8_t EPD_POWER = 5; // /ePaper_on, solo útil con JP1 en 2-3
+
+// Botones (sin pull-up externo, activos en bajo, 0.1 µF a GND)
+constexpr int8_t BTN_UP = 7;
+constexpr int8_t BTN_DOWN = 8;
+constexpr int8_t BTN_LEFT = 9;
+constexpr int8_t BTN_RIGHT = 10;
+constexpr int8_t BTN_A = 12;
+constexpr int8_t BTN_B = 11;
+constexpr int8_t BTN_BOOT = 0; // Strapping; usable como botón tras el arranque
+
+// LEDs WS2812E-1313 (D6..D11), R11 de 470 Ω en serie
+constexpr int8_t LED_DATA = 21;
+
+// Infrarrojo
+constexpr int8_t IR_RX = 17; // TSOP34436, salida activa en bajo
+constexpr int8_t IR_TX = 18; // Gate de Q3, activo en alto
+} // namespace pins
+
+// ---------------------------------------------------------------------------
+// Bus compartido I²C / SPI
+// ---------------------------------------------------------------------------
+namespace bus {
+constexpr uint32_t I2C_FREQ_HZ = 400000; // Fast-mode; LIS2DH soporta 400 kHz
+constexpr uint16_t I2C_TIMEOUT_MS = 50;
+constexpr uint32_t LOCK_TIMEOUT_MS = 200; // Espera máxima para tomar el bus
+} // namespace bus
+
+// ---------------------------------------------------------------------------
+// Acelerómetro LIS2DH
+// ---------------------------------------------------------------------------
+namespace accel {
+// SDO/SA0 está sin conectar (ver §12 del documento de conexiones), así que la
+// dirección se detecta en tiempo de ejecución probando ambas.
+constexpr uint8_t I2C_ADDRESSES[] = {0x19, 0x18};
+constexpr uint8_t WHO_AM_I_VALUE = 0x33;
+constexpr uint16_t MOTION_THRESHOLD_MG = 250; // Umbral de la interrupción INT1
+} // namespace accel
+
+// ---------------------------------------------------------------------------
+// Pantalla e-paper
+// ---------------------------------------------------------------------------
+namespace epaper {
+constexpr uint32_t SPI_FREQ_HZ =
+    4000000;                     // Conservador por los pull-ups del bus
+constexpr uint16_t WIDTH = 122;  // VERIFICAR: modelo de panel no definido
+constexpr uint16_t HEIGHT = 250; // VERIFICAR: modelo de panel no definido
+constexpr uint8_t BUSY_ACTIVE_LEVEL =
+    HIGH; // VERIFICAR: SSD16xx = alto mientras trabaja
+constexpr bool USE_POWER_PIN = false; // true solo si JP1 se puentea en 2-3
+constexpr uint32_t RESET_PULSE_MS = 10;
+constexpr uint32_t BUSY_TIMEOUT_MS = 5000;
+constexpr uint32_t POLL_PERIOD_MS = 20;
+} // namespace epaper
+
+// ---------------------------------------------------------------------------
+// Botones
+// ---------------------------------------------------------------------------
+namespace buttons {
+constexpr uint32_t POLL_PERIOD_MS = 5;
+constexpr uint32_t DEBOUNCE_MS = 25;
+constexpr uint32_t LONG_PRESS_MS = 800;
+} // namespace buttons
+
+// ---------------------------------------------------------------------------
+// LEDs WS2812E
+// ---------------------------------------------------------------------------
+namespace leds {
+constexpr size_t COUNT = 6;
+constexpr uint8_t DEFAULT_BRIGHTNESS = 32; // 0-255; limita consumo del LDO
+constexpr uint32_t RMT_RESOLUTION_HZ = 10000000; // 1 tick = 100 ns
+} // namespace leds
+
+// ---------------------------------------------------------------------------
+// Infrarrojo
+// ---------------------------------------------------------------------------
+namespace ir {
+constexpr uint32_t CARRIER_HZ = 36000;   // Igual que el TSOP34436
+constexpr uint8_t CARRIER_DUTY = 85;     // ~33 % con resolución de 8 bits
+constexpr size_t MAX_PULSES = 128;       // Duraciones guardadas por trama
+constexpr uint32_t FRAME_GAP_US = 10000; // Silencio que cierra una trama
+constexpr uint32_t POLL_PERIOD_MS = 5;
+} // namespace ir
+
+// ---------------------------------------------------------------------------
+// Sistema: eventos, planificador y depuración
+// ---------------------------------------------------------------------------
+namespace sys {
+constexpr uint32_t SERIAL_BAUD = 115200;
+constexpr size_t EVENT_QUEUE_LENGTH = 32;
+constexpr size_t MAX_SUBSCRIBERS = 24;
+constexpr size_t MAX_SCHEDULED_TASKS = 12;
+constexpr size_t EVENTS_PER_LOOP =
+    8; // Eventos despachados por vuelta de loop()
+} // namespace sys
+
+} // namespace cfg
