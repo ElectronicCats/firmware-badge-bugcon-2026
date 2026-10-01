@@ -17,8 +17,10 @@ constexpr size_t COUNT = static_cast<size_t>(Id::Count);
 // Mismo orden que el enum Id.
 constexpr int8_t PINS[COUNT] = {cfg::pins::BTN_UP,   cfg::pins::BTN_DOWN,
                                 cfg::pins::BTN_LEFT, cfg::pins::BTN_RIGHT,
-                                cfg::pins::BTN_A,    cfg::pins::BTN_B};
-constexpr const char *NAMES[COUNT] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B"};
+                                cfg::pins::BTN_A,    cfg::pins::BTN_B,
+                                cfg::pins::BTN_BOOT};
+constexpr const char *NAMES[COUNT] = {"UP", "DOWN", "LEFT", "RIGHT",
+                                      "A",  "B",    "BOOT"};
 
 struct State {
   bool raw;           // Última lectura cruda
