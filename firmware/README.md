@@ -1,0 +1,180 @@
+# Firmware — Badge BugCon 2026
+
+Arquitectura base del firmware para el badge basado en **ESP32-S3-MINI-1-N8**.
+Se compila con `arduino-cli` y no usa bibliotecas de terceros: solo el core
+oficial `esp32:esp32` (Wire, SPI, RMT, LEDC y FreeRTOS).
+
+La referencia de hardware es [Badge_Bugcon_2026_conexiones.md](Badge_Bugcon_2026_conexiones.md).
+
+## Estructura
+
+```
+firmware/
+├── Badge_Bugcon_2026_conexiones.md   Conexiones del esquema (fuente de los pines)
+├── scripts/
+│   ├── bootstrap.sh                  Instala arduino-cli y el core esp32:esp32
+│   ├── compile.sh                    Compila con el perfil 'badge' → build/
+│   ├── flash.sh                      Compila, detecta el puerto, carga y monitorea
+│   └── lib.sh                        Funciones comunes (no se ejecuta solo)
+├── build/                            Binarios generados (ignorado por git)
+└── badge_bugcon_2026/                Sketch (la carpeta y el .ino deben llamarse igual)
+    ├── badge_bugcon_2026.ino         setup()/loop(): arranque e integración
+    ├── sketch.yaml                   FQBN por defecto y perfil reproducible
+    └── src/                          arduino-cli compila src/ de forma recursiva
+        ├── config/
+        │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
+        ├── core/
+        │   ├── events.h              Catálogo de eventos
+        │   ├── event_bus.h/.cpp      Publicar/suscribir sobre una cola de FreeRTOS
+        │   └── scheduler.h/.cpp      Planificador cooperativo de tareas periódicas
+        ├── drivers/
+        │   └── shared_bus.h/.cpp     Árbitro del bus compartido I²C / SPI
+        ├── sensors/
+        │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
+        ├── peripherals/
+        │   ├── buttons.h/.cpp        6 botones con antirrebote y pulsación larga
+        │   ├── leds.h/.cpp           6 × WS2812E-1313 vía RMT
+        │   ├── epaper.h/.cpp         Transporte SPI de la e-paper (SSD16xx)
+        │   ├── ir_receiver.h/.cpp    TSOP34436, captura de tiempos por ISR
+        │   └── ir_transmitter.h/.cpp LED IR con portadora de 36 kHz (LEDC)
+        └── utils/
+            └── log.h                 Macros LOG_E/W/I/D con nivel en compilación
+```
+
+## Capas y reglas de dependencia
+
+```
+  .ino (aplicación) ──suscribe──►  core/event_bus  ◄──publica── sensors/, peripherals/
+        │                                                              │
+        └──registra update()──►  core/scheduler                        ▼
+                                                              drivers/shared_bus
+                                                                       │
+                                               config/badge_config.h ◄─┘ (todos lo leen)
+```
+
+1. **Los módulos de hardware no se incluyen entre sí.** Se comunican publicando
+   eventos; la aplicación decide qué hacer con ellos.
+2. **Las ISRs solo publican** (`event_bus::publishFromISR`). Ningún acceso a I²C,
+   SPI o Serial dentro de una interrupción.
+3. **Nadie usa `Wire` o `SPI` directamente**: siempre `shared_bus::acquire()` /
+   `release()`.
+4. **Los `update()` no bloquean.** Las operaciones largas (refresco de la e-paper)
+   se inician y su fin llega como evento (`DisplayRefreshDone`).
+5. **Ningún número de hardware fuera de `badge_config.h`.**
+
+### Interfaz de cada módulo
+
+Cada módulo es un `namespace` con funciones libres (el hardware es único, no hace
+falta instanciar objetos):
+
+| Función    | Propósito                                                       |
+|------------|-----------------------------------------------------------------|
+| `init()`   | Configura el periférico; devuelve `false` si falla              |
+| `update()` | Trabajo periódico no bloqueante (solo si el módulo lo necesita) |
+| resto      | Operaciones de lectura/escritura propias del dispositivo        |
+
+### Eventos
+
+| Evento               | Origen            | `source`       | `value`                   |
+|----------------------|-------------------|----------------|---------------------------|
+| `ButtonPressed`      | buttons           | `buttons::Id`  | 0                         |
+| `ButtonReleased`     | buttons           | `buttons::Id`  | ms presionado             |
+| `ButtonLongPress`    | buttons           | `buttons::Id`  | ms presionado             |
+| `MotionDetected`     | accelerometer ISR | 0              | 0                         |
+| `IrFrameReceived`    | ir_receiver       | 0              | duraciones capturadas     |
+| `DisplayRefreshDone` | epaper            | 0              | ms que tardó el refresco  |
+
+## Compilar y cargar
+
+Todo se hace con los scripts de [scripts/](scripts/), desde `firmware/`. Usan el
+perfil `badge` de `sketch.yaml`, así que la versión del core es siempre la fijada
+ahí.
+
+### 1. Preparar el entorno (una sola vez)
+
+```bash
+./scripts/bootstrap.sh
+```
+
+Instala `arduino-cli` en `~/.local/bin` si falta, agrega el índice de placas de
+Espressif e instala `esp32:esp32` en la versión de `sketch.yaml`. En Linux avisa
+si tu usuario no está en el grupo `dialout`/`uucp`. Es idempotente; además,
+`compile.sh` y `flash.sh` lo ofrecen automáticamente si detectan que falta algo.
+
+### 2. Compilar
+
+```bash
+./scripts/compile.sh                 # compila → build/
+./scripts/compile.sh -L 4            # con logs de depuración
+./scripts/compile.sh --clean         # recompila desde cero
+./scripts/compile.sh -o ~/builds     # además copia los .bin a ~/builds
+```
+
+| Opción                  | Efecto                                                          |
+|-------------------------|-----------------------------------------------------------------|
+| `-L, --log-level <0-4>` | Nivel de log (0 = nada … 4 = debug); por defecto, el de `log.h` |
+| `-o, --output <dir>`    | Copia `<sketch>.ino.merged.bin` (se graba en `0x0`) y `<sketch>.ino.bin` |
+| `--clean`               | Descarta la caché de compilación                                |
+| `-v, --verbose`         | Salida detallada del compilador                                 |
+| `-y, --yes`             | No pide confirmación                                            |
+
+La imagen completa exportada con `-o` se puede grabar sin `arduino-cli`:
+
+```bash
+esptool --chip esp32s3 write-flash 0x0 ~/builds/badge_bugcon_2026.ino.merged.bin
+```
+
+### 3. Cargar y monitorear
+
+```bash
+./scripts/flash.sh                   # compila, autodetecta el puerto y carga
+./scripts/flash.sh -m                # carga y abre el monitor serie
+./scripts/flash.sh -n                # carga el último build sin recompilar
+./scripts/flash.sh -p /dev/ttyACM1   # fuerza un puerto
+./scripts/flash.sh -L 4 -m           # logs de depuración + monitor
+```
+
+| Opción                  | Efecto                                                     |
+|-------------------------|------------------------------------------------------------|
+| `-p, --port <puerto>`   | Puerto serie del badge (autodetectado si se omite)         |
+| `-m, --monitor`         | Abre el monitor serie tras cargar (baudios de `badge_config.h`) |
+| `-n, --no-build`        | Usa los binarios de `build/` (incompatible con `-L` y `--clean`) |
+| `-L, --log-level <0-4>` | Nivel de log al compilar                                   |
+| `--clean`               | Recompila desde cero                                       |
+| `-v, --verbose`         | Salida detallada de compilación y carga                    |
+| `-y, --yes`             | No pide confirmación                                       |
+
+Cualquier script muestra su ayuda con `-h`.
+
+El badge usa el USB nativo del ESP32-S3 (Hardware CDC). Si la carga falla,
+mantener **BOOT** (SW2), pulsar y soltar **RESET** (SW3), soltar BOOT y volver a
+ejecutar `flash.sh`; después de cargar en modo bootloader, pulsar **RESET** para
+arrancar el firmware.
+
+> El nivel de log se pasa con `build.defines`, no con `build.extra_flags`:
+> sobrescribir este último borra los flags de USB CDC que el core pone para el
+> ESP32-S3. Si compilas a mano con `arduino-cli`, usa
+> `--build-property "build.defines=-DBADGE_LOG_LEVEL=4"`.
+
+## Cómo agregar un módulo
+
+1. Crear `src/<capa>/<modulo>.h/.cpp` con `init()` y, si hace falta, `update()`.
+2. Agregar sus pines y constantes a `badge_config.h`.
+3. Si genera eventos, añadirlos a `core/events.h`.
+4. En el `.ino`: una línea en `MODULES[]`, su `scheduler::add()` y las suscripciones.
+
+## Puntos de hardware a verificar
+
+Afectan directamente al firmware (detalle en §12 del documento de conexiones):
+
+- **Bus compartido:** IO15/IO16 son I²C (LIS2DH, SAO) y SPI de la e-paper a la vez.
+  `shared_bus` alterna los periféricos; verificar con osciloscopio que el tráfico
+  SPI no altere a los dispositivos I²C.
+- **LIS2DH:** SDO/SA0 y CS están sin conectar. El driver detecta la dirección
+  (0x19 o 0x18) en tiempo de ejecución; si CS queda flotando, el modo I²C puede
+  no habilitarse.
+- **E-paper:** el modelo del panel no está en el esquema. `WIDTH`, `HEIGHT`,
+  `BUSY_ACTIVE_LEVEL` y la secuencia de inicialización están marcados como
+  `VERIFICAR` / `TODO(panel)`.
+- **Botones:** sin pull-up externo; `buttons::init()` habilita los internos.
+- **IR TX:** ~6 mA por R12 = 330 Ω; alcance corto.
