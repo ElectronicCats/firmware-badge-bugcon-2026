@@ -125,7 +125,50 @@ constexpr uint8_t CARRIER_DUTY = 85;     // ~33 % con resolución de 8 bits
 constexpr size_t MAX_PULSES = 128;       // Duraciones guardadas por trama
 constexpr uint32_t FRAME_GAP_US = 10000; // Silencio que cierra una trama
 constexpr uint32_t POLL_PERIOD_MS = 5;
+
+// Símbolos BugBeam (borrador de §3.4 del plan). Valores iniciales: F3.2 los
+// fija tras caracterizar el TSOP en placa. VERIFICAR.
+constexpr uint16_t BEAM_LEADER_MARK_US = 2400;
+constexpr uint16_t BEAM_LEADER_SPACE_US = 1200;
+constexpr uint16_t BEAM_BIT_MARK_US = 350;
+constexpr uint16_t BEAM_ZERO_SPACE_US = 400;
+constexpr uint16_t BEAM_ONE_SPACE_US = 1100;
+// Umbrales de decodificación (a medio camino entre los símbolos).
+constexpr uint16_t BEAM_LEADER_MIN_MARK_US = 1800;
+constexpr uint16_t BEAM_ONE_MIN_SPACE_US = 750;
+// El TSOP necesita ráfagas de >= 10 ciclos (~280 µs a 36 kHz): algo mucho
+// más corto es ruido (útil para evaluar la falta de C24, H-7).
+constexpr uint16_t GLITCH_MAX_US = 150;
 } // namespace ir
+
+// ---------------------------------------------------------------------------
+// Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
+// ---------------------------------------------------------------------------
+namespace bringup {
+constexpr uint32_t POLL_PERIOD_MS = 10;
+constexpr size_t COMMAND_MAX = 64; // Longitud máxima de un comando
+constexpr uint32_t BUTTON_TEST_MS = 30000;
+constexpr uint32_t LED_STEP_MS = 400;
+constexpr uint32_t CONFIRM_TIMEOUT_MS =
+    15000; // Confirmación visual del operador
+constexpr uint32_t MOTION_TEST_MS = 5000;
+// |g| esperado con el badge en reposo (± 20 %).
+constexpr int32_t GRAVITY_MIN_MG = 800;
+constexpr int32_t GRAVITY_MAX_MG = 1200;
+// Criterio de F1: 10 000 transacciones alternadas I²C/SPI sin glitches.
+constexpr uint32_t BUS_STRESS_CYCLES = 10000;
+constexpr uint32_t BUS_SLICE_MS = 20; // Tiempo máximo por vuelta del scheduler
+// Refresco completo aceptable. Muy rápido = BUSY no funciona; muy lento =
+// BUSY/RST defectuoso (lección del keychain: ~1.6 s). VERIFICAR con el panel.
+constexpr uint32_t EPD_REFRESH_MIN_MS = 300;
+constexpr uint32_t EPD_REFRESH_MAX_MS = 4000;
+constexpr uint32_t IR_RX_TEST_MS = 20000;
+constexpr uint32_t IR_TX_FRAMES = 20;
+constexpr uint32_t IR_TX_PERIOD_MS = 250;
+// Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este
+// tiempo para desconectarlo antes de dormir y medir en J1.
+constexpr uint32_t PWR_UNPLUG_DELAY_MS = 10000;
+} // namespace bringup
 
 // ---------------------------------------------------------------------------
 // Sistema: eventos, planificador y depuración
