@@ -31,6 +31,7 @@ constexpr uint8_t DEEP_SLEEP_MODE1 = 0x01;
 constexpr size_t CHUNK_BYTES = 64;
 constexpr uint32_t BUSY_SETTLE_MS =
     10; // BUSY tarda en subir tras MASTER_ACTIVATION
+constexpr uint32_t DIAG_AFTER_RESET_MS = 50; // Igual que el DBG del keychain
 
 const SPISettings spiSettings(cfg::epaper::SPI_FREQ_HZ, MSBFIRST, SPI_MODE0);
 
@@ -173,5 +174,18 @@ void update() {
 }
 
 bool sleep() { return sendCommand(cmd::DEEP_SLEEP, &DEEP_SLEEP_MODE1, 1); }
+
+BusyDiag diagnoseBusy() {
+  BusyDiag diag;
+  diag.idle = digitalRead(cfg::pins::EPD_BUSY);
+  pinMode(cfg::pins::EPD_BUSY, INPUT_PULLDOWN);
+  delay(2);
+  diag.pulldown = digitalRead(cfg::pins::EPD_BUSY);
+  pinMode(cfg::pins::EPD_BUSY, INPUT);
+  hardwareReset();
+  delay(DIAG_AFTER_RESET_MS);
+  diag.afterReset = digitalRead(cfg::pins::EPD_BUSY);
+  return diag;
+}
 
 } // namespace epaper

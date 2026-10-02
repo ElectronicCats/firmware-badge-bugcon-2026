@@ -56,6 +56,20 @@ void update();
 /** Pone el controlador en sueño profundo (requiere reset para despertar). */
 bool sleep();
 
+/** Niveles leídos del pin BUSY (diagnóstico `DBG` del keychain). */
+struct BusyDiag {
+  int idle;       // En reposo, tal cual
+  int pulldown;   // Con pull-down interno: detecta el pin flotando
+  int afterReset; // Tras un pulso de reset: debe quedar en nivel inactivo
+};
+
+/**
+ * Diagnóstico del cableado de BUSY y RES#. BUSY en nivel activo en reposo es
+ * normal si el panel está en deep sleep; solo es falla si sigue activo
+ * después del reset. Deja el panel reseteado: llamar a init() antes de usarlo.
+ */
+BusyDiag diagnoseBusy();
+
 /** Bytes que ocupa un plano de 1 bit por píxel. */
 constexpr size_t frameSize(uint16_t width, uint16_t height) {
   return static_cast<size_t>((width + 7) / 8) * height;
