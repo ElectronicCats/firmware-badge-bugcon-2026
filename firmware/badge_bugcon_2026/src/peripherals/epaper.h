@@ -59,7 +59,7 @@ bool sleep();
 /** Niveles leídos del pin BUSY (diagnóstico `DBG` del keychain). */
 struct BusyDiag {
   int idle;       // En reposo, tal cual
-  int pulldown;   // Con pull-down interno: detecta el pin flotando
+  bool floating;  // Sigue a los pull internos: no hay panel en J4
   int afterReset; // Tras un pulso de reset: debe quedar en nivel inactivo
 };
 

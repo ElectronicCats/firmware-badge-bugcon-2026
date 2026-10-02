@@ -53,6 +53,20 @@ bool transfer(uint8_t dc, const uint8_t *data, size_t length) {
   return true;
 }
 
+// BUSY va directo a J4, sin resistencia externa (documento de conexiones).
+// Con panel, el controlador lo maneja; si sigue a los pull internos, está
+// flotando: no hay panel o el FPC está mal insertado.
+bool busyFloating() {
+  pinMode(cfg::pins::EPD_BUSY, INPUT_PULLUP);
+  delay(1);
+  const int up = digitalRead(cfg::pins::EPD_BUSY);
+  pinMode(cfg::pins::EPD_BUSY, INPUT_PULLDOWN);
+  delay(1);
+  const int down = digitalRead(cfg::pins::EPD_BUSY);
+  pinMode(cfg::pins::EPD_BUSY, INPUT);
+  return up == HIGH && down == LOW;
+}
+
 } // namespace
 
 bool init() {
@@ -67,6 +81,12 @@ bool init() {
     pinMode(cfg::pins::EPD_POWER, OUTPUT);
     digitalWrite(cfg::pins::EPD_POWER, HIGH);
     delay(cfg::epaper::RESET_PULSE_MS);
+  }
+
+  // Sin esto, un BUSY flotante se lee como "libre" y init() pasaría sin panel.
+  if (busyFloating()) {
+    LOG_E(TAG, "BUSY flotante: no hay panel conectado en J4");
+    return false;
   }
 
   hardwareReset();
@@ -178,10 +198,7 @@ bool sleep() { return sendCommand(cmd::DEEP_SLEEP, &DEEP_SLEEP_MODE1, 1); }
 BusyDiag diagnoseBusy() {
   BusyDiag diag;
   diag.idle = digitalRead(cfg::pins::EPD_BUSY);
-  pinMode(cfg::pins::EPD_BUSY, INPUT_PULLDOWN);
-  delay(2);
-  diag.pulldown = digitalRead(cfg::pins::EPD_BUSY);
-  pinMode(cfg::pins::EPD_BUSY, INPUT);
+  diag.floating = busyFloating();
   hardwareReset();
   delay(DIAG_AFTER_RESET_MS);
   diag.afterReset = digitalRead(cfg::pins::EPD_BUSY);
