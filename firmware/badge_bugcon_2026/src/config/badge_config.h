@@ -147,6 +147,7 @@ constexpr uint16_t GLITCH_MAX_US = 150;
 namespace bringup {
 constexpr uint32_t POLL_PERIOD_MS = 10;
 constexpr size_t COMMAND_MAX = 64; // Longitud máxima de un comando
+constexpr size_t MAX_MODULES = 8;  // Resultados de init() que guarda `info`
 constexpr uint32_t BUTTON_TEST_MS = 30000;
 constexpr uint32_t LED_STEP_MS = 400;
 constexpr uint32_t CONFIRM_TIMEOUT_MS =
@@ -175,6 +176,7 @@ constexpr uint32_t PWR_UNPLUG_DELAY_MS = 10000;
 // ---------------------------------------------------------------------------
 namespace sys {
 constexpr uint32_t SERIAL_BAUD = 115200;
+constexpr size_t SERIAL_TX_BUFFER = 2048; // Cabe el log de arranque completo
 constexpr size_t EVENT_QUEUE_LENGTH = 32;
 constexpr size_t MAX_SUBSCRIBERS = 24;
 constexpr size_t MAX_SCHEDULED_TASKS = 12;
