@@ -25,7 +25,7 @@
 #define BADGE_LOG(level, letter, tag, fmt, ...)                                \
   do {                                                                         \
     if (BADGE_LOG_LEVEL >= (level)) {                                          \
-      Serial.printf("[%7lu][" letter "][%s] " fmt "\n", millis(), tag,         \
+      Serial.printf("[%7lu][" letter "][%s] " fmt "\r\n", millis(), tag,       \
                     ##__VA_ARGS__);                                            \
     }                                                                          \
   } while (0)
