@@ -1,0 +1,763 @@
+/**
+ * @file bringup.cpp
+ * @brief Implementación de la consola de bring-up por bloques.
+ */
+#include "bringup.h"
+
+#include <Arduino.h>
+#include <SPI.h>
+#include <Wire.h>
+#include <esp_mac.h>
+#include <esp_sleep.h>
+#include <esp_system.h>
+#include <stdarg.h>
+
+#include "../config/badge_config.h"
+#include "../core/event_bus.h"
+#include "../drivers/shared_bus.h"
+#include "../peripherals/buttons.h"
+#include "../peripherals/epaper.h"
+#include "../peripherals/ir_receiver.h"
+#include "../peripherals/ir_transmitter.h"
+#include "../peripherals/leds.h"
+#include "../sensors/accelerometer.h"
+
+namespace bringup {
+namespace {
+
+namespace bc = cfg::bringup;
+
+// Bloques en el orden de F1.2. PWR no es un bloque: es la cuenta regresiva
+// de `pwr` antes de dormir.
+enum Test : uint8_t { NONE, BTN, LED, ACC, I2C, BUS, EPD, IRRX, IRTX, PWR };
+constexpr const char *NAMES[] = {"-",   "btn", "led",  "acc",  "i2c",
+                                 "bus", "epd", "irrx", "irtx", "pwr"};
+
+enum Result : uint8_t { NOT_RUN, PASS, FAIL };
+constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
+Result results[IRTX + 1] = {};
+
+constexpr size_t MAX_ARGS = 5;
+constexpr size_t BUTTON_COUNT = static_cast<size_t>(buttons::Id::Count);
+constexpr uint8_t ALL_BUTTONS = (1u << BUTTON_COUNT) - 1;
+
+// Trama de prueba IR: líder + 16 bits (seq, ~seq) + marca final.
+constexpr size_t BEAM_TEST_BITS = 16;
+constexpr size_t BEAM_TEST_LENGTH = 2 + 2 * BEAM_TEST_BITS + 1;
+
+constexpr leds::Color OFF = {0, 0, 0};
+constexpr leds::Color GREEN = {0, 255, 0};
+constexpr leds::Color WHITE = {255, 255, 255};
+constexpr leds::Color LED_COLORS[] = {
+    {255, 0, 0}, {0, 255, 0}, {0, 0, 255}, WHITE};
+constexpr size_t LED_COLOR_STEPS = sizeof(LED_COLORS) / sizeof(LED_COLORS[0]);
+
+constexpr const char *HELP =
+    "Bring-up por bloques (F1.1). Cada prueba termina con 'RESULT <bloque> "
+    "PASS|FAIL'.\n"
+    "  info              chip, MAC, flash, heap y motivo del último reinicio\n"
+    "  sum               resumen de resultados\n"
+    "  stop              cancela la prueba en curso\n"
+    "  btn               presionar los 7 botones (30 s)\n"
+    "  led               secuencia R/G/B/W + cada LED; confirmar con A/B o "
+    "s/n\n"
+    "  led R G B [br]    color fijo (0-255) para medir consumo; 'led off'\n"
+    "  acc               WHO_AM_I, |g| en reposo e INT1 al sacudir (5 s)\n"
+    "  i2c               escaneo del bus I2C (LIS2DH, SAO)\n"
+    "  bus [n]           estrés I2C/SPI alternado, n ciclos (10000)\n"
+    "  epd               BUSY/RST, test pattern y duración del refresco\n"
+    "  irrx [s]          escucha IR s segundos (20): tramas, ruido, pérdidas\n"
+    "  irtx [n]          envía n tramas de prueba (20) para 'irrx' en otro "
+    "badge\n"
+    "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\n"
+    "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
+    "USB\n";
+
+// --- Estado de la prueba activa ---------------------------------------------
+Test active = NONE;
+uint32_t startedAt = 0; // millis() al iniciar (o al reiniciar la espera)
+uint32_t timeoutMs = 0; // Duración máxima de la espera actual
+
+// btn
+uint8_t seenMask = 0;
+
+// led
+size_t ledStep = 0;
+uint32_t ledStepAt = 0;
+bool ledAwaitingConfirm = false;
+bool ledShowOk = true;
+
+// acc
+bool accelStaticOk = false;
+int32_t gravityMg = 0;
+uint32_t motions = 0;
+
+// bus
+uint32_t busTarget = 0;
+uint32_t busDone = 0;
+uint32_t busFailures = 0;
+
+// epd
+uint8_t epdFrame[epaper::frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT)];
+int32_t refreshMs = -1;
+
+// irrx / irtx
+uint32_t irFrames = 0;
+uint32_t irValid = 0;
+uint32_t irLost = 0;
+uint32_t irGlitches = 0;
+int16_t irLastSeq = -1;
+uint32_t irTarget = 0;
+uint32_t irSent = 0;
+uint32_t irSentAt = 0;
+
+// pwr
+bool pwrDeep = false;
+uint32_t pwrSeconds = 0;
+
+// --- Utilidades --------------------------------------------------------------
+void start(Test test, uint32_t timeout) {
+  active = test;
+  startedAt = millis();
+  timeoutMs = timeout;
+}
+
+bool expired() { return millis() - startedAt >= timeoutMs; }
+
+void finish(bool pass, const char *fmt, ...) {
+  char detail[96];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(detail, sizeof(detail), fmt, args);
+  va_end(args);
+  results[active] = pass ? PASS : FAIL;
+  Serial.printf("RESULT %s %s %s\n", NAMES[active], pass ? "PASS" : "FAIL",
+                detail);
+  active = NONE;
+}
+
+void ledsOff() {
+  leds::clear();
+  leds::show();
+}
+
+void listButtons(uint8_t mask, char *out, size_t size) {
+  out[0] = '\0';
+  for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+    if (mask & (1u << i)) {
+      strlcat(out, buttons::name(static_cast<buttons::Id>(i)), size);
+      strlcat(out, " ", size);
+    }
+  }
+}
+
+const char *resetReasonName(esp_reset_reason_t reason) {
+  switch (reason) {
+  case ESP_RST_POWERON:
+    return "POWERON";
+  case ESP_RST_EXT:
+    return "EXT";
+  case ESP_RST_SW:
+    return "SW";
+  case ESP_RST_PANIC:
+    return "PANIC";
+  case ESP_RST_INT_WDT:
+  case ESP_RST_TASK_WDT:
+  case ESP_RST_WDT:
+    return "WDT";
+  case ESP_RST_DEEPSLEEP:
+    return "DEEPSLEEP";
+  case ESP_RST_BROWNOUT:
+    return "BROWNOUT";
+  case ESP_RST_USB:
+    return "USB";
+  default:
+    return "OTRO";
+  }
+}
+
+// --- info / sum --------------------------------------------------------------
+void printInfo() {
+  uint8_t mac[6] = {};
+  esp_read_mac(mac, ESP_MAC_WIFI_STA); // La misma que reporta esptool
+  const esp_reset_reason_t reason = esp_reset_reason();
+  Serial.printf("INFO fw=%s chip=%s rev=%u cpu=%luMHz flash=%luMB heap=%lu "
+                "mac=%02X:%02X:%02X:%02X:%02X:%02X reset=%s(%d) acc=0x%02X "
+                "uptime=%lus eventos_perdidos=%lu\n",
+                cfg::fw::VERSION, ESP.getChipModel(), ESP.getChipRevision(),
+                static_cast<unsigned long>(getCpuFrequencyMhz()),
+                static_cast<unsigned long>(ESP.getFlashChipSize() >> 20),
+                static_cast<unsigned long>(ESP.getFreeHeap()), mac[0], mac[1],
+                mac[2], mac[3], mac[4], mac[5], resetReasonName(reason),
+                static_cast<int>(reason), accelerometer::address(),
+                static_cast<unsigned long>(millis() / 1000),
+                static_cast<unsigned long>(event_bus::droppedCount()));
+}
+
+void printSummary() {
+  for (size_t test = BTN; test <= IRTX; ++test) {
+    Serial.printf("  %-5s %s\n", NAMES[test], RESULT_NAMES[results[test]]);
+  }
+}
+
+// --- btn ---------------------------------------------------------------------
+void startButtons() {
+  uint8_t stuck = 0;
+  for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+    if (buttons::isPressed(static_cast<buttons::Id>(i))) {
+      stuck |= 1u << i;
+    }
+  }
+  if (stuck != 0) {
+    char names[48];
+    listButtons(stuck, names, sizeof(names));
+    Serial.printf("  aviso: presionados al iniciar (¿en corto?): %s\n", names);
+  }
+  seenMask = 0;
+  Serial.printf(
+      "Presiona los %u botones (UP DOWN LEFT RIGHT A B BOOT), %lu s\n",
+      static_cast<unsigned>(BUTTON_COUNT),
+      static_cast<unsigned long>(bc::BUTTON_TEST_MS / 1000));
+  start(BTN, bc::BUTTON_TEST_MS);
+}
+
+void onButtonInTest(buttons::Id id) {
+  const uint8_t bit = 1u << static_cast<uint8_t>(id);
+  if (seenMask & bit) {
+    return;
+  }
+  seenMask |= bit;
+  leds::setPixel(static_cast<size_t>(id) % leds::count(), GREEN);
+  leds::show();
+  Serial.printf("  %s ok (%d/%u)\n", buttons::name(id),
+                __builtin_popcount(seenMask),
+                static_cast<unsigned>(BUTTON_COUNT));
+  if (seenMask == ALL_BUTTONS) {
+    ledsOff();
+    finish(true, "7/7");
+  }
+}
+
+void updateButtons() {
+  if (expired()) {
+    char missing[48];
+    listButtons(ALL_BUTTONS & ~seenMask, missing, sizeof(missing));
+    ledsOff();
+    finish(false, "faltan: %s", missing);
+  }
+}
+
+// --- led ---------------------------------------------------------------------
+void startLeds() {
+  ledStep = 0;
+  ledStepAt = millis() - bc::LED_STEP_MS; // Primer paso de inmediato
+  ledAwaitingConfirm = false;
+  ledShowOk = true;
+  leds::setBrightness(
+      cfg::leds::DEFAULT_BRIGHTNESS); // Por si quedó de `led R G B br`
+  Serial.println("Observa los LEDs: rojo, verde, azul, blanco y luego uno por "
+                 "uno (D6..D11)");
+  start(LED, 0);
+}
+
+void finishLeds(bool looksRight) {
+  ledsOff();
+  if (!ledShowOk) {
+    finish(false, "rmtWrite falló");
+  } else {
+    finish(looksRight, looksRight ? "visual ok" : "el operador reportó falla");
+  }
+}
+
+void updateLeds() {
+  if (ledAwaitingConfirm) {
+    if (expired()) {
+      ledsOff();
+      finish(false, "sin confirmación del operador");
+    }
+    return;
+  }
+  if (millis() - ledStepAt < bc::LED_STEP_MS) {
+    return;
+  }
+  ledStepAt = millis();
+  leds::clear();
+  if (ledStep < LED_COLOR_STEPS) {
+    leds::fill(LED_COLORS[ledStep]);
+  } else if (ledStep < LED_COLOR_STEPS + leds::count()) {
+    leds::setPixel(ledStep - LED_COLOR_STEPS, WHITE);
+  } else {
+    ledAwaitingConfirm = true;
+    start(LED, bc::CONFIRM_TIMEOUT_MS);
+    Serial.println("¿Se vieron bien todos los colores y los 6 LEDs? A o 's' = "
+                   "sí, B o 'n' = no");
+  }
+  ledShowOk &= leds::show();
+  ++ledStep;
+}
+
+void setLedColor(long r, long g, long b, long brightness) {
+  leds::setBrightness(constrain(brightness, 0, 255));
+  leds::fill({static_cast<uint8_t>(constrain(r, 0, 255)),
+              static_cast<uint8_t>(constrain(g, 0, 255)),
+              static_cast<uint8_t>(constrain(b, 0, 255))});
+  Serial.println(leds::show() ? "OK" : "ERR rmtWrite");
+}
+
+// --- acc ---------------------------------------------------------------------
+void startAccel() {
+  start(ACC, bc::MOTION_TEST_MS);
+  if (!accelerometer::isPresent()) {
+    finish(false, "LIS2DH no responde en 0x18/0x19");
+    return;
+  }
+  accelerometer::Sample s = {};
+  const bool configOk = accelerometer::verifyConfig();
+  const bool readOk = accelerometer::read(s);
+  gravityMg = lroundf(sqrtf(static_cast<float>(s.xMg) * s.xMg +
+                            static_cast<float>(s.yMg) * s.yMg +
+                            static_cast<float>(s.zMg) * s.zMg));
+  accelStaticOk = configOk && readOk && gravityMg >= bc::GRAVITY_MIN_MG &&
+                  gravityMg <= bc::GRAVITY_MAX_MG;
+  Serial.printf("  addr=0x%02X config=%s x=%d y=%d z=%d |g|=%ld mg\n",
+                accelerometer::address(), configOk ? "ok" : "MAL", s.xMg, s.yMg,
+                s.zMg, static_cast<long>(gravityMg));
+  motions = 0;
+  Serial.printf("Sacude el badge (%lu s) para probar INT1\n",
+                static_cast<unsigned long>(bc::MOTION_TEST_MS / 1000));
+}
+
+void updateAccel() {
+  if (expired()) {
+    finish(accelStaticOk && motions > 0, "addr=0x%02X |g|=%ld mg int1=%lu",
+           accelerometer::address(), static_cast<long>(gravityMg),
+           static_cast<unsigned long>(motions));
+  }
+}
+
+// --- i2c ---------------------------------------------------------------------
+void runI2cScan() {
+  start(I2C, 0);
+  if (!shared_bus::acquire(shared_bus::Mode::I2C)) {
+    finish(false, "no se obtuvo el bus");
+    return;
+  }
+  char found[80] = "";
+  bool accelFound = false;
+  for (uint8_t addr = 0x08; addr < 0x78; ++addr) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() != 0) {
+      continue;
+    }
+    char hex[8];
+    snprintf(hex, sizeof(hex), "0x%02X ", addr);
+    strlcat(found, hex, sizeof(found));
+    for (uint8_t candidate : cfg::accel::I2C_ADDRESSES) {
+      accelFound |= addr == candidate;
+    }
+  }
+  shared_bus::release();
+  finish(accelFound, "dispositivos: %s", found[0] ? found : "ninguno");
+}
+
+// --- bus ---------------------------------------------------------------------
+// Tráfico SPI real en IO15/IO16 con CS# de la e-paper en alto (el panel lo
+// ignora, pero el LIS2DH y el SAO ven moverse las líneas).
+bool spiBurst() {
+  static const uint8_t pattern[] = {0x00, 0xFF, 0xAA, 0x55,
+                                    0x0F, 0xF0, 0x33, 0xCC};
+  if (!shared_bus::acquire(shared_bus::Mode::SPI)) {
+    return false;
+  }
+  SPI.beginTransaction(
+      SPISettings(cfg::epaper::SPI_FREQ_HZ, MSBFIRST, SPI_MODE0));
+  SPI.writeBytes(pattern, sizeof(pattern));
+  SPI.endTransaction();
+  shared_bus::release();
+  return true;
+}
+
+void startBus(uint32_t cycles) {
+  start(BUS, 0);
+  if (!accelerometer::isPresent()) {
+    finish(false, "sin LIS2DH no hay contra qué verificar");
+    return;
+  }
+  busTarget = cycles;
+  busDone = 0;
+  busFailures = 0;
+  Serial.printf("Estrés del bus: %lu ciclos SPI -> I2C\n",
+                static_cast<unsigned long>(cycles));
+}
+
+void updateBus() {
+  const uint32_t sliceStart = millis();
+  while (busDone < busTarget && millis() - sliceStart < bc::BUS_SLICE_MS) {
+    if (!spiBurst() || !accelerometer::verifyConfig()) {
+      if (++busFailures <= 5) {
+        Serial.printf("  falla en el ciclo %lu\n",
+                      static_cast<unsigned long>(busDone));
+      }
+    }
+    if (++busDone % 1000 == 0) {
+      Serial.printf("  %lu/%lu fallas=%lu\n",
+                    static_cast<unsigned long>(busDone),
+                    static_cast<unsigned long>(busTarget),
+                    static_cast<unsigned long>(busFailures));
+    }
+  }
+  if (busDone >= busTarget) {
+    finish(busFailures == 0, "ciclos=%lu fallas=%lu",
+           static_cast<unsigned long>(busDone),
+           static_cast<unsigned long>(busFailures));
+  }
+}
+
+// --- epd ---------------------------------------------------------------------
+void startEpaper() {
+  start(EPD, cfg::epaper::BUSY_TIMEOUT_MS + 1000);
+  const epaper::BusyDiag diag = epaper::diagnoseBusy();
+  Serial.printf(
+      "  BUSY reposo=%d pulldown=%d tras_reset=%d (nivel activo=%d)\n",
+      diag.idle, diag.pulldown, diag.afterReset,
+      cfg::epaper::BUSY_ACTIVE_LEVEL);
+  if (!epaper::init()) {
+    finish(false, "BUSY no se libera tras el reset (tras_reset=%d)",
+           diag.afterReset);
+    return;
+  }
+  // Tablero de 16 px; la celda superior izquierda en negro marca el origen y
+  // la orientación. 1 = blanco (formato del keychain).
+  constexpr size_t rowBytes = (cfg::epaper::WIDTH + 7) / 8;
+  for (size_t i = 0; i < sizeof(epdFrame); ++i) {
+    const size_t row = i / rowBytes;
+    const size_t col = i % rowBytes; // En bytes de 8 px
+    epdFrame[i] = (row / 16 + col / 2) % 2 == 0 ? 0x00 : 0xFF;
+  }
+  refreshMs = -1;
+  if (!epaper::writeFrame(epdFrame, sizeof(epdFrame)) ||
+      !epaper::startRefresh()) {
+    finish(false, "fallo SPI al escribir el patrón");
+    return;
+  }
+  Serial.println("  patrón enviado, esperando el refresco...");
+}
+
+void updateEpaper() {
+  if (refreshMs >= 0) {
+    epaper::sleep();
+    const bool inRange =
+        refreshMs >= static_cast<int32_t>(bc::EPD_REFRESH_MIN_MS) &&
+        refreshMs <= static_cast<int32_t>(bc::EPD_REFRESH_MAX_MS);
+    finish(inRange, "refresco=%ld ms (esperado %lu-%lu)",
+           static_cast<long>(refreshMs),
+           static_cast<unsigned long>(bc::EPD_REFRESH_MIN_MS),
+           static_cast<unsigned long>(bc::EPD_REFRESH_MAX_MS));
+  } else if (expired()) {
+    epaper::sleep();
+    finish(false, "el refresco no terminó (BUSY atascado)");
+  }
+}
+
+// --- irrx / irtx -------------------------------------------------------------
+size_t buildBeamTest(uint8_t seq, uint16_t *out) {
+  const uint16_t value = (seq << 8) | static_cast<uint8_t>(~seq);
+  size_t n = 0;
+  out[n++] = cfg::ir::BEAM_LEADER_MARK_US;
+  out[n++] = cfg::ir::BEAM_LEADER_SPACE_US;
+  for (int bit = BEAM_TEST_BITS - 1; bit >= 0; --bit) {
+    out[n++] = cfg::ir::BEAM_BIT_MARK_US;
+    out[n++] = (value >> bit) & 1 ? cfg::ir::BEAM_ONE_SPACE_US
+                                  : cfg::ir::BEAM_ZERO_SPACE_US;
+  }
+  out[n++] = cfg::ir::BEAM_BIT_MARK_US;
+  return n;
+}
+
+// Número de secuencia de una trama de prueba válida, o -1.
+int decodeBeamTest(const uint16_t *d, size_t n) {
+  if (n != BEAM_TEST_LENGTH || d[0] < cfg::ir::BEAM_LEADER_MIN_MARK_US) {
+    return -1;
+  }
+  uint16_t value = 0;
+  for (size_t bit = 0; bit < BEAM_TEST_BITS; ++bit) {
+    value = (value << 1) | (d[3 + 2 * bit] >= cfg::ir::BEAM_ONE_MIN_SPACE_US);
+  }
+  const uint8_t seq = value >> 8;
+  return static_cast<uint8_t>(value) == static_cast<uint8_t>(~seq) ? seq : -1;
+}
+
+void startIrRx(uint32_t seconds) {
+  irFrames = irValid = irLost = irGlitches = 0;
+  irLastSeq = -1;
+  Serial.printf("Escuchando IR %lu s (control remoto o 'irtx' en otro badge)\n",
+                static_cast<unsigned long>(seconds));
+  start(IRRX, seconds * 1000);
+}
+
+void finishIrRx() {
+  finish(irFrames > 0, "tramas=%lu validas=%lu perdidas=%lu ruido=%lu",
+         static_cast<unsigned long>(irFrames),
+         static_cast<unsigned long>(irValid),
+         static_cast<unsigned long>(irLost),
+         static_cast<unsigned long>(irGlitches));
+}
+
+void onIrFrameInTest(const uint16_t *d, size_t n) {
+  ++irFrames;
+  for (size_t i = 0; i < n; ++i) {
+    irGlitches += d[i] < cfg::ir::GLITCH_MAX_US;
+  }
+  const int seq = decodeBeamTest(d, n);
+  if (seq >= 0) {
+    // irtx empieza en 0: las secuencias saltadas son tramas perdidas.
+    irLost += static_cast<uint8_t>(seq - irLastSeq - 1);
+    irLastSeq = seq;
+    ++irValid;
+    Serial.printf("  BEAM seq=%d lider=%u/%u us\n", seq, d[0], d[1]);
+    return;
+  }
+  Serial.printf("  trama n=%u:", static_cast<unsigned>(n));
+  for (size_t i = 0; i < n && i < 16; ++i) {
+    Serial.printf(" %u", d[i]);
+  }
+  Serial.println(n > 16 ? " ..." : "");
+}
+
+void startIrTx(uint32_t frames) {
+  irTarget = frames;
+  irSent = 0;
+  irSentAt = millis() - bc::IR_TX_PERIOD_MS; // Primera trama de inmediato
+  start(IRTX, 0);
+}
+
+void updateIrTx() {
+  if (millis() - irSentAt < bc::IR_TX_PERIOD_MS) {
+    return;
+  }
+  irSentAt = millis();
+  uint16_t frame[BEAM_TEST_LENGTH];
+  const size_t length = buildBeamTest(static_cast<uint8_t>(irSent), frame);
+  ir_receiver::setEnabled(false); // Sin eco propio
+  const bool ok = ir_transmitter::sendRaw(frame, length);
+  ir_receiver::setEnabled(true);
+  if (!ok) {
+    finish(false, "LEDC no inicializado");
+  } else if (++irSent >= irTarget) {
+    finish(true, "enviadas=%lu (compara con 'irrx' del receptor)",
+           static_cast<unsigned long>(irSent));
+  }
+}
+
+// --- pwr ---------------------------------------------------------------------
+void startPower(const char *mode, long value) {
+  if (strcmp(mode, "cpu") == 0) {
+    Serial.println(value > 0 && setCpuFrequencyMhz(value)
+                       ? "OK"
+                       : "ERR frecuencia inválida");
+    return;
+  }
+  if ((strcmp(mode, "light") != 0 && strcmp(mode, "deep") != 0) || value <= 0) {
+    Serial.println("ERR uso: pwr cpu <MHz> | pwr light|deep <s>");
+    return;
+  }
+  pwrDeep = strcmp(mode, "deep") == 0;
+  pwrSeconds = value;
+  Serial.printf("Desconecta el USB: %s sleep de %lu s en %lu s\n", mode,
+                static_cast<unsigned long>(pwrSeconds),
+                static_cast<unsigned long>(bc::PWR_UNPLUG_DELAY_MS / 1000));
+  start(PWR, bc::PWR_UNPLUG_DELAY_MS);
+}
+
+void updatePower() {
+  if (!expired()) {
+    return;
+  }
+  active = NONE;
+  epaper::sleep(); // Estado real de reposo; `epd` la reinicializa
+  Serial.flush();
+  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(pwrSeconds) * 1000000ULL);
+  if (pwrDeep) {
+    esp_deep_sleep_start(); // Despierta con un reinicio (reset=DEEPSLEEP)
+  }
+  esp_light_sleep_start();
+  Serial.println("despierto tras light sleep");
+}
+
+// --- Comandos ----------------------------------------------------------------
+void stop() {
+  if (active == NONE) {
+    Serial.println("OK sin prueba en curso");
+  } else if (active == IRRX) {
+    finishIrRx(); // Las estadísticas parciales sí sirven
+  } else if (active == PWR) {
+    active = NONE;
+    Serial.println("OK sueño cancelado");
+  } else {
+    ledsOff();
+    finish(false, "cancelada");
+  }
+}
+
+void handleLine(char *line) {
+  char *argv[MAX_ARGS];
+  size_t argc = 0;
+  for (char *tok = strtok(line, " \t"); tok != nullptr && argc < MAX_ARGS;
+       tok = strtok(nullptr, " \t")) {
+    argv[argc++] = tok;
+  }
+  if (argc == 0) {
+    return;
+  }
+  const char *cmd = argv[0];
+  auto arg = [&](size_t i, long fallback) {
+    return i < argc ? strtol(argv[i], nullptr, 0) : fallback;
+  };
+
+  if (strcmp(cmd, "stop") == 0) {
+    stop();
+    return;
+  }
+  if (active == LED && ledAwaitingConfirm &&
+      (strcmp(cmd, "s") == 0 || strcmp(cmd, "n") == 0)) {
+    finishLeds(cmd[0] == 's');
+    return;
+  }
+  if (active != NONE) {
+    Serial.printf("ERR prueba '%s' en curso (usa 'stop')\n", NAMES[active]);
+    return;
+  }
+
+  if (strcmp(cmd, "help") == 0) {
+    Serial.print(HELP);
+  } else if (strcmp(cmd, "info") == 0) {
+    printInfo();
+  } else if (strcmp(cmd, "sum") == 0) {
+    printSummary();
+  } else if (strcmp(cmd, "btn") == 0) {
+    startButtons();
+  } else if (strcmp(cmd, "led") == 0 && argc == 2 &&
+             strcmp(argv[1], "off") == 0) {
+    ledsOff();
+    leds::setBrightness(cfg::leds::DEFAULT_BRIGHTNESS);
+    Serial.println("OK");
+  } else if (strcmp(cmd, "led") == 0 && argc >= 4) {
+    setLedColor(arg(1, 0), arg(2, 0), arg(3, 0),
+                arg(4, cfg::leds::DEFAULT_BRIGHTNESS));
+  } else if (strcmp(cmd, "led") == 0) {
+    startLeds();
+  } else if (strcmp(cmd, "acc") == 0) {
+    startAccel();
+  } else if (strcmp(cmd, "i2c") == 0) {
+    runI2cScan();
+  } else if (strcmp(cmd, "bus") == 0) {
+    startBus(max(arg(1, bc::BUS_STRESS_CYCLES), 1L));
+  } else if (strcmp(cmd, "epd") == 0) {
+    startEpaper();
+  } else if (strcmp(cmd, "irrx") == 0) {
+    startIrRx(max(arg(1, bc::IR_RX_TEST_MS / 1000), 1L));
+  } else if (strcmp(cmd, "irtx") == 0) {
+    startIrTx(max(arg(1, bc::IR_TX_FRAMES), 1L));
+  } else if (strcmp(cmd, "pwr") == 0) {
+    startPower(argc > 1 ? argv[1] : "", arg(2, 0));
+  } else {
+    Serial.printf("ERR comando desconocido '%s' (usa 'help')\n", cmd);
+  }
+}
+
+void pollSerial() {
+  static char line[bc::COMMAND_MAX];
+  static size_t length = 0;
+  while (Serial.available() > 0) {
+    const char c = static_cast<char>(Serial.read());
+    if (c == '\n' || c == '\r') {
+      if (length > 0) {
+        line[length] = '\0';
+        length = 0;
+        handleLine(line);
+        return; // Un comando por vuelta mantiene el loop ágil
+      }
+    } else if (length < sizeof(line) - 1) {
+      line[length++] = c;
+    } else {
+      length = 0; // Línea demasiado larga: se descarta
+    }
+  }
+}
+
+// --- Eventos -----------------------------------------------------------------
+void onButtonPressed(const Event &event, void *) {
+  const auto id = static_cast<buttons::Id>(event.source);
+  if (active == BTN) {
+    onButtonInTest(id);
+  } else if (active == LED && ledAwaitingConfirm &&
+             (id == buttons::Id::A || id == buttons::Id::B)) {
+    finishLeds(id == buttons::Id::A);
+  }
+}
+
+void onMotion(const Event &, void *) {
+  if (active == ACC) {
+    ++motions;
+  }
+}
+
+void onIrFrame(const Event &, void *) {
+  uint16_t durations[cfg::ir::MAX_PULSES];
+  // Siempre se lee: así el receptor libera su búfer para la siguiente trama.
+  const size_t length = ir_receiver::readFrame(durations, cfg::ir::MAX_PULSES);
+  if (active == IRRX && length > 0) {
+    onIrFrameInTest(durations, length);
+  }
+}
+
+void onDisplayDone(const Event &event, void *) {
+  if (active == EPD) {
+    refreshMs = event.value;
+  }
+}
+
+} // namespace
+
+bool init() {
+  return event_bus::subscribe(EventType::ButtonPressed, onButtonPressed) &&
+         event_bus::subscribe(EventType::MotionDetected, onMotion) &&
+         event_bus::subscribe(EventType::IrFrameReceived, onIrFrame) &&
+         event_bus::subscribe(EventType::DisplayRefreshDone, onDisplayDone);
+}
+
+void update() {
+  pollSerial();
+  switch (active) {
+  case BTN:
+    updateButtons();
+    break;
+  case LED:
+    updateLeds();
+    break;
+  case ACC:
+    updateAccel();
+    break;
+  case BUS:
+    updateBus();
+    break;
+  case EPD:
+    updateEpaper();
+    break;
+  case IRRX:
+    if (expired()) {
+      finishIrRx();
+    }
+    break;
+  case IRTX:
+    updateIrTx();
+    break;
+  case PWR:
+    updatePower();
+    break;
+  default:
+    break;
+  }
+}
+
+} // namespace bringup
