@@ -50,6 +50,9 @@ const Module MODULES[] = {
 } // namespace
 
 void setup() {
+  // Guarda el log de arranque hasta que el monitor se conecte (el USB CDC
+  // descarta lo que no cabe en su búfer de 256 B mientras no hay host).
+  Serial.setTxBufferSize(cfg::sys::SERIAL_TX_BUFFER);
   Serial.begin(cfg::sys::SERIAL_BAUD);
   LOG_I(TAG, "%s v%s", cfg::fw::NAME, cfg::fw::VERSION);
 
@@ -63,6 +66,7 @@ void setup() {
   for (const Module &module : MODULES) {
     const bool ok = module.init();
     LOG_I(TAG, "init %-15s %s", module.name, ok ? "OK" : "FALLÓ");
+    bringup::recordModule(module.name, ok);
   }
 
   // 3. Suscripciones de la aplicación.
