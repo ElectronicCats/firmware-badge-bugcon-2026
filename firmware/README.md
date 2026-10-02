@@ -11,6 +11,9 @@ La referencia de hardware es [Badge_Bugcon_2026_conexiones.md](Badge_Bugcon_2026
 ```
 firmware/
 ├── Badge_Bugcon_2026_conexiones.md   Conexiones del esquema (fuente de los pines)
+├── PLAN_DE_IMPLEMENTACION.md         Plan por fases y Progress Log
+├── docs/
+│   └── BRINGUP.md                    Procedimiento de bring-up en la PCB de producción
 ├── scripts/
 │   ├── bootstrap.sh                  Instala arduino-cli y el core esp32:esp32
 │   ├── compile.sh                    Compila con el perfil 'badge' → build/
@@ -21,6 +24,8 @@ firmware/
     ├── badge_bugcon_2026.ino         setup()/loop(): arranque e integración
     ├── sketch.yaml                   FQBN por defecto y perfil reproducible
     └── src/                          arduino-cli compila src/ de forma recursiva
+        ├── apps/
+        │   └── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
         ├── config/
         │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
         ├── core/
@@ -155,6 +160,27 @@ arrancar el firmware.
 > sobrescribir este último borra los flags de USB CDC que el core pone para el
 > ESP32-S3. Si compilas a mano con `arduino-cli`, usa
 > `--build-property "build.defines=-DBADGE_LOG_LEVEL=4"`.
+
+## Consola de bring-up
+
+Por ahora la única aplicación del firmware es la consola de bring-up por
+bloques (`src/apps/bringup`). Abre el monitor (`./scripts/flash.sh -m`) y
+escribe `help`:
+
+| Comando | Prueba |
+|---|---|
+| `info` / `sum` / `stop` | Chip, MAC y motivo del reinicio / resumen / cancelar |
+| `btn` | Presionar los 7 botones en 30 s |
+| `led` · `led R G B [brillo]` · `led off` | Secuencia visual · color fijo para medir consumo |
+| `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
+| `i2c` | Escaneo del bus I²C |
+| `bus [n]` | Estrés I²C/SPI alternado (10 000 ciclos) |
+| `epd` | BUSY/RST, test pattern y duración del refresco |
+| `irrx [s]` · `irtx [n]` | Recepción IR con estadísticas · tramas de prueba para otro badge |
+| `pwr cpu <MHz>` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
+
+Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
+completo está en [docs/BRINGUP.md](docs/BRINGUP.md).
 
 ## Cómo agregar un módulo
 
