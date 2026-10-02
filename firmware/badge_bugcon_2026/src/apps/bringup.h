@@ -17,6 +17,13 @@
 
 namespace bringup {
 
+/**
+ * Guarda el resultado del init() de un módulo para reportarlo con `info`.
+ * El log de arranque se pierde si el monitor serie se conecta tarde (el USB
+ * nativo se reenumera en cada reset), así que no se depende de él.
+ */
+void recordModule(const char *name, bool ok);
+
 /** Se suscribe a los eventos que usan las pruebas. */
 bool init();
 

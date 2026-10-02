@@ -54,24 +54,36 @@ constexpr size_t LED_COLOR_STEPS = sizeof(LED_COLORS) / sizeof(LED_COLORS[0]);
 
 constexpr const char *HELP =
     "Bring-up por bloques (F1.1). Cada prueba termina con 'RESULT <bloque> "
-    "PASS|FAIL'.\n"
-    "  info              chip, MAC, flash, heap y motivo del último reinicio\n"
-    "  sum               resumen de resultados\n"
-    "  stop              cancela la prueba en curso\n"
-    "  btn               presionar los 7 botones (30 s)\n"
+    "PASS|FAIL'.\r\n"
+    "  info              chip, MAC, motivo del reinicio e init() de cada "
+    "módulo\r\n"
+    "  sum               resumen de resultados\r\n"
+    "  stop              cancela la prueba en curso\r\n"
+    "  btn               presionar los 7 botones (30 s)\r\n"
     "  led               secuencia R/G/B/W + cada LED; confirmar con A/B o "
-    "s/n\n"
-    "  led R G B [br]    color fijo (0-255) para medir consumo; 'led off'\n"
-    "  acc               WHO_AM_I, |g| en reposo e INT1 al sacudir (5 s)\n"
-    "  i2c               escaneo del bus I2C (LIS2DH, SAO)\n"
-    "  bus [n]           estrés I2C/SPI alternado, n ciclos (10000)\n"
-    "  epd               BUSY/RST, test pattern y duración del refresco\n"
-    "  irrx [s]          escucha IR s segundos (20): tramas, ruido, pérdidas\n"
+    "s/n\r\n"
+    "  led R G B [br]    color fijo (0-255) para medir consumo; 'led off'\r\n"
+    "  acc               WHO_AM_I, |g| en reposo e INT1 al sacudir (5 s)\r\n"
+    "  i2c               escaneo del bus I2C (LIS2DH, SAO)\r\n"
+    "  bus [n] [addr]    estrés I2C/SPI alternado, n ciclos (10000); addr =\r\n"
+    "                    verificar con el ACK de otro dispositivo (sin "
+    "LIS2DH)\r\n"
+    "  epd               BUSY/RST, test pattern y duración del refresco\r\n"
+    "  irrx [s]          escucha IR s segundos (20): tramas, ruido, "
+    "pérdidas\r\n"
     "  irtx [n]          envía n tramas de prueba (20) para 'irrx' en otro "
-    "badge\n"
-    "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\n"
+    "badge\r\n"
+    "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
-    "USB\n";
+    "USB\r\n";
+
+// Resultados del init() de cada módulo (recordModule).
+struct ModuleStatus {
+  const char *name;
+  bool ok;
+};
+ModuleStatus modules[bc::MAX_MODULES];
+size_t moduleCount = 0;
 
 // --- Estado de la prueba activa ---------------------------------------------
 Test active = NONE;
@@ -96,6 +108,7 @@ uint32_t motions = 0;
 uint32_t busTarget = 0;
 uint32_t busDone = 0;
 uint32_t busFailures = 0;
+uint8_t busProbeAddr = 0; // 0 = verificar registros del LIS2DH
 
 // epd
 uint8_t epdFrame[epaper::frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT)];
@@ -131,7 +144,7 @@ void finish(bool pass, const char *fmt, ...) {
   vsnprintf(detail, sizeof(detail), fmt, args);
   va_end(args);
   results[active] = pass ? PASS : FAIL;
-  Serial.printf("RESULT %s %s %s\n", NAMES[active], pass ? "PASS" : "FAIL",
+  Serial.printf("RESULT %s %s %s\r\n", NAMES[active], pass ? "PASS" : "FAIL",
                 detail);
   active = NONE;
 }
@@ -183,7 +196,7 @@ void printInfo() {
   const esp_reset_reason_t reason = esp_reset_reason();
   Serial.printf("INFO fw=%s chip=%s rev=%u cpu=%luMHz flash=%luMB heap=%lu "
                 "mac=%02X:%02X:%02X:%02X:%02X:%02X reset=%s(%d) acc=0x%02X "
-                "uptime=%lus eventos_perdidos=%lu\n",
+                "uptime=%lus eventos_perdidos=%lu\r\n",
                 cfg::fw::VERSION, ESP.getChipModel(), ESP.getChipRevision(),
                 static_cast<unsigned long>(getCpuFrequencyMhz()),
                 static_cast<unsigned long>(ESP.getFlashChipSize() >> 20),
@@ -192,11 +205,16 @@ void printInfo() {
                 static_cast<int>(reason), accelerometer::address(),
                 static_cast<unsigned long>(millis() / 1000),
                 static_cast<unsigned long>(event_bus::droppedCount()));
+  Serial.print("MODULOS");
+  for (size_t i = 0; i < moduleCount; ++i) {
+    Serial.printf(" %s=%s", modules[i].name, modules[i].ok ? "OK" : "FALLO");
+  }
+  Serial.print("\r\n");
 }
 
 void printSummary() {
   for (size_t test = BTN; test <= IRTX; ++test) {
-    Serial.printf("  %-5s %s\n", NAMES[test], RESULT_NAMES[results[test]]);
+    Serial.printf("  %-5s %s\r\n", NAMES[test], RESULT_NAMES[results[test]]);
   }
 }
 
@@ -211,11 +229,12 @@ void startButtons() {
   if (stuck != 0) {
     char names[48];
     listButtons(stuck, names, sizeof(names));
-    Serial.printf("  aviso: presionados al iniciar (¿en corto?): %s\n", names);
+    Serial.printf("  aviso: presionados al iniciar (¿en corto?): %s\r\n",
+                  names);
   }
   seenMask = 0;
   Serial.printf(
-      "Presiona los %u botones (UP DOWN LEFT RIGHT A B BOOT), %lu s\n",
+      "Presiona los %u botones (UP DOWN LEFT RIGHT A B BOOT), %lu s\r\n",
       static_cast<unsigned>(BUTTON_COUNT),
       static_cast<unsigned long>(bc::BUTTON_TEST_MS / 1000));
   start(BTN, bc::BUTTON_TEST_MS);
@@ -229,7 +248,7 @@ void onButtonInTest(buttons::Id id) {
   seenMask |= bit;
   leds::setPixel(static_cast<size_t>(id) % leds::count(), GREEN);
   leds::show();
-  Serial.printf("  %s ok (%d/%u)\n", buttons::name(id),
+  Serial.printf("  %s ok (%d/%u)\r\n", buttons::name(id),
                 __builtin_popcount(seenMask),
                 static_cast<unsigned>(BUTTON_COUNT));
   if (seenMask == ALL_BUTTONS) {
@@ -319,11 +338,11 @@ void startAccel() {
                             static_cast<float>(s.zMg) * s.zMg));
   accelStaticOk = configOk && readOk && gravityMg >= bc::GRAVITY_MIN_MG &&
                   gravityMg <= bc::GRAVITY_MAX_MG;
-  Serial.printf("  addr=0x%02X config=%s x=%d y=%d z=%d |g|=%ld mg\n",
+  Serial.printf("  addr=0x%02X config=%s x=%d y=%d z=%d |g|=%ld mg\r\n",
                 accelerometer::address(), configOk ? "ok" : "MAL", s.xMg, s.yMg,
                 s.zMg, static_cast<long>(gravityMg));
   motions = 0;
-  Serial.printf("Sacude el badge (%lu s) para probar INT1\n",
+  Serial.printf("Sacude el badge (%lu s) para probar INT1\r\n",
                 static_cast<unsigned long>(bc::MOTION_TEST_MS / 1000));
 }
 
@@ -377,30 +396,57 @@ bool spiBurst() {
   return true;
 }
 
-void startBus(uint32_t cycles) {
+// Solo ACK: más débil que releer registros, pero sirve con cualquier
+// dispositivo (SAO, o un módulo I2C en el DevKit).
+bool i2cAck(uint8_t addr) {
+  if (!shared_bus::acquire(shared_bus::Mode::I2C)) {
+    return false;
+  }
+  Wire.beginTransmission(addr);
+  const bool ack = Wire.endTransmission() == 0;
+  shared_bus::release();
+  return ack;
+}
+
+void startBus(uint32_t cycles, uint8_t probeAddr) {
   start(BUS, 0);
-  if (!accelerometer::isPresent()) {
-    finish(false, "sin LIS2DH no hay contra qué verificar");
+  if (probeAddr == 0 && !accelerometer::isPresent()) {
+    finish(false, "sin LIS2DH; usa 'bus <n> <addr>' con otro dispositivo");
+    return;
+  }
+  if (probeAddr != 0 && !i2cAck(probeAddr)) {
+    finish(false, "0x%02X no responde", probeAddr);
     return;
   }
   busTarget = cycles;
   busDone = 0;
   busFailures = 0;
-  Serial.printf("Estrés del bus: %lu ciclos SPI -> I2C\n",
-                static_cast<unsigned long>(cycles));
+  busProbeAddr = probeAddr;
+  if (probeAddr == 0) {
+    Serial.printf("Estrés del bus: %lu ciclos SPI -> I2C (registros del "
+                  "LIS2DH)\r\n",
+                  static_cast<unsigned long>(cycles));
+  } else {
+    Serial.printf("Estrés del bus: %lu ciclos SPI -> I2C (ACK de 0x%02X)\r\n",
+                  static_cast<unsigned long>(cycles), probeAddr);
+  }
 }
 
 void updateBus() {
   const uint32_t sliceStart = millis();
   while (busDone < busTarget && millis() - sliceStart < bc::BUS_SLICE_MS) {
-    if (!spiBurst() || !accelerometer::verifyConfig()) {
+    // Primero el tráfico SPI, después se verifica que el I2C sobrevivió.
+    const bool spiOk = spiBurst();
+    const bool i2cOk = busProbeAddr == 0 ? accelerometer::verifyConfig()
+                                         : i2cAck(busProbeAddr);
+    if (!spiOk || !i2cOk) {
       if (++busFailures <= 5) {
-        Serial.printf("  falla en el ciclo %lu\n",
+        Serial.printf("  falla en el ciclo %lu\r\n",
                       static_cast<unsigned long>(busDone));
       }
     }
     if (++busDone % 1000 == 0) {
-      Serial.printf("  %lu/%lu fallas=%lu\n",
+      Serial.printf("  %lu/%lu fallas=%lu\r\n",
                     static_cast<unsigned long>(busDone),
                     static_cast<unsigned long>(busTarget),
                     static_cast<unsigned long>(busFailures));
@@ -418,9 +464,13 @@ void startEpaper() {
   start(EPD, cfg::epaper::BUSY_TIMEOUT_MS + 1000);
   const epaper::BusyDiag diag = epaper::diagnoseBusy();
   Serial.printf(
-      "  BUSY reposo=%d pulldown=%d tras_reset=%d (nivel activo=%d)\n",
-      diag.idle, diag.pulldown, diag.afterReset,
+      "  BUSY reposo=%d flotante=%s tras_reset=%d (nivel activo=%d)\r\n",
+      diag.idle, diag.floating ? "si" : "no", diag.afterReset,
       cfg::epaper::BUSY_ACTIVE_LEVEL);
+  if (diag.floating) {
+    finish(false, "BUSY flotante: no hay panel o el FPC de J4 está suelto");
+    return;
+  }
   if (!epaper::init()) {
     finish(false, "BUSY no se libera tras el reset (tras_reset=%d)",
            diag.afterReset);
@@ -490,8 +540,9 @@ int decodeBeamTest(const uint16_t *d, size_t n) {
 void startIrRx(uint32_t seconds) {
   irFrames = irValid = irLost = irGlitches = 0;
   irLastSeq = -1;
-  Serial.printf("Escuchando IR %lu s (control remoto o 'irtx' en otro badge)\n",
-                static_cast<unsigned long>(seconds));
+  Serial.printf(
+      "Escuchando IR %lu s (control remoto o 'irtx' en otro badge)\r\n",
+      static_cast<unsigned long>(seconds));
   start(IRRX, seconds * 1000);
 }
 
@@ -514,7 +565,7 @@ void onIrFrameInTest(const uint16_t *d, size_t n) {
     irLost += static_cast<uint8_t>(seq - irLastSeq - 1);
     irLastSeq = seq;
     ++irValid;
-    Serial.printf("  BEAM seq=%d lider=%u/%u us\n", seq, d[0], d[1]);
+    Serial.printf("  BEAM seq=%d lider=%u/%u us\r\n", seq, d[0], d[1]);
     return;
   }
   Serial.printf("  trama n=%u:", static_cast<unsigned>(n));
@@ -563,7 +614,7 @@ void startPower(const char *mode, long value) {
   }
   pwrDeep = strcmp(mode, "deep") == 0;
   pwrSeconds = value;
-  Serial.printf("Desconecta el USB: %s sleep de %lu s en %lu s\n", mode,
+  Serial.printf("Desconecta el USB: %s sleep de %lu s en %lu s\r\n", mode,
                 static_cast<unsigned long>(pwrSeconds),
                 static_cast<unsigned long>(bc::PWR_UNPLUG_DELAY_MS / 1000));
   start(PWR, bc::PWR_UNPLUG_DELAY_MS);
@@ -624,7 +675,7 @@ void handleLine(char *line) {
     return;
   }
   if (active != NONE) {
-    Serial.printf("ERR prueba '%s' en curso (usa 'stop')\n", NAMES[active]);
+    Serial.printf("ERR prueba '%s' en curso (usa 'stop')\r\n", NAMES[active]);
     return;
   }
 
@@ -651,7 +702,8 @@ void handleLine(char *line) {
   } else if (strcmp(cmd, "i2c") == 0) {
     runI2cScan();
   } else if (strcmp(cmd, "bus") == 0) {
-    startBus(max(arg(1, bc::BUS_STRESS_CYCLES), 1L));
+    startBus(max(arg(1, bc::BUS_STRESS_CYCLES), 1L),
+             constrain(arg(2, 0), 0L, 0x7FL));
   } else if (strcmp(cmd, "epd") == 0) {
     startEpaper();
   } else if (strcmp(cmd, "irrx") == 0) {
@@ -661,7 +713,7 @@ void handleLine(char *line) {
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
-    Serial.printf("ERR comando desconocido '%s' (usa 'help')\n", cmd);
+    Serial.printf("ERR comando desconocido '%s' (usa 'help')\r\n", cmd);
   }
 }
 
@@ -718,6 +770,12 @@ void onDisplayDone(const Event &event, void *) {
 }
 
 } // namespace
+
+void recordModule(const char *name, bool ok) {
+  if (moduleCount < bc::MAX_MODULES) {
+    modules[moduleCount++] = {name, ok};
+  }
+}
 
 bool init() {
   return event_bus::subscribe(EventType::ButtonPressed, onButtonPressed) &&
