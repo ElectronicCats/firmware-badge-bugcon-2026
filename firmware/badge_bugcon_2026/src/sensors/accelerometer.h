@@ -32,6 +32,14 @@ bool isPresent();
 /** Dirección I²C detectada (0 si no se encontró). */
 uint8_t address();
 
+/**
+ * Relee WHO_AM_I y los registros de configuración escritos por init().
+ * @return false si no coinciden o falla el I²C (bus corrompido por el tráfico
+ *         SPI de la e-paper o sensor reiniciado). Lo usa la prueba de estrés
+ *         del bus compartido (R-03).
+ */
+bool verifyConfig();
+
 /** Lee una muestra de los tres ejes en mili-g. */
 bool read(Sample &out);
 

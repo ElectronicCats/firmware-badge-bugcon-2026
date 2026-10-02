@@ -105,6 +105,17 @@ bool isPresent() { return i2cAddress != 0; }
 
 uint8_t address() { return i2cAddress; }
 
+bool verifyConfig() {
+  uint8_t id = 0;
+  uint8_t ctrl1 = 0;
+  uint8_t ctrl4 = 0;
+  return isPresent() && readRegisters(i2cAddress, reg::WHO_AM_I, &id, 1) &&
+         readRegisters(i2cAddress, reg::CTRL_REG1, &ctrl1, 1) &&
+         readRegisters(i2cAddress, reg::CTRL_REG4, &ctrl4, 1) &&
+         id == cfg::accel::WHO_AM_I_VALUE && ctrl1 == CTRL1_100HZ_XYZ &&
+         ctrl4 == CTRL4_BDU_HR_2G;
+}
+
 bool read(Sample &out) {
   uint8_t raw[6];
   if (!isPresent() ||
