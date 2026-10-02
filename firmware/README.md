@@ -169,12 +169,12 @@ escribe `help`:
 
 | Comando | Prueba |
 |---|---|
-| `info` / `sum` / `stop` | Chip, MAC y motivo del reinicio / resumen / cancelar |
+| `info` / `sum` / `stop` | Chip, MAC, motivo del reinicio e `init()` de cada módulo / resumen / cancelar |
 | `btn` | Presionar los 7 botones en 30 s |
 | `led` · `led R G B [brillo]` · `led off` | Secuencia visual · color fijo para medir consumo |
 | `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
 | `i2c` | Escaneo del bus I²C |
-| `bus [n]` | Estrés I²C/SPI alternado (10 000 ciclos) |
+| `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
 | `irrx [s]` · `irtx [n]` | Recepción IR con estadísticas · tramas de prueba para otro badge |
 | `pwr cpu <MHz>` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
