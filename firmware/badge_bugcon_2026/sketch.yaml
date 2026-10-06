@@ -4,6 +4,10 @@
 #
 #   arduino-cli compile                       -> usa default_fqbn
 #   arduino-cli compile --profile badge       -> versión del core fijada (reproducible)
+#
+# La tabla de particiones real es partitions.csv (raíz del sketch), que el core
+# usa en lugar de PartitionScheme. default_8MB se deja porque fija el tamaño
+# máximo del binario (upload.maximum_size), igual al de app0/app1 en el CSV.
 default_fqbn: esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB
 
 profiles:
