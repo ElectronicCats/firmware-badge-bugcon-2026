@@ -173,6 +173,8 @@ constexpr uint32_t IR_TX_FRAMES = 20;
 constexpr uint32_t IR_TX_PERIOD_MS = 250;
 // `oled`: SSD1306 de 128x64 por I²C (módulo de prueba en el DevKit o un SAO).
 constexpr uint8_t OLED_ADDRESS = 0x3C;
+constexpr uint16_t OLED_WIDTH = 128;
+constexpr uint16_t OLED_HEIGHT = 64;
 constexpr uint32_t OLED_STEP_MS = 1000; // Pantalla completa antes del tablero
 // Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este
 // tiempo para desconectarlo antes de dormir y medir en J1.
