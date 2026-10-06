@@ -7,10 +7,14 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <Wire.h>
+#include <esp_littlefs.h>
 #include <esp_mac.h>
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
 #include <hal/usb_serial_jtag_ll.h>
+#include <nvs.h>
 #include <stdarg.h>
 
 #include "../config/badge_config.h"
@@ -30,6 +34,7 @@ namespace {
 namespace bc = cfg::bringup;
 
 // Bloques en el orden de F1.2; OLED es opcional (SAO o módulo del DevKit).
+// PART revisa la tabla de particiones grabada (F2.8).
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
 enum Test : uint8_t {
   NONE,
@@ -42,10 +47,11 @@ enum Test : uint8_t {
   IRRX,
   IRTX,
   OLED,
+  PART,
   PWR
 };
-constexpr const char *NAMES[] = {"-",   "btn",  "led",  "acc",  "i2c", "bus",
-                                 "epd", "irrx", "irtx", "oled", "pwr"};
+constexpr const char *NAMES[] = {"-",   "btn",  "led",  "acc",  "i2c",  "bus",
+                                 "epd", "irrx", "irtx", "oled", "part", "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
@@ -93,6 +99,9 @@ constexpr const char *HELP =
     "pérdidas\r\n"
     "  irtx [n]          envía n tramas de prueba (20) para 'irrx' en otro "
     "badge\r\n"
+    "  part              tabla de particiones, NVS y montaje de LittleFS "
+    "(formatea\r\n"
+    "                    si no tiene formato)\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n";
@@ -865,6 +874,106 @@ void updatePower() {
   Serial.println("despierto tras light sleep");
 }
 
+// --- part --------------------------------------------------------------------
+// Tabla grabada en 0x8000 contra partitions.csv: detecta un badge flasheado
+// con otra tabla (p. ej. la default_8MB del core, que no tiene "littlefs").
+struct ExpectedPartition {
+  const char *label;
+  esp_partition_type_t type;
+  esp_partition_subtype_t subtype;
+};
+const ExpectedPartition EXPECTED_PARTITIONS[] = {
+    {"nvs", ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS},
+    {"otadata", ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA},
+    {"app0", ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0},
+    {"app1", ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1},
+    {cfg::storage::FS_LABEL, ESP_PARTITION_TYPE_DATA,
+     ESP_PARTITION_SUBTYPE_DATA_LITTLEFS},
+    {cfg::storage::VESTIDOR_LABEL, ESP_PARTITION_TYPE_DATA,
+     static_cast<esp_partition_subtype_t>(cfg::storage::VESTIDOR_SUBTYPE)},
+    {"coredump", ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP},
+};
+
+void runPartitions() {
+  start(PART, 0);
+  const esp_partition_t *running = esp_ota_get_running_partition();
+  // esp_partition_next() libera el iterador al llegar al final.
+  for (esp_partition_iterator_t it = esp_partition_find(
+           ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, nullptr);
+       it != nullptr; it = esp_partition_next(it)) {
+    const esp_partition_t *p = esp_partition_get(it);
+    Serial.printf("  %-9s tipo=0x%02X sub=0x%02X 0x%06lX %5lu KB%s\r\n",
+                  p->label, p->type, p->subtype,
+                  static_cast<unsigned long>(p->address),
+                  static_cast<unsigned long>(p->size / 1024),
+                  p == running ? " (en uso)" : "");
+  }
+
+  char missing[48] = "";
+  for (const ExpectedPartition &e : EXPECTED_PARTITIONS) {
+    if (esp_partition_find_first(e.type, e.subtype, e.label) == nullptr) {
+      strlcat(missing, e.label, sizeof(missing));
+      strlcat(missing, " ", sizeof(missing));
+    }
+  }
+  if (missing[0] != '\0') {
+    finish(false, "faltan: %s(¿se grabó partitions.csv?)", missing);
+    return;
+  }
+
+  // NVS: el core la inicializa antes de setup().
+  nvs_stats_t nvs = {};
+  const bool nvsOk = nvs_get_stats(nullptr, &nvs) == ESP_OK;
+  Serial.printf("  nvs: %s, %u de %u entradas usadas\r\n",
+                nvsOk ? "OK" : "FALLÓ", static_cast<unsigned>(nvs.used_entries),
+                static_cast<unsigned>(nvs.total_entries));
+
+  // LittleFS: la primera vez tras grabar la tabla no hay formato. Si en la
+  // partición quedó un sistema de archivos de otra tabla (p. ej. el de 1536 KB
+  // de default_8MB), littlefs lo monta con el tamaño de su superbloque y
+  // escribiría fuera de la partición; con grow_on_mount = true (el que fija
+  // LittleFS.begin() del core) aborta con un assert en lfs_fs_grow_. Por eso
+  // se monta sin grow y se formatea si el tamaño no coincide.
+  const esp_partition_t *fsPartition = esp_partition_find_first(
+      ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_LITTLEFS,
+      cfg::storage::FS_LABEL);
+  esp_vfs_littlefs_conf_t fsConf = {};
+  fsConf.base_path = cfg::storage::FS_BASE_PATH;
+  fsConf.partition_label = cfg::storage::FS_LABEL;
+  fsConf.grow_on_mount = false;
+  size_t total = 0;
+  size_t used = 0;
+  const uint32_t mountStart = millis();
+  bool mounted = esp_vfs_littlefs_register(&fsConf) == ESP_OK;
+  if (mounted) {
+    esp_littlefs_info(cfg::storage::FS_LABEL, &total, &used);
+    if (total != fsPartition->size) {
+      Serial.printf("  littlefs de otro tamaño (%u KB): formateando...\r\n",
+                    static_cast<unsigned>(total / 1024));
+      esp_vfs_littlefs_unregister(cfg::storage::FS_LABEL);
+      mounted = false;
+    }
+  } else {
+    Serial.println("  littlefs sin formato: formateando...");
+  }
+  const bool formatted = !mounted;
+  if (formatted) {
+    mounted = esp_littlefs_format(cfg::storage::FS_LABEL) == ESP_OK &&
+              esp_vfs_littlefs_register(&fsConf) == ESP_OK;
+    if (mounted) {
+      esp_littlefs_info(cfg::storage::FS_LABEL, &total, &used);
+    }
+  }
+  const uint32_t mountMs = millis() - mountStart;
+  if (mounted) {
+    esp_vfs_littlefs_unregister(cfg::storage::FS_LABEL);
+  }
+  finish(nvsOk && mounted, "fs=%s %u/%u KB %lu ms%s", mounted ? "OK" : "FALLO",
+         static_cast<unsigned>(used / 1024),
+         static_cast<unsigned>(total / 1024),
+         static_cast<unsigned long>(mountMs), formatted ? " (formateada)" : "");
+}
+
 // --- Comandos ----------------------------------------------------------------
 void stop() {
   if (active == NONE) {
@@ -968,6 +1077,8 @@ void handleLine(char *line) {
     startIrRx(max(arg(1, bc::IR_RX_TEST_MS / 1000), 1L));
   } else if (strcmp(cmd, "irtx") == 0) {
     startIrTx(max(arg(1, bc::IR_TX_FRAMES), 1L));
+  } else if (strcmp(cmd, "part") == 0) {
+    runPartitions();
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
