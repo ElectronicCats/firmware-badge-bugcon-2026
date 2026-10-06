@@ -173,14 +173,21 @@ escribe `help`:
 | `btn` | Presionar los 7 botones en 30 s |
 | `led` · `led R G B [brillo]` · `led off` | Secuencia visual · color fijo para medir consumo |
 | `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
-| `i2c` | Escaneo del bus I²C |
+| `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
+| `oled [addr]` | SSD1306 128×64 (0x3C por omisión): init, pantalla completa y tablero; confirmar con A/B o `s`/`n` |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
 | `irrx [s]` · `irtx [n]` | Recepción IR con estadísticas · tramas de prueba para otro badge |
-| `pwr cpu <MHz>` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
+| `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
 completo está en [docs/BRINGUP.md](docs/BRINGUP.md).
+
+La consola acepta la tecla de borrar e ignora las flechas, rechaza argumentos
+que no sean números completos (`ERR argumento inválido`) y descarta lo que
+llegue en los primeros 200 ms tras abrir el puerto (el eco que Linux devuelve del
+log de arranque). Un script que abra el puerto debe esperar ≥ 0.3 s antes de
+escribir.
 
 ## Cómo agregar un módulo
 
