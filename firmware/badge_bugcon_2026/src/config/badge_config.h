@@ -147,7 +147,12 @@ constexpr uint16_t GLITCH_MAX_US = 150;
 namespace bringup {
 constexpr uint32_t POLL_PERIOD_MS = 10;
 constexpr size_t COMMAND_MAX = 64; // Longitud máxima de un comando
-constexpr size_t MAX_MODULES = 8;  // Resultados de init() que guarda `info`
+// Al conectarse el monitor, Linux devuelve en eco lo que el badge tenía
+// pendiente (log de arranque) hasta que pone la terminal en modo crudo: la
+// consola descarta lo que llegue en este lapso. Los scripts deben esperarlo
+// tras abrir el puerto.
+constexpr uint32_t HOST_CONNECT_GUARD_MS = 200;
+constexpr size_t MAX_MODULES = 8; // Resultados de init() que guarda `info`
 constexpr uint32_t BUTTON_TEST_MS = 30000;
 constexpr uint32_t LED_STEP_MS = 400;
 constexpr uint32_t CONFIRM_TIMEOUT_MS =
@@ -166,6 +171,9 @@ constexpr uint32_t EPD_REFRESH_MAX_MS = 4000;
 constexpr uint32_t IR_RX_TEST_MS = 20000;
 constexpr uint32_t IR_TX_FRAMES = 20;
 constexpr uint32_t IR_TX_PERIOD_MS = 250;
+// `oled`: SSD1306 de 128x64 por I²C (módulo de prueba en el DevKit o un SAO).
+constexpr uint8_t OLED_ADDRESS = 0x3C;
+constexpr uint32_t OLED_STEP_MS = 1000; // Pantalla completa antes del tablero
 // Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este
 // tiempo para desconectarlo antes de dormir y medir en J1.
 constexpr uint32_t PWR_UNPLUG_DELAY_MS = 10000;
