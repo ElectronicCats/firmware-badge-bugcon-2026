@@ -142,6 +142,17 @@ constexpr uint16_t GLITCH_MAX_US = 150;
 } // namespace ir
 
 // ---------------------------------------------------------------------------
+// Almacenamiento (tabla en partitions.csv, raíz del sketch)
+// ---------------------------------------------------------------------------
+namespace storage {
+// Etiquetas de partitions.csv: si cambian allá, cambiarlas aquí.
+constexpr const char *FS_LABEL = "littlefs";
+constexpr const char *VESTIDOR_LABEL = "vestidor"; // Reto N3 (F9), no se monta
+constexpr uint8_t VESTIDOR_SUBTYPE = 0x40;
+constexpr const char *FS_BASE_PATH = "/fs";
+} // namespace storage
+
+// ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
 // ---------------------------------------------------------------------------
 namespace bringup {
