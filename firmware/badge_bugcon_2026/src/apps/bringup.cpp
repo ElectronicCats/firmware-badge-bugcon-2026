@@ -10,6 +10,7 @@
 #include <esp_mac.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
+#include <hal/usb_serial_jtag_ll.h>
 #include <stdarg.h>
 
 #include "../config/badge_config.h"
@@ -27,15 +28,27 @@ namespace {
 
 namespace bc = cfg::bringup;
 
-// Bloques en el orden de F1.2. PWR no es un bloque: es la cuenta regresiva
-// de `pwr` antes de dormir.
-enum Test : uint8_t { NONE, BTN, LED, ACC, I2C, BUS, EPD, IRRX, IRTX, PWR };
-constexpr const char *NAMES[] = {"-",   "btn", "led",  "acc",  "i2c",
-                                 "bus", "epd", "irrx", "irtx", "pwr"};
+// Bloques en el orden de F1.2; OLED es opcional (SAO o módulo del DevKit).
+// PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
+enum Test : uint8_t {
+  NONE,
+  BTN,
+  LED,
+  ACC,
+  I2C,
+  BUS,
+  EPD,
+  IRRX,
+  IRTX,
+  OLED,
+  PWR
+};
+constexpr const char *NAMES[] = {"-",   "btn",  "led",  "acc",  "i2c", "bus",
+                                 "epd", "irrx", "irtx", "oled", "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
-Result results[IRTX + 1] = {};
+Result results[PWR] = {};
 
 constexpr size_t MAX_ARGS = 5;
 constexpr size_t BUTTON_COUNT = static_cast<size_t>(buttons::Id::Count);
@@ -64,7 +77,11 @@ constexpr const char *HELP =
     "s/n\r\n"
     "  led R G B [br]    color fijo (0-255) para medir consumo; 'led off'\r\n"
     "  acc               WHO_AM_I, |g| en reposo e INT1 al sacudir (5 s)\r\n"
-    "  i2c               escaneo del bus I2C (LIS2DH, SAO)\r\n"
+    "  i2c [addr]        escaneo del bus I2C; PASS si responde addr (sin "
+    "addr:\r\n"
+    "                    el LIS2DH)\r\n"
+    "  oled [addr]       SSD1306 128x64 (0x3C): init, pantalla completa y\r\n"
+    "                    tablero; confirmar con A/B o s/n\r\n"
     "  bus [n] [addr]    estrés I2C/SPI alternado, n ciclos (10000); addr =\r\n"
     "                    verificar con el ACK de otro dispositivo (sin "
     "LIS2DH)\r\n"
@@ -93,11 +110,16 @@ uint32_t timeoutMs = 0; // Duración máxima de la espera actual
 // btn
 uint8_t seenMask = 0;
 
+// led / oled: esperan la confirmación visual del operador
+bool awaitingConfirm = false;
+
 // led
 size_t ledStep = 0;
 uint32_t ledStepAt = 0;
-bool ledAwaitingConfirm = false;
 bool ledShowOk = true;
+
+// oled
+uint8_t oledAddr = 0;
 
 // acc
 bool accelStaticOk = false;
@@ -147,6 +169,13 @@ void finish(bool pass, const char *fmt, ...) {
   Serial.printf("RESULT %s %s %s\r\n", NAMES[active], pass ? "PASS" : "FAIL",
                 detail);
   active = NONE;
+  awaitingConfirm = false;
+}
+
+void askConfirm(const char *question) {
+  awaitingConfirm = true;
+  start(active, bc::CONFIRM_TIMEOUT_MS);
+  Serial.printf("%s A o 's' = sí, B o 'n' = no\r\n", question);
 }
 
 void ledsOff() {
@@ -213,7 +242,7 @@ void printInfo() {
 }
 
 void printSummary() {
-  for (size_t test = BTN; test <= IRTX; ++test) {
+  for (size_t test = BTN; test < PWR; ++test) {
     Serial.printf("  %-5s %s\r\n", NAMES[test], RESULT_NAMES[results[test]]);
   }
 }
@@ -270,7 +299,6 @@ void updateButtons() {
 void startLeds() {
   ledStep = 0;
   ledStepAt = millis() - bc::LED_STEP_MS; // Primer paso de inmediato
-  ledAwaitingConfirm = false;
   ledShowOk = true;
   leds::setBrightness(
       cfg::leds::DEFAULT_BRIGHTNESS); // Por si quedó de `led R G B br`
@@ -279,23 +307,7 @@ void startLeds() {
   start(LED, 0);
 }
 
-void finishLeds(bool looksRight) {
-  ledsOff();
-  if (!ledShowOk) {
-    finish(false, "rmtWrite falló");
-  } else {
-    finish(looksRight, looksRight ? "visual ok" : "el operador reportó falla");
-  }
-}
-
 void updateLeds() {
-  if (ledAwaitingConfirm) {
-    if (expired()) {
-      ledsOff();
-      finish(false, "sin confirmación del operador");
-    }
-    return;
-  }
   if (millis() - ledStepAt < bc::LED_STEP_MS) {
     return;
   }
@@ -306,10 +318,7 @@ void updateLeds() {
   } else if (ledStep < LED_COLOR_STEPS + leds::count()) {
     leds::setPixel(ledStep - LED_COLOR_STEPS, WHITE);
   } else {
-    ledAwaitingConfirm = true;
-    start(LED, bc::CONFIRM_TIMEOUT_MS);
-    Serial.println("¿Se vieron bien todos los colores y los 6 LEDs? A o 's' = "
-                   "sí, B o 'n' = no");
+    askConfirm("¿Se vieron bien todos los colores y los 6 LEDs?");
   }
   ledShowOk &= leds::show();
   ++ledStep;
@@ -355,14 +364,15 @@ void updateAccel() {
 }
 
 // --- i2c ---------------------------------------------------------------------
-void runI2cScan() {
+// expected = 0: PASS si responde el LIS2DH (PCB); si no, esa dirección.
+void runI2cScan(uint8_t expected) {
   start(I2C, 0);
   if (!shared_bus::acquire(shared_bus::Mode::I2C)) {
     finish(false, "no se obtuvo el bus");
     return;
   }
   char found[80] = "";
-  bool accelFound = false;
+  bool expectedFound = false;
   for (uint8_t addr = 0x08; addr < 0x78; ++addr) {
     Wire.beginTransmission(addr);
     if (Wire.endTransmission() != 0) {
@@ -371,12 +381,129 @@ void runI2cScan() {
     char hex[8];
     snprintf(hex, sizeof(hex), "0x%02X ", addr);
     strlcat(found, hex, sizeof(found));
-    for (uint8_t candidate : cfg::accel::I2C_ADDRESSES) {
-      accelFound |= addr == candidate;
+    if (expected != 0) {
+      expectedFound |= addr == expected;
+    } else {
+      for (uint8_t candidate : cfg::accel::I2C_ADDRESSES) {
+        expectedFound |= addr == candidate;
+      }
     }
   }
   shared_bus::release();
-  finish(accelFound, "dispositivos: %s", found[0] ? found : "ninguno");
+  char target[8] = "LIS2DH";
+  if (expected != 0) {
+    snprintf(target, sizeof(target), "0x%02X", expected);
+  }
+  finish(expectedFound, "dispositivos: %s(esperado %s)",
+         found[0] ? found : "ninguno ", target);
+}
+
+// --- oled --------------------------------------------------------------------
+// Valida que el controlador acepte (ACK) cada byte de la inicialización y de
+// la RAM; la imagen la confirma el operador. Base para un SAO con pantalla.
+constexpr uint8_t OLED_CMD = 0x00;  // Byte de control: siguen comandos
+constexpr uint8_t OLED_DATA = 0x40; // Byte de control: siguen datos de RAM
+constexpr uint8_t OLED_ALL_ON = 0xA5;
+constexpr uint8_t OLED_FROM_RAM = 0xA4;
+constexpr uint8_t OLED_OFF = 0xAE;
+// clang-format off
+constexpr uint8_t OLED_INIT[] = {
+    OLED_OFF,
+    0xD5, 0x80,   // Divisor del reloj
+    0xA8, 0x3F,   // Multiplex: 64 filas
+    0xD3, 0x00,   // Sin desplazamiento vertical
+    0x40,         // Línea inicial 0
+    0x8D, 0x14,   // Bomba de carga interna
+    0x20, 0x00,   // Direccionamiento horizontal
+    0xA1, 0xC8,   // Columna 0 a la izquierda, fila 0 arriba
+    0xDA, 0x12,   // Pines COM para 64 filas
+    0x81, 0xCF,   // Contraste
+    0xD9, 0xF1,   // Precarga
+    0xDB, 0x40,   // VCOMH
+    0x21, 0, 127, // Ventana: todas las columnas
+    0x22, 0, 7,   // y todas las páginas
+    0xA6,         // Sin inversión
+    OLED_ALL_ON,  // Todos los píxeles encendidos (ignora la RAM)
+    0xAF,         // Pantalla encendida
+};
+// clang-format on
+constexpr size_t OLED_RAM_SIZE = 128 * 64 / 8;
+constexpr size_t OLED_CHUNK = 32; // Bytes de RAM por transacción
+
+bool oledWrite(uint8_t control, const uint8_t *bytes, size_t length) {
+  if (!shared_bus::acquire(shared_bus::Mode::I2C)) {
+    return false;
+  }
+  Wire.beginTransmission(oledAddr);
+  Wire.write(control);
+  Wire.write(bytes, length);
+  const bool ack = Wire.endTransmission() == 0;
+  shared_bus::release();
+  return ack;
+}
+
+bool oledCommand(uint8_t command) { return oledWrite(OLED_CMD, &command, 1); }
+
+// Tablero de 8x8 px en la RAM (aún oculto por OLED_ALL_ON): valida la
+// escritura y el direccionamiento.
+bool oledWriteCheckerboard() {
+  uint8_t chunk[OLED_CHUNK];
+  for (size_t offset = 0; offset < OLED_RAM_SIZE; offset += OLED_CHUNK) {
+    for (size_t i = 0; i < OLED_CHUNK; ++i) {
+      const size_t page = (offset + i) / 128; // Cada byte = 8 px verticales
+      const size_t column = (offset + i) % 128;
+      chunk[i] = (page + column / 8) % 2 == 0 ? 0xFF : 0x00;
+    }
+    if (!oledWrite(OLED_DATA, chunk, sizeof(chunk))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void startOled(uint8_t addr) {
+  start(OLED, bc::OLED_STEP_MS);
+  oledAddr = addr;
+  if (!oledWrite(OLED_CMD, OLED_INIT, sizeof(OLED_INIT))) {
+    finish(false, "0x%02X no acepta la inicialización (¿hay una SSD1306?)",
+           addr);
+    return;
+  }
+  if (!oledWriteCheckerboard()) {
+    finish(false, "0x%02X dejó de responder al escribir la RAM", addr);
+    return;
+  }
+  Serial.println("Observa la pantalla: toda encendida y luego un tablero de "
+                 "cuadros de 8 px");
+}
+
+void updateOled() {
+  if (!expired()) {
+    return;
+  }
+  if (!oledCommand(OLED_FROM_RAM)) {
+    finish(false, "0x%02X dejó de responder", oledAddr);
+    return;
+  }
+  askConfirm("¿Se vio toda la pantalla encendida y luego el tablero?");
+}
+
+// Respuesta del operador a `led` u `oled`; answered = false si no contestó.
+void finishVisual(bool answered, bool looksRight) {
+  bool hardwareOk = true;
+  if (active == LED) {
+    ledsOff();
+    hardwareOk = ledShowOk;
+  } else {
+    hardwareOk = oledCommand(OLED_OFF);
+  }
+  if (!hardwareOk) {
+    finish(false, active == LED ? "rmtWrite falló" : "sin ACK al apagar");
+  } else if (!answered) {
+    finish(false, "sin confirmación del operador");
+  } else {
+    finish(looksRight, looksRight ? "visual ok" : "el operador reportó falla");
+  }
 }
 
 // --- bus ---------------------------------------------------------------------
@@ -603,9 +730,13 @@ void updateIrTx() {
 // --- pwr ---------------------------------------------------------------------
 void startPower(const char *mode, long value) {
   if (strcmp(mode, "cpu") == 0) {
-    Serial.println(value > 0 && setCpuFrequencyMhz(value)
+    // El core también acepta divisores del cristal (40, 20, 10, 8… MHz),
+    // pero por debajo de 80 MHz el USB nativo deja de responder y la consola
+    // se pierde hasta un reset.
+    const bool usbSafe = value == 80 || value == 160 || value == 240;
+    Serial.println(usbSafe && setCpuFrequencyMhz(value)
                        ? "OK"
-                       : "ERR frecuencia inválida");
+                       : "ERR frecuencia inválida (80, 160 o 240)");
     return;
   }
   if ((strcmp(mode, "light") != 0 && strcmp(mode, "deep") != 0) || value <= 0) {
@@ -646,8 +777,19 @@ void stop() {
     Serial.println("OK sueño cancelado");
   } else {
     ledsOff();
+    if (active == OLED) {
+      oledCommand(OLED_OFF);
+    }
     finish(false, "cancelada");
   }
+}
+
+// Número completo en decimal, 0x hex u octal; rechaza basura al final
+// (p. ej. "8\x7f80" si la terminal envía la tecla de borrar).
+bool parseNumber(const char *text, long &value) {
+  char *end = nullptr;
+  value = strtol(text, &end, 0);
+  return end != text && *end == '\0';
 }
 
 void handleLine(char *line) {
@@ -661,23 +803,36 @@ void handleLine(char *line) {
     return;
   }
   const char *cmd = argv[0];
-  auto arg = [&](size_t i, long fallback) {
-    return i < argc ? strtol(argv[i], nullptr, 0) : fallback;
-  };
 
   if (strcmp(cmd, "stop") == 0) {
     stop();
     return;
   }
-  if (active == LED && ledAwaitingConfirm &&
-      (strcmp(cmd, "s") == 0 || strcmp(cmd, "n") == 0)) {
-    finishLeds(cmd[0] == 's');
+  if (awaitingConfirm && (strcmp(cmd, "s") == 0 || strcmp(cmd, "n") == 0)) {
+    finishVisual(true, cmd[0] == 's');
     return;
   }
   if (active != NONE) {
     Serial.printf("ERR prueba '%s' en curso (usa 'stop')\r\n", NAMES[active]);
     return;
   }
+
+  // Todos los argumentos son números salvo el modo de `pwr` y `led off`.
+  long numbers[MAX_ARGS] = {};
+  const size_t firstNumber =
+      strcmp(cmd, "pwr") == 0 || (strcmp(cmd, "led") == 0 && argc == 2 &&
+                                  strcmp(argv[1], "off") == 0)
+          ? 2
+          : 1;
+  for (size_t i = firstNumber; i < argc; ++i) {
+    if (!parseNumber(argv[i], numbers[i])) {
+      Serial.printf("ERR argumento inválido '%s' (usa 'help')\r\n", argv[i]);
+      return;
+    }
+  }
+  auto arg = [&](size_t i, long fallback) {
+    return i < argc ? numbers[i] : fallback;
+  };
 
   if (strcmp(cmd, "help") == 0) {
     Serial.print(HELP);
@@ -700,7 +855,9 @@ void handleLine(char *line) {
   } else if (strcmp(cmd, "acc") == 0) {
     startAccel();
   } else if (strcmp(cmd, "i2c") == 0) {
-    runI2cScan();
+    runI2cScan(constrain(arg(1, 0), 0L, 0x7FL));
+  } else if (strcmp(cmd, "oled") == 0) {
+    startOled(constrain(arg(1, bc::OLED_ADDRESS), 1L, 0x7FL));
   } else if (strcmp(cmd, "bus") == 0) {
     startBus(max(arg(1, bc::BUS_STRESS_CYCLES), 1L),
              constrain(arg(2, 0), 0L, 0x7FL));
@@ -720,19 +877,70 @@ void handleLine(char *line) {
 void pollSerial() {
   static char line[bc::COMMAND_MAX];
   static size_t length = 0;
+  static bool overflow = false; // Se descarta hasta el fin de la línea
+  static uint8_t escape = 0;    // 1 = tras ESC, 2 = dentro de "ESC ["
+  static bool hostConnected = false;
+  static uint32_t connectedAt = 0;
+
+  // Eco del log de arranque al abrir el puerto tras reenumerar (reset, deep
+  // sleep, flasheo): llega en fragmentos y se pegaba al primer comando
+  // (`info` -> "init leds ... info"). El host solo pide datos (tokens IN)
+  // mientras tiene el puerto abierto; Serial.isConnected() no sirve porque
+  // ya es true desde el arranque.
+  const bool connectedNow = usb_serial_jtag_ll_get_intraw_mask() &
+                            USB_SERIAL_JTAG_INTR_TOKEN_REC_IN_EP1;
+  usb_serial_jtag_ll_clr_intsts_mask(USB_SERIAL_JTAG_INTR_TOKEN_REC_IN_EP1);
+  if (connectedNow && !hostConnected) {
+    connectedAt = millis();
+    length = 0;
+    overflow = false;
+    escape = 0;
+  }
+  hostConnected = connectedNow;
+  if (millis() - connectedAt < bc::HOST_CONNECT_GUARD_MS) {
+    while (Serial.available() > 0) {
+      Serial.read();
+    }
+    return;
+  }
+
   while (Serial.available() > 0) {
-    const char c = static_cast<char>(Serial.read());
+    const uint8_t c = static_cast<uint8_t>(Serial.read());
+    // Flechas y otras teclas especiales (ESC [ ... letra) se ignoran.
+    if (escape == 1 && c == '[') {
+      escape = 2;
+      continue;
+    }
+    if (escape == 2 && c >= ' ') {
+      escape = c >= 0x40 && c <= 0x7E ? 0 : 2; // Termina en la letra final
+      continue;
+    }
+    escape = c == 0x1B ? 1 : 0;
     if (c == '\n' || c == '\r') {
-      if (length > 0) {
-        line[length] = '\0';
-        length = 0;
+      const bool ready = length > 0 && !overflow;
+      if (overflow) {
+        Serial.printf("ERR línea de más de %u caracteres\r\n",
+                      static_cast<unsigned>(sizeof(line) - 1));
+      }
+      line[length] = '\0';
+      length = 0;
+      overflow = false;
+      if (ready) {
         handleLine(line);
         return; // Un comando por vuelta mantiene el loop ágil
       }
+    } else if (c == '\b' || c == 0x7F) {
+      // Borrar. arduino-cli monitor edita la línea localmente, pero las
+      // terminales en modo crudo (screen, picocom) envían la tecla.
+      if (length > 0) {
+        --length;
+      }
+    } else if (c < ' ') {
+      // Otros caracteres de control: se ignoran.
     } else if (length < sizeof(line) - 1) {
-      line[length++] = c;
+      line[length++] = static_cast<char>(c);
     } else {
-      length = 0; // Línea demasiado larga: se descarta
+      overflow = true;
     }
   }
 }
@@ -742,9 +950,9 @@ void onButtonPressed(const Event &event, void *) {
   const auto id = static_cast<buttons::Id>(event.source);
   if (active == BTN) {
     onButtonInTest(id);
-  } else if (active == LED && ledAwaitingConfirm &&
+  } else if (awaitingConfirm &&
              (id == buttons::Id::A || id == buttons::Id::B)) {
-    finishLeds(id == buttons::Id::A);
+    finishVisual(true, id == buttons::Id::A);
   }
 }
 
@@ -786,6 +994,12 @@ bool init() {
 
 void update() {
   pollSerial();
+  if (awaitingConfirm) {
+    if (expired()) {
+      finishVisual(false, false);
+    }
+    return;
+  }
   switch (active) {
   case BTN:
     updateButtons();
@@ -809,6 +1023,9 @@ void update() {
     break;
   case IRTX:
     updateIrTx();
+    break;
+  case OLED:
+    updateOled();
     break;
   case PWR:
     updatePower();
