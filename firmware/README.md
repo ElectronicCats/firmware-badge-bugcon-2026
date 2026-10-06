@@ -34,6 +34,10 @@ firmware/
         │   └── scheduler.h/.cpp      Planificador cooperativo de tareas periódicas
         ├── drivers/
         │   └── shared_bus.h/.cpp     Árbitro del bus compartido I²C / SPI
+        ├── gfx/
+        │   ├── framebuffer.h/.cpp    Framebuffer 1 bpp: rotación, inversión, primitivas y texto UTF-8
+        │   ├── font.h                Formato de las fuentes bitmap (Latin-1)
+        │   └── fonts/                Fuentes generadas por ../tools/fontgen.py (no editar)
         ├── sensors/
         │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
         ├── peripherals/
@@ -175,6 +179,7 @@ escribe `help`:
 | `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
 | `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
 | `oled [addr]` | SSD1306 128×64 (0x3C por omisión): init, pantalla completa y tablero; confirmar con A/B o `s`/`n` |
+| `gfx [rot] [inv]` | Escena de prueba del framebuffer en la SSD1306 (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
 | `irrx [s]` · `irtx [n]` | Recepción IR con estadísticas · tramas de prueba para otro badge |
@@ -188,6 +193,34 @@ que no sean números completos (`ERR argumento inválido`) y descarta lo que
 llegue en los primeros 200 ms tras abrir el puerto (el eco que Linux devuelve del
 log de arranque). Un script que abra el puerto debe esperar ≥ 0.3 s antes de
 escribir.
+
+## Gráficos (`src/gfx`)
+
+`gfx::Framebuffer` dibuja sobre un búfer de 1 bpp que le da quien lo crea
+(filas completas, MSB primero, 1 = blanco: el formato del keychain y de la RAM
+de la e-paper). El búfer siempre queda en la orientación física del panel; la
+rotación y la inversión solo se aplican al dibujar, así que `data()` se envía
+tal cual a la pantalla. A diferencia de los periféricos es una clase, porque
+puede haber varios búferes. No depende de Arduino: se compila y prueba en la PC
+con `g++ -std=c++17`.
+
+- Primitivas: `fill`, `setPixel`/`getPixel`, líneas, rectángulos, `drawBitmap`
+  (los bits en 1 se pintan, los 0 son transparentes) y `drawText`.
+- Colores: `Black`, `White` e `Invert` (XOR; cada píxel se pinta una sola vez,
+  también en las esquinas de los rectángulos y en las líneas).
+- Texto en UTF-8; las fuentes cubren Latin-1 (acentos, ñ, ¿, ¡) y lo que no
+  tengan se dibuja como `?`.
+
+Las fuentes se generan desde fuentes bitmap PCF con `tools/fontgen.py` (en la
+raíz del repositorio, solo biblioteca estándar de Python):
+
+```bash
+./tools/fontgen.py /usr/share/fonts/X11/misc/6x10-ISO8859-1.pcf.gz FONT_6X10 \
+    firmware/badge_bugcon_2026/src/gfx/fonts/font_6x10.cpp
+```
+
+La fuente provisional `FONT_6X10` sale de las "misc-fixed" de X11 (dominio
+público, paquete `xfonts-base`). Las fuentes definitivas se eligen en F2.3.
 
 ## Cómo agregar un módulo
 
