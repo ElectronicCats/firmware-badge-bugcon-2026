@@ -23,6 +23,7 @@ firmware/
 └── badge_bugcon_2026/                Sketch (la carpeta y el .ino deben llamarse igual)
     ├── badge_bugcon_2026.ino         setup()/loop(): arranque e integración
     ├── sketch.yaml                   FQBN por defecto y perfil reproducible
+    ├── partitions.csv                Tabla de particiones (el core la usa en lugar de PartitionScheme)
     └── src/                          arduino-cli compila src/ de forma recursiva
         ├── apps/
         │   └── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
@@ -133,6 +134,10 @@ La imagen completa exportada con `-o` se puede grabar sin `arduino-cli`:
 esptool --chip esp32s3 write-flash 0x0 ~/builds/badge_bugcon_2026.ino.merged.bin
 ```
 
+> `merged.bin` está rellenado con `0xFF` hasta 8 MB: grabarlo **borra
+> `littlefs` (el álbum) y `vestidor`**. Para actualizar un badge con datos, graba
+> solo la app (`<sketch>.ino.bin` en `0x10000`) o usa `flash.sh`.
+
 ### 3. Cargar y monitorear
 
 ```bash
@@ -183,6 +188,7 @@ escribe `help`:
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
 | `irrx [s]` · `irtx [n]` | Recepción IR con estadísticas · tramas de prueba para otro badge |
+| `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y montaje de LittleFS (lo formatea si no tiene formato o es de otro tamaño) |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -193,6 +199,31 @@ que no sean números completos (`ERR argumento inválido`) y descarta lo que
 llegue en los primeros 200 ms tras abrir el puerto (el eco que Linux devuelve del
 log de arranque). Un script que abra el puerto debe esperar ≥ 0.3 s antes de
 escribir.
+
+## Particiones (`partitions.csv`)
+
+| Partición | Tipo / subtipo | Offset | Tamaño | Uso |
+|---|---|---|---|---|
+| `nvs` | data / nvs | `0x9000` | 20 KB | Identidad provisionada y ajustes |
+| `otadata` | data / ota | `0xE000` | 8 KB | App activa (OTA post-evento) |
+| `app0`, `app1` | app / ota_0, ota_1 | `0x10000`, `0x340000` | 3264 KB c/u | Firmware |
+| `littlefs` | data / littlefs (`0x83`) | `0x670000` | 1472 KB | Estampa, álbum, partidas, retos, slots |
+| `vestidor` | data / `0x40` | `0x7E0000` | 64 KB | Reto N3 (F9); el firmware no la monta |
+| `coredump` | data / coredump | `0x7F0000` | 64 KB | Volcado de fallas (el core lo graba en flash) |
+
+- El core usa `partitions.csv` porque está en la raíz del sketch. `sketch.yaml`
+  conserva `PartitionScheme=default_8MB` solo porque fija el tamaño máximo del
+  binario, igual al de `app0`/`app1`: si cambian aquí, ese límite deja de valer.
+- `otadata` tiene que quedar en `0xE000` (ahí graba `boot_app0.bin` el upload
+  del core); por eso `nvs` mide 20 KB.
+- Las etiquetas `littlefs` y `vestidor` se repiten en `cfg::storage`.
+- **No usar `LittleFS.begin()` del core:** monta con `grow_on_mount = true` y,
+  si en la partición queda un LittleFS más grande (el de `default_8MB` mide
+  1536 KB), littlefs aborta con un assert y el badge se reinicia. Sin grow,
+  littlefs monta ese sistema con el tamaño de su superbloque y escribiría fuera
+  de la partición. Hay que montar con `esp_vfs_littlefs_register()` y
+  `grow_on_mount = false`, y formatear si `esp_littlefs_info()` no da el tamaño
+  de la partición (así lo hace `part`).
 
 ## Gráficos (`src/gfx`)
 
