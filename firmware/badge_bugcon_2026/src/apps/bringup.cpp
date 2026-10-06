@@ -16,6 +16,7 @@
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
 #include "../drivers/shared_bus.h"
+#include "../gfx/framebuffer.h"
 #include "../peripherals/buttons.h"
 #include "../peripherals/epaper.h"
 #include "../peripherals/ir_receiver.h"
@@ -82,6 +83,8 @@ constexpr const char *HELP =
     "                    el LIS2DH)\r\n"
     "  oled [addr]       SSD1306 128x64 (0x3C): init, pantalla completa y\r\n"
     "                    tablero; confirmar con A/B o s/n\r\n"
+    "  gfx [rot] [inv]   escena de prueba del framebuffer en la SSD1306\r\n"
+    "                    (rot 0/90/180/270, inv 0/1)\r\n"
     "  bus [n] [addr]    estrés I2C/SPI alternado, n ciclos (10000); addr =\r\n"
     "                    verificar con el ACK de otro dispositivo (sin "
     "LIS2DH)\r\n"
@@ -427,8 +430,11 @@ constexpr uint8_t OLED_INIT[] = {
     0xAF,         // Pantalla encendida
 };
 // clang-format on
-constexpr size_t OLED_RAM_SIZE = 128 * 64 / 8;
+constexpr size_t OLED_RAM_SIZE = bc::OLED_WIDTH * bc::OLED_HEIGHT / 8;
 constexpr size_t OLED_CHUNK = 32; // Bytes de RAM por transacción
+
+// La imagen se dibuja con gfx::Framebuffer (blanco = píxel encendido).
+uint8_t oledBuffer[OLED_RAM_SIZE];
 
 bool oledWrite(uint8_t control, const uint8_t *bytes, size_t length) {
   if (!shared_bus::acquire(shared_bus::Mode::I2C)) {
@@ -444,21 +450,41 @@ bool oledWrite(uint8_t control, const uint8_t *bytes, size_t length) {
 
 bool oledCommand(uint8_t command) { return oledWrite(OLED_CMD, &command, 1); }
 
-// Tablero de 8x8 px en la RAM (aún oculto por OLED_ALL_ON): valida la
-// escritura y el direccionamiento.
-bool oledWriteCheckerboard() {
+// Copia oledBuffer a la RAM. El framebuffer guarda filas horizontales y la
+// SSD1306 páginas: cada byte son 8 px verticales de una columna, LSB arriba.
+bool oledWriteFrame() {
+  constexpr size_t rowBytes = bc::OLED_WIDTH / 8;
   uint8_t chunk[OLED_CHUNK];
   for (size_t offset = 0; offset < OLED_RAM_SIZE; offset += OLED_CHUNK) {
     for (size_t i = 0; i < OLED_CHUNK; ++i) {
-      const size_t page = (offset + i) / 128; // Cada byte = 8 px verticales
-      const size_t column = (offset + i) % 128;
-      chunk[i] = (page + column / 8) % 2 == 0 ? 0xFF : 0x00;
+      const size_t page = (offset + i) / bc::OLED_WIDTH;
+      const size_t column = (offset + i) % bc::OLED_WIDTH;
+      chunk[i] = 0;
+      for (size_t bit = 0; bit < 8; ++bit) {
+        const size_t row = page * 8 + bit;
+        if (oledBuffer[row * rowBytes + column / 8] & (0x80 >> (column % 8))) {
+          chunk[i] |= 1u << bit;
+        }
+      }
     }
     if (!oledWrite(OLED_DATA, chunk, sizeof(chunk))) {
       return false;
     }
   }
   return true;
+}
+
+// Tablero de 8x8 px en la RAM (aún oculto por OLED_ALL_ON): valida la
+// escritura y el direccionamiento.
+bool oledWriteCheckerboard() {
+  gfx::Framebuffer fb(oledBuffer, bc::OLED_WIDTH, bc::OLED_HEIGHT);
+  fb.fill(gfx::Color::Black);
+  for (int16_t y = 0; y < fb.height(); y += 8) {
+    for (int16_t x = (y / 8) % 2 * 8; x < fb.width(); x += 16) {
+      fb.fillRect(x, y, 8, 8, gfx::Color::White);
+    }
+  }
+  return oledWriteFrame();
 }
 
 void startOled(uint8_t addr) {
@@ -504,6 +530,79 @@ void finishVisual(bool answered, bool looksRight) {
   } else {
     finish(looksRight, looksRight ? "visual ok" : "el operador reportó falla");
   }
+}
+
+// --- gfx ---------------------------------------------------------------------
+// Escena de prueba del framebuffer (F2.2) en la SSD1306. No es un bloque de
+// QA (eso es `oled`): la imagen queda en pantalla hasta el siguiente comando.
+// clang-format off
+constexpr uint8_t BALL[] = { // 16x16, 1 = tinta
+    0b00000111, 0b11100000,
+    0b00011001, 0b10011000,
+    0b00100011, 0b11000100,
+    0b01000011, 0b11000010,
+    0b01000001, 0b10000010,
+    0b10010000, 0b00001001,
+    0b10111000, 0b00011101,
+    0b10111000, 0b00011101,
+    0b10010000, 0b00001001,
+    0b10000001, 0b10000001,
+    0b01000011, 0b11000010,
+    0b01000011, 0b11000010,
+    0b00100001, 0b10000100,
+    0b00011000, 0b00011000,
+    0b00000111, 0b11100000,
+    0b00000000, 0b00000000,
+};
+// clang-format on
+
+// Cabe en 128x64 y en 64x128 (rotada 90/270).
+void drawTestScene(gfx::Framebuffer &fb, long rotation) {
+  using gfx::Color;
+  const gfx::Font &font = gfx::FONT_6X10;
+  const int16_t w = fb.width();
+  const int16_t h = fb.height();
+  auto centered = [&](int16_t y, const char *text, Color color) {
+    const int16_t x = (w - gfx::Framebuffer::textWidth(text, font)) / 2;
+    fb.drawText(x, y, text, font, color);
+  };
+  fb.fill(Color::Black);
+  fb.drawRect(0, 0, w, h, Color::White);
+  fb.fillRect(0, 0, 4, 4, Color::White); // Origen lógico
+  centered(2, "BugCon 26", Color::White);
+  centered(12, "¡Ñandú!", Color::White);
+  centered(22, "¿Pingüino?", Color::White);
+  fb.fillRect(2, 33, w - 4, 11, Color::White);
+  centered(34, "GOL", Color::Black);
+  fb.drawRect(w / 2 - 16, 30, 32, 17, Color::Invert); // Cruza la barra
+  fb.drawBitmap(4, h - 20, BALL, 16, 16, Color::White);
+  fb.drawLine(24, 48, 40, 60, Color::White);
+  fb.drawLine(24, 60, 40, 48, Color::White);
+  char label[8];
+  snprintf(label, sizeof(label), "R%ld", rotation);
+  fb.drawText(w - gfx::Framebuffer::textWidth(label, font) - 3, h - 12, label,
+              font, Color::White);
+}
+
+void runGfx(long rotation, bool inverted) {
+  if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) {
+    Serial.println("ERR rotación inválida (0, 90, 180 o 270)");
+    return;
+  }
+  gfx::Framebuffer fb(oledBuffer, bc::OLED_WIDTH, bc::OLED_HEIGHT,
+                      static_cast<gfx::Rotation>(rotation / 90), inverted);
+  const uint32_t drawStart = micros();
+  drawTestScene(fb, rotation);
+  const uint32_t drawUs = micros() - drawStart;
+  oledAddr = bc::OLED_ADDRESS;
+  if (!oledWrite(OLED_CMD, OLED_INIT, sizeof(OLED_INIT)) || !oledWriteFrame() ||
+      !oledCommand(OLED_FROM_RAM)) {
+    Serial.printf("ERR la SSD1306 no responde en 0x%02X\r\n", oledAddr);
+    return;
+  }
+  Serial.printf("OK %dx%d rot=%ld inv=%d dibujo=%lu us\r\n", fb.width(),
+                fb.height(), rotation, inverted,
+                static_cast<unsigned long>(drawUs));
 }
 
 // --- bus ---------------------------------------------------------------------
@@ -858,6 +957,8 @@ void handleLine(char *line) {
     runI2cScan(constrain(arg(1, 0), 0L, 0x7FL));
   } else if (strcmp(cmd, "oled") == 0) {
     startOled(constrain(arg(1, bc::OLED_ADDRESS), 1L, 0x7FL));
+  } else if (strcmp(cmd, "gfx") == 0) {
+    runGfx(arg(1, 0), arg(2, 0) != 0);
   } else if (strcmp(cmd, "bus") == 0) {
     startBus(max(arg(1, bc::BUS_STRESS_CYCLES), 1L),
              constrain(arg(2, 0), 0L, 0x7FL));
