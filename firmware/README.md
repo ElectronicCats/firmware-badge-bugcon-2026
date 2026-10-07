@@ -26,7 +26,10 @@ firmware/
     ├── partitions.csv                Tabla de particiones (el core la usa en lugar de PartitionScheme)
     └── src/                          arduino-cli compila src/ de forma recursiva
         ├── apps/
-        │   └── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
+        │   ├── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
+        │   ├── home.h/.cpp           App raíz: pantalla de reposo (provisional hasta F2.11)
+        │   ├── menu.h/.cpp           Menú principal en lista (provisional hasta F2.6)
+        │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
         ├── config/
         │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
         ├── core/
@@ -44,11 +47,13 @@ firmware/
         ├── services/
         │   └── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
         ├── ui/
+        │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   └── led_fx.h/.cpp         Animaciones no bloqueantes de los LEDs con límite de brillo y corriente
         ├── peripherals/
         │   ├── buttons.h/.cpp        6 botones con antirrebote y pulsación larga
         │   ├── leds.h/.cpp           6 × WS2812E-1313 vía RMT
         │   ├── epaper.h/.cpp         Transporte SPI de la e-paper (SSD16xx)
+        │   ├── oled.h/.cpp           SSD1306 128×64 por I²C (pantalla de la UI en el DevKit; opcional en el SAO)
         │   ├── ir_receiver.h/.cpp    TSOP34436, captura de tiempos por ISR
         │   └── ir_transmitter.h/.cpp LED IR con portadora de 36 kHz (LEDC)
         └── utils/
@@ -176,9 +181,10 @@ arrancar el firmware.
 
 ## Consola de bring-up
 
-Por ahora la única aplicación del firmware es la consola de bring-up por
-bloques (`src/apps/bringup`). Abre el monitor (`./scripts/flash.sh -m`) y
-escribe `help`:
+La consola de bring-up por bloques (`src/apps/bringup`) corre en paralelo con
+la UI y la pone en pausa mientras dura una prueba (y tras `gfx` o
+`led R G B`, hasta el siguiente comando). Abre el monitor
+(`./scripts/flash.sh -m`) y escribe `help`:
 
 | Comando | Prueba |
 |---|---|
@@ -196,6 +202,8 @@ escribe `help`:
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
+| `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado |
+| `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -280,6 +288,7 @@ envía a la cadena los cuadros que cambian.
 | `Goal` | una vez (2.4 s) | Destellos tricolor y desvanecido en verde |
 | `Error` | una vez (0.9 s) | Tres parpadeos rojos |
 | `Loading` | bucle | Los LEDs se encienden uno por uno en azul |
+| `Tap` | una vez (0.2 s) | Un LED se enciende y se desvanece: respuesta a un botón (`led_fx::tap(led, color)`) |
 
 - **Brillo:** `setBrightness()` no pasa de `MAX_BRIGHTNESS` (64).
 - **Corriente:** si la estimación del cuadro (`CHANNEL_MA` por canal a 255)
@@ -293,6 +302,48 @@ envía a la cadena los cuadros que cambian.
   usa `leds::` (`led R G B br`, sin límites, para medir) y detiene antes el
   efecto en curso.
 - Costo medido en DevKit: peor `update()` ≈ 0.5 ms (incluye `leds::show()`).
+
+## UI (`src/ui/app_manager`)
+
+Una app es una tabla de funciones (`app_manager::App`), igual que `MODULES[]`.
+`APPS[]` en el `.ino` es la tabla; `APPS[0]` es la raíz y nunca se cierra.
+
+| Campo | Para qué |
+|---|---|
+| `name` | Nombre corto: `app_manager::open("menu")`, consola (`ui`) y logs |
+| `statusBar` | `false` = pantalla completa (gafete) |
+| `onEnter` / `onExit` | Al abrir y al cerrar la app (tapada por otra no recibe nada) |
+| `onEvent` | Botones y movimiento, solo la app de arriba; `true` = atendido |
+| `draw(fb, area)` | Dibuja en `area` (sin la barra de estado), tinta negra sobre blanco |
+| `tick` | Cada 5 ms mientras está arriba (tiempos, animaciones) |
+
+Todas las funciones son opcionales.
+
+- **Respuesta inmediata:** al presionar un botón, `app_manager` enciende su
+  LED con `led_fx::tap()` (D-pad en blanco, A en verde, B en rojo, BOOT en
+  azul) antes de pasarle el evento a la app y de dibujar. No interrumpe un
+  efecto en curso (radar, gol): la app que lo puso ya responde. Medido en
+  DevKit: < 1 ms del evento al LED, ≤ 30 ms desde el contacto contando el
+  antirrebote (25 ms) y el sondeo (5 ms).
+- **B** (si la app no lo atiende) cierra la app de arriba; **B sostenido**
+  regresa a la raíz.
+- **Dibujo:** las apps llaman a `invalidate()` cuando cambia su estado y
+  `update()` dibuja y envía el cuadro sin bloquear (en la OLED, una página de
+  128 B por vuelta del loop). Las apps dibujan como en la e-paper (negro sobre
+  blanco); el framebuffer de la OLED invierte al dibujar. Medido en DevKit:
+  dibujo ≤ 1.1 ms, cuadro completo en la OLED ≈ 41 ms.
+- **Barra de estado:** hora (`--:--` hasta fijarla), "IR" con el puerto activo
+  y pila con la batería estimada (sin icono si se desconoce). Hasta que existan
+  `services/power`, `ir_link` y `clock`, se fija con `ui bat|ir|time`.
+- **Pantalla:** la SSD1306 de `cfg::oled` (DevKit o SAO). Si no hay, la UI
+  sigue sin pantalla (botones y LEDs). La e-paper se conecta aquí en F2.1.
+
+### Cómo agregar una app
+
+1. `src/apps/<app>.h/.cpp` con `extern const app_manager::App APP;`.
+2. Una línea en `APPS[]` del `.ino`.
+3. Si va en el menú, su `name` en `ENTRIES[]` de `apps/menu.cpp` (mientras no
+   está en la tabla, el menú muestra "Próximamente").
 
 ## Gráficos (`src/gfx`)
 
