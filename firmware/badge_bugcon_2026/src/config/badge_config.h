@@ -112,6 +112,16 @@ constexpr size_t CHUNK_BYTES = 32;
 } // namespace oled
 
 // ---------------------------------------------------------------------------
+// UI: ui/app_manager (F2.5)
+// ---------------------------------------------------------------------------
+namespace ui {
+constexpr uint32_t POLL_PERIOD_MS = 5;
+constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
+// Barra de estado: una línea de FONT_6X10 + separador + 1 px de aire.
+constexpr int16_t STATUS_BAR_HEIGHT = 12;
+} // namespace ui
+
+// ---------------------------------------------------------------------------
 // Botones
 // ---------------------------------------------------------------------------
 namespace buttons {

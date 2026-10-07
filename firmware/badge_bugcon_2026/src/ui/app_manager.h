@@ -1,0 +1,114 @@
+/**
+ * @file app_manager.h
+ * @brief Pila de pantallas, tabla de apps, ruteo de botones y barra de estado
+ * (F2.5).
+ *
+ * Una app es una tabla de funciones (App), igual que MODULES[]: agregar una
+ * app es agregar una línea a APPS[] en el .ino. APPS[0] es la raíz (home) y
+ * nunca sale de la pila. Las apps se abren por nombre con open(), así que no
+ * se incluyen entre sí.
+ *
+ * Eventos: los botones y el movimiento llegan solo a la app de arriba. Si su
+ * onEvent() regresa false, se aplica lo de siempre: B = atrás y B sostenido =
+ * regresar a la raíz.
+ *
+ * Respuesta inmediata (§3.1, < 50 ms): al presionar un botón se enciende su
+ * LED con led_fx::tap() antes de pasar el evento a la app y de dibujar. No
+ * interrumpe un efecto que ya esté corriendo (el radar de una búsqueda IR, un
+ * gol): la app que lo puso ya da su propia respuesta.
+ *
+ * Dibujo: las apps dibujan tinta negra sobre blanco, como en la e-paper; en la
+ * OLED se invierte al dibujar. Nada se dibuja en el momento: invalidate() pide
+ * un cuadro y update() lo dibuja y lo envía sin bloquear (oled::startFrame).
+ * Pantalla: la SSD1306 del DevKit (cfg::oled); la e-paper llega con F2.1.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "../core/events.h"
+#include "../gfx/framebuffer.h"
+
+namespace app_manager {
+
+/** Rectángulo de la pantalla donde dibuja la app (sin la barra de estado). */
+struct Area {
+  int16_t x;
+  int16_t y;
+  int16_t w;
+  int16_t h;
+};
+
+/**
+ * Todas las funciones son opcionales (nullptr). onEnter() se llama al abrir
+ * la app y onExit() al cerrarla; mientras otra la tapa no recibe nada.
+ */
+struct App {
+  const char *name; // Corto y sin espacios: open(), consola y logs
+  bool statusBar;   // false = pantalla completa (p. ej. el gafete)
+  void (*onEnter)();
+  void (*onExit)();
+  // true = la app atendió el evento (B ya no regresa).
+  bool (*onEvent)(const Event &event);
+  void (*draw)(gfx::Framebuffer &fb, const Area &area);
+  // Solo la app de arriba, cada cfg::ui::POLL_PERIOD_MS (tiempos, animación).
+  void (*tick)();
+};
+
+/**
+ * Registra la tabla (apps[0] = raíz), se suscribe a los eventos y abre la
+ * raíz. La tabla debe vivir todo el programa.
+ */
+bool init(const App *const *apps, size_t count);
+
+/** Abre la app `name` de la tabla encima de la actual; false si no existe. */
+bool open(const char *name);
+
+/** Abre una app que no está en la tabla (p. ej. un diálogo de otra app). */
+bool push(const App &app);
+
+/** Cierra la app de arriba (la raíz no se cierra). */
+void pop();
+
+/** Regresa a la raíz. */
+void popToRoot();
+
+/** Apps abiertas; at(0) es la raíz y at(depth() - 1) la de arriba. */
+size_t depth();
+const App *at(size_t index);
+
+/** Pide redibujar la pantalla. */
+void invalidate();
+
+/**
+ * Pausa la UI: no atiende botones, no enciende LEDs ni dibuja. La consola de
+ * bring-up la pausa mientras una prueba usa los botones, los LEDs o la
+ * pantalla; al reanudar se reinicializa la pantalla y se redibuja.
+ */
+void setPaused(bool paused);
+bool paused();
+
+// Barra de estado. Hasta que existan services/power (F4.5), ir_link (F3) y
+// clock, los fija la consola (`ui bat|ir|time`).
+/** Batería estimada 0-100; -1 = desconocida (sin icono). */
+void setBattery(int8_t percent);
+/** Puerto IR activo (icono "IR"). */
+void setIrActive(bool active);
+/** Hora del día; avanza sola con millis(). Hasta fijarla se ve "--:--". */
+void setClock(uint8_t hours, uint8_t minutes);
+
+struct Stats {
+  uint32_t frames;         // Cuadros dibujados
+  uint32_t maxDrawUs;      // Peor tiempo de dibujo en el framebuffer
+  uint32_t maxFrameMs;     // Peor tiempo de dibujo + envío a la pantalla
+  uint32_t lastFeedbackMs; // Evento ButtonPressed publicado → LED encendido
+  uint32_t maxFeedbackMs;
+  bool display; // Hay pantalla
+};
+Stats stats();
+
+/** Tick de la app y dibujo pendiente. Registrar en el scheduler. */
+void update();
+
+} // namespace app_manager

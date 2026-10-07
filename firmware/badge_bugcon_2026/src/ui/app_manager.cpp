@@ -1,0 +1,276 @@
+/**
+ * @file app_manager.cpp
+ * @brief Implementación de la pila de apps y de la barra de estado.
+ */
+#include "app_manager.h"
+
+#include <Arduino.h>
+#include <string.h>
+
+#include "../config/badge_config.h"
+#include "../core/event_bus.h"
+#include "../gfx/font.h"
+#include "../peripherals/buttons.h"
+#include "../peripherals/oled.h"
+#include "../utils/log.h"
+#include "led_fx.h"
+
+namespace app_manager {
+namespace {
+
+constexpr const char *TAG = "ui";
+
+using gfx::Color;
+
+// Color del destello de cada botón (mismo orden que buttons::Id); el LED es
+// el índice del botón. A = aceptar en verde, B = atrás en rojo.
+constexpr leds::Color WHITE = {255, 255, 255};
+constexpr leds::Color TAP_COLORS[] = {
+    WHITE, WHITE, WHITE, WHITE, {0, 255, 0}, {255, 0, 0}, {0, 64, 255}};
+static_assert(sizeof(TAP_COLORS) / sizeof(TAP_COLORS[0]) ==
+                  static_cast<size_t>(buttons::Id::Count),
+              "un color por botón");
+
+constexpr uint32_t MINUTES_PER_DAY = 24 * 60;
+
+const App *const *table = nullptr;
+size_t tableCount = 0;
+const App *stack[cfg::ui::STACK_DEPTH] = {};
+size_t stackDepth = 0;
+
+bool paused_ = false;
+bool dirty = false;
+
+// Pantalla. Las apps dibujan negro sobre blanco (e-paper); en la OLED
+// "blanco" es píxel apagado, así que el framebuffer invierte al dibujar.
+uint8_t frame[(cfg::oled::WIDTH + 7) / 8 * cfg::oled::HEIGHT];
+gfx::Framebuffer fb(frame, cfg::oled::WIDTH, cfg::oled::HEIGHT,
+                    gfx::Rotation::R0, true);
+bool sending = false; // Hay un cuadro en camino a la pantalla
+uint32_t frameStartedAt = 0;
+
+// Barra de estado.
+int8_t battery = -1;
+bool irActive = false;
+bool clockSet = false;
+uint32_t clockMinute = 0; // Minuto del día al fijar la hora
+uint32_t clockSetAt = 0;  // millis() al fijarla
+int32_t shownMinute = -1; // Minuto dibujado; -1 = "--:--"
+
+Stats counters = {};
+
+const App *top() { return stackDepth > 0 ? stack[stackDepth - 1] : nullptr; }
+
+int32_t currentMinute() {
+  if (!clockSet) {
+    return -1;
+  }
+  return (clockMinute + (millis() - clockSetAt) / 60000) % MINUTES_PER_DAY;
+}
+
+void drawStatusBar() {
+  const gfx::Font &font = gfx::FONT_6X10;
+  const int16_t w = fb.width();
+  char text[8] = "--:--";
+  shownMinute = currentMinute();
+  if (shownMinute >= 0) {
+    snprintf(text, sizeof(text), "%02ld:%02ld",
+             static_cast<long>(shownMinute / 60),
+             static_cast<long>(shownMinute % 60));
+  }
+  fb.drawText(0, 0, text, font, Color::Black);
+
+  // Pila: cuerpo de 12x7 con borne a la derecha, relleno según el porcentaje.
+  int16_t x = w;
+  if (battery >= 0) {
+    x = w - 14;
+    fb.drawRect(x, 1, 12, 7, Color::Black);
+    fb.fillRect(x + 12, 3, 2, 3, Color::Black);
+    fb.fillRect(x + 1, 2, battery * 10 / 100, 5, Color::Black);
+  }
+  if (irActive) {
+    x -= gfx::Framebuffer::textWidth("IR", font) + 3;
+    fb.drawText(x, 0, "IR", font, Color::Black);
+  }
+  fb.drawHLine(0, cfg::ui::STATUS_BAR_HEIGHT - 2, w, Color::Black);
+}
+
+void render() {
+  const App &app = *top();
+  const uint32_t begin = micros();
+  fb.fill(Color::White);
+  Area area = {0, 0, fb.width(), fb.height()};
+  if (app.statusBar) {
+    drawStatusBar();
+    area.y = cfg::ui::STATUS_BAR_HEIGHT;
+    area.h -= cfg::ui::STATUS_BAR_HEIGHT;
+  }
+  if (app.draw != nullptr) {
+    app.draw(fb, area);
+  }
+  counters.maxDrawUs =
+      max(counters.maxDrawUs, static_cast<uint32_t>(micros() - begin));
+  ++counters.frames;
+}
+
+// Respuesta inmediata: antes de que la app atienda el botón y de dibujar.
+void feedback(const Event &event) {
+  const led_fx::Effect fx = led_fx::current();
+  if ((fx != led_fx::Effect::None && fx != led_fx::Effect::Tap) ||
+      event.source >= static_cast<uint8_t>(buttons::Id::Count)) {
+    return;
+  }
+  led_fx::tap(event.source, TAP_COLORS[event.source]);
+  counters.lastFeedbackMs = millis() - event.timestamp;
+  counters.maxFeedbackMs = max(counters.maxFeedbackMs, counters.lastFeedbackMs);
+}
+
+void onEvent(const Event &event, void *) {
+  const App *app = top();
+  if (paused_ || app == nullptr) {
+    return;
+  }
+  if (event.type == EventType::ButtonPressed) {
+    feedback(event);
+  }
+  if (app->onEvent != nullptr && app->onEvent(event)) {
+    return;
+  }
+  const bool isB = event.source == static_cast<uint8_t>(buttons::Id::B);
+  if (event.type == EventType::ButtonPressed && isB) {
+    pop();
+  } else if (event.type == EventType::ButtonLongPress && isB) {
+    popToRoot();
+  }
+}
+
+} // namespace
+
+bool init(const App *const *apps, size_t count) {
+  if (apps == nullptr || count == 0) {
+    return false;
+  }
+  table = apps;
+  tableCount = count;
+  const bool subscribed =
+      event_bus::subscribe(EventType::ButtonPressed, onEvent) &&
+      event_bus::subscribe(EventType::ButtonReleased, onEvent) &&
+      event_bus::subscribe(EventType::ButtonLongPress, onEvent) &&
+      event_bus::subscribe(EventType::MotionDetected, onEvent);
+  push(*apps[0]);
+  return subscribed;
+}
+
+bool open(const char *name) {
+  for (size_t i = 0; i < tableCount; ++i) {
+    if (strcmp(table[i]->name, name) == 0) {
+      return push(*table[i]);
+    }
+  }
+  return false;
+}
+
+bool push(const App &app) {
+  if (stackDepth >= cfg::ui::STACK_DEPTH) {
+    LOG_W(TAG, "pila llena: no se abre '%s'", app.name);
+    return false;
+  }
+  stack[stackDepth++] = &app;
+  LOG_D(TAG, "abre %s (%u)", app.name, static_cast<unsigned>(stackDepth));
+  if (app.onEnter != nullptr) {
+    app.onEnter();
+  }
+  dirty = true;
+  return true;
+}
+
+void pop() {
+  if (stackDepth <= 1) {
+    return;
+  }
+  const App &app = *stack[--stackDepth];
+  LOG_D(TAG, "cierra %s", app.name);
+  if (app.onExit != nullptr) {
+    app.onExit();
+  }
+  dirty = true;
+}
+
+void popToRoot() {
+  while (stackDepth > 1) {
+    pop();
+  }
+}
+
+size_t depth() { return stackDepth; }
+
+const App *at(size_t index) {
+  return index < stackDepth ? stack[index] : nullptr;
+}
+
+void invalidate() { dirty = true; }
+
+void setPaused(bool value) {
+  if (value == paused_) {
+    return;
+  }
+  paused_ = value;
+  if (!paused_) {
+    // La consola pudo apagar o reconfigurar la pantalla, o cancelar el cuadro.
+    oled::init();
+    sending = false;
+    dirty = true;
+  }
+}
+
+bool paused() { return paused_; }
+
+void setBattery(int8_t percent) {
+  battery = percent < 0 ? -1 : min<int8_t>(percent, 100);
+  dirty = true;
+}
+
+void setIrActive(bool active) {
+  irActive = active;
+  dirty = true;
+}
+
+void setClock(uint8_t hours, uint8_t minutes) {
+  clockMinute = (hours * 60u + minutes) % MINUTES_PER_DAY;
+  clockSetAt = millis();
+  clockSet = true;
+  dirty = true;
+}
+
+Stats stats() {
+  Stats s = counters;
+  s.display = oled::isPresent();
+  return s;
+}
+
+void update() {
+  const App *app = top();
+  if (paused_ || app == nullptr) {
+    return;
+  }
+  if (app->tick != nullptr) {
+    app->tick();
+  }
+  if (sending && !oled::busy()) {
+    sending = false;
+    counters.maxFrameMs = max(counters.maxFrameMs,
+                              static_cast<uint32_t>(millis() - frameStartedAt));
+  }
+  if (app->statusBar && currentMinute() != shownMinute) {
+    dirty = true; // Cambió el minuto del reloj
+  }
+  if (!dirty || sending || !oled::isPresent()) {
+    return;
+  }
+  dirty = false;
+  frameStartedAt = millis();
+  render();
+  sending = oled::startFrame(frame);
+}
+
+} // namespace app_manager
