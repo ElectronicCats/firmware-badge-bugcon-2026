@@ -43,6 +43,8 @@ firmware/
         │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
         ├── services/
         │   └── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
+        ├── ui/
+        │   └── led_fx.h/.cpp         Animaciones no bloqueantes de los LEDs con límite de brillo y corriente
         ├── peripherals/
         │   ├── buttons.h/.cpp        6 botones con antirrebote y pulsación larga
         │   ├── leds.h/.cpp           6 × WS2812E-1313 vía RMT
@@ -182,7 +184,8 @@ escribe `help`:
 |---|---|
 | `info` / `sum` / `stop` | Chip, MAC, motivo del reinicio e `init()` de cada módulo / resumen / cancelar |
 | `btn` | Presionar los 7 botones en 30 s |
-| `led` · `led R G B [brillo]` · `led off` | Secuencia visual · color fijo para medir consumo |
+| `led` · `led R G B [brillo]` · `led off` | Secuencia visual · color fijo para medir consumo (sin los límites de `led_fx`) |
+| `fx` · `fx <efecto> [brillo]` · `fx off` · `fx stat` | Demo de `led_fx` con confirmación visual · efecto en segundo plano (`wave`, `radar`, `goal`, `error`, `load`) · apagar · brillo, mA estimados y peor `update()` |
 | `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
 | `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
 | `oled [addr]` | SSD1306 128×64 (0x3C por omisión): init, pantalla completa y tablero; confirmar con A/B o `s`/`n` |
@@ -262,6 +265,34 @@ repo; requiere pyserial): reinicia el badge por RTS en momentos aleatorios de
 ```bash
 ./tools/fs_powercut.py -n 200 -p /dev/ttyACM0
 ```
+
+## Animaciones de LEDs (`src/ui/led_fx`)
+
+Las apps piden un efecto con `led_fx::play()` y siguen; `led_fx::update()`
+(en el scheduler, cada `FX_FRAME_MS` = 20 ms) dibuja el cuadro que toca según
+el tiempo transcurrido, así que un loop lento no cambia la velocidad. Solo
+envía a la cadena los cuadros que cambian.
+
+| Efecto | Tipo | Uso previsto |
+|---|---|---|
+| `Wave` | bucle | Ola de estadio verde, blanca y roja (arranque, festejos) |
+| `Radar` | bucle | Punto que va y viene mientras se busca otro badge por IR |
+| `Goal` | una vez (2.4 s) | Destellos tricolor y desvanecido en verde |
+| `Error` | una vez (0.9 s) | Tres parpadeos rojos |
+| `Loading` | bucle | Los LEDs se encienden uno por uno en azul |
+
+- **Brillo:** `setBrightness()` no pasa de `MAX_BRIGHTNESS` (64).
+- **Corriente:** si la estimación del cuadro (`CHANNEL_MA` por canal a 255)
+  rebasa `MAX_CURRENT_MA` (15 mA), el cuadro se dibuja con menos brillo. Los
+  colores no cambian, solo se ven más tenues. `CHANNEL_MA` es una estimación
+  hasta medirla en la PCB (`docs/BRINGUP.md` §10).
+- Los efectos de una vez terminan solos y apagan los LEDs; `stop()` también.
+  Fuera de uso los LEDs quedan en (0,0,0), lo único que reduce su consumo
+  porque no tienen gating.
+- Las apps usan `led_fx`, no `leds::` directamente. La consola de bring-up sí
+  usa `leds::` (`led R G B br`, sin límites, para medir) y detiene antes el
+  efecto en curso.
+- Costo medido en DevKit: peor `update()` ≈ 0.5 ms (incluye `leds::show()`).
 
 ## Gráficos (`src/gfx`)
 
