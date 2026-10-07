@@ -34,6 +34,7 @@
 
 #include "../core/events.h"
 #include "../gfx/framebuffer.h"
+#include "../peripherals/buttons.h"
 
 namespace app_manager {
 
@@ -92,6 +93,12 @@ const App *at(size_t index);
 
 /** Pide redibujar la pantalla. */
 void invalidate();
+
+/**
+ * El botón está presionado según los eventos (también los que simula la
+ * consola con `key`). Para combinaciones como A+B (modo rápido IR, F3.5).
+ */
+bool isHeld(buttons::Id id);
 
 /**
  * Pausa la UI: no atiende botones, no enciende LEDs ni dibuja. La consola de

@@ -40,6 +40,7 @@ size_t stackDepth = 0;
 
 bool paused_ = false;
 bool dirty = false;
+uint8_t heldMask = 0;     // Botones presionados (bit = buttons::Id)
 uint32_t lastInputAt = 0; // millis() del último botón (reposo)
 
 // Pantalla. Las apps dibujan negro sobre blanco (e-paper); en la OLED
@@ -128,6 +129,16 @@ void feedback(const Event &event) {
 }
 
 void onEvent(const Event &event, void *) {
+  // Aun en pausa: si no, un botón soltado durante una prueba quedaría
+  // "presionado".
+  if (event.source < static_cast<uint8_t>(buttons::Id::Count)) {
+    const uint8_t bit = 1u << event.source;
+    if (event.type == EventType::ButtonPressed) {
+      heldMask |= bit;
+    } else if (event.type == EventType::ButtonReleased) {
+      heldMask &= ~bit;
+    }
+  }
   const App *app = top();
   if (paused_ || app == nullptr) {
     return;
@@ -225,6 +236,10 @@ const App *at(size_t index) {
 }
 
 void invalidate() { dirty = true; }
+
+bool isHeld(buttons::Id id) {
+  return heldMask & (1u << static_cast<uint8_t>(id));
+}
 
 void setPaused(bool value) {
   if (value == paused_) {

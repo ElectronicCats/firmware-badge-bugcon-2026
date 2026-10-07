@@ -105,9 +105,26 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
                     static_cast<int16_t>(bottom - top)});
 }
 
+// A abre el menú al SOLTARLO: así A+B (en cualquier orden) es el modo rápido
+// de intercambio por IR (F3.5) sin abrir antes el menú. El LED de A responde
+// al presionar (app_manager), así que no se siente más lento.
+bool menuArmed = false;
+
 bool onEvent(const Event &event) {
-  if (event.type == EventType::ButtonPressed &&
-      event.source == static_cast<uint8_t>(buttons::Id::A)) {
+  using buttons::Id;
+  const bool isA = event.source == static_cast<uint8_t>(Id::A);
+  const bool isB = event.source == static_cast<uint8_t>(Id::B);
+  if (event.type == EventType::ButtonPressed && (isA || isB) &&
+      app_manager::isHeld(isA ? Id::B : Id::A)) {
+    menuArmed = false;
+    return app_manager::open("irxchg");
+  }
+  if (event.type == EventType::ButtonPressed && isA) {
+    menuArmed = true;
+    return true;
+  }
+  if (event.type == EventType::ButtonReleased && isA && menuArmed) {
+    menuArmed = false;
     return app_manager::open("menu");
   }
   return false;
