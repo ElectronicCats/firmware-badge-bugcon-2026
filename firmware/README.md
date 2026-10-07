@@ -28,7 +28,7 @@ firmware/
         ├── apps/
         │   ├── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
-        │   ├── home.h/.cpp           App raíz: pantalla de reposo (provisional hasta F2.11)
+        │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
         ├── config/
@@ -42,11 +42,12 @@ firmware/
         ├── gfx/
         │   ├── framebuffer.h/.cpp    Framebuffer 1 bpp: rotación, inversión, primitivas y texto UTF-8
         │   ├── font.h                Formato de las fuentes bitmap (Latin-1)
-        │   └── fonts/                Fuentes generadas por ../tools/fontgen.py (no editar)
+        │   └── fonts/                Fuentes generadas por ../tools/fontgen.py (no editar) y su licencia OFL
         ├── sensors/
         │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
         ├── services/
-        │   └── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
+        │   ├── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
+        │   └── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -207,7 +208,8 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx` o
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga |
-| `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
+| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card reset` | Estampa del gafete y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal (0 = sin dorsal) · borrar `card.bin`. Provisional hasta `NICK` (F5.7) y Mi Estampa (F5.4) |
+| `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
 completo está en [docs/BRINGUP.md](docs/BRINGUP.md).
@@ -277,6 +279,22 @@ repo; requiere pyserial): reinicia el badge por RTS en momentos aleatorios de
 ./tools/fs_powercut.py -n 200 -p /dev/ttyACM0
 ```
 
+### Mi estampa (`src/services/card`)
+
+La estampa v1 de §3.2 del plan (64 B, igual en flash y por IR) en el registro
+`card.bin`. Va en `MODULES[]` después de `storage`. Sin archivo queda la
+estampa por omisión: nickname "Jugador XXXX" (fin de la MAC), sin selección,
+posición ni dorsal.
+
+- `setNickname()` quita los espacios de los extremos y recorta a 16 B sin
+  partir un carácter UTF-8; rechaza texto vacío o con caracteres de control.
+- `setTeam()` / `setPosition()` aceptan un índice del catálogo o `card::NONE`.
+  El catálogo es **provisional** hasta F0.8: el índice viaja en la estampa, así
+  que una vez repartidos los badges solo se agrega al final.
+- Cada cambio se guarda de inmediato (atómico) y solo se aplica si se guardó.
+  Quien lo cambia pide redibujar (`app_manager::invalidate()`).
+- Pendiente (F5): firma (`sig`), dorsal de la provisión, avatar y estadísticas.
+
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
 Las apps piden un efecto con `led_fx::play()` y siguen; `led_fx::update()`
@@ -330,6 +348,11 @@ Todas las funciones son opcionales.
   antirrebote (25 ms) y el sondeo (5 ms).
 - **B** (si la app no lo atiende) cierra la app de arriba; **B sostenido**
   regresa a la raíz.
+- **Reposo:** tras `cfg::ui::IDLE_ROOT_MS` (60 s) sin botones se regresa a la
+  raíz, el gafete, para que la e-paper se quede con él si se apaga con SW1.
+  `app_manager::showRoot()` regresa a la raíz y la envía a la pantalla
+  esperando a que llegue: lo usará `services/power` (F4) antes de dormir; hoy
+  lo usa `pwr light|deep`.
 - **Dibujo:** las apps llaman a `invalidate()` cuando cambia su estado y
   `update()` dibuja y envía el cuadro sin bloquear (en la OLED, una página de
   128 B por vuelta del loop). Las apps dibujan como en la e-paper (negro sobre
@@ -340,6 +363,12 @@ Todas las funciones son opcionales.
   `services/power`, `ir_link` y `clock`, se fija con `ui bat|ir|time`.
 - **Pantalla:** la SSD1306 de `cfg::oled` (DevKit o SAO). Si no hay, la UI
   sigue sin pantalla (botones y LEDs). La e-paper se conecta aquí en F2.1.
+- **Gafete** (`apps/home`, la raíz): pantalla completa sin barra de estado
+  (no muestra nada que caduque, como la hora). Franja negra con la selección
+  (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
+  (`theme::fitFont`, de 32 a 16 px; en dos renglones si así cabe una mayor) y
+  al pie la posición y el dorsal. Todo sale del área: probado en la PC a
+  128×64, 250×122 y 122×250. A abre el menú.
 - **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
   del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
   (`cfg::ui::BOOT_MS`) o con cualquier botón.
@@ -356,9 +385,11 @@ aunque hoy se vea en la OLED:
 - **Tamaños desde el área de la app:** el mismo código sirve en 128×64 y en el
   panel de D-03. Probado en la PC a 250×122 y 122×250: los iconos se dibujan a
   ×2 cuando la celda lo permite.
-- `theme::FONT` (la 6x10 hasta F2.3), `drawCentered()`, `drawTitle()` (título
-  con línea, del alto de la barra de estado) y `drawSoftkeys()` (lo que hacen
-  A y B, al pie). Las tres barras miden `cfg::ui::BAR_HEIGHT`.
+- `theme::FONT` (`FONT_6X12`, 12 px), `fitFont()` (la negrita más grande que
+  cabe en un área, para el nickname y cifras grandes), `drawCentered()`,
+  `drawTitle()` (título con línea, del alto de la barra de estado) y
+  `drawSoftkeys()` (lo que hacen A y B, al pie). Las tres barras miden
+  `cfg::ui::BAR_HEIGHT` = 14 (12 px de texto + separador + aire).
 - **Iconos** de 16×16 en `icons.cpp`: un `uint16_t` por fila (bit 15 =
   izquierda, 1 = tinta), así el arte se lee y se edita en el código.
   `drawIcon(fb, x, y, icono, escala, color)`.
@@ -402,16 +433,33 @@ con `g++ -std=c++17`.
 - Texto en UTF-8; las fuentes cubren Latin-1 (acentos, ñ, ¿, ¡) y lo que no
   tengan se dibuja como `?`.
 
-Las fuentes se generan desde fuentes bitmap PCF con `tools/fontgen.py` (en la
-raíz del repositorio, solo biblioteca estándar de Python):
+### Fuentes (F2.3)
+
+| Fuente | Alto | Origen | Uso |
+|---|---|---|---|
+| `FONT_5X8` | 8 px | X11 misc-fixed (dominio público) | Texto denso (disponible) |
+| `FONT_6X10` | 10 px | X11 misc-fixed (dominio público) | Escena `gfx` de la consola |
+| `FONT_6X12` | 12 px | Terminus Font (SIL OFL 1.1) | `theme::FONT`: texto y barras |
+| `FONT_8X16B` … `FONT_16X32B` | 16, 20, 24, 28, 32 px | Terminus Font Bold (SIL OFL 1.1) | `theme::fitFont()`: nickname del gafete, cifras grandes |
+
+Todas cubren Latin-1 completo (191 glifos). Las que nadie usa no ocupan flash
+(el enlazador las descarta); con las que usa la UI, la estampa y el gafete, la
+app pasó de 423 KB a 460 KB (13 % de `app0`). La licencia OFL
+y el aviso de Terminus Font están en `src/gfx/fonts/LICENSE-OFL.txt` (al ser un
+subconjunto convertido, las fuentes no usan el nombre reservado "Terminus
+Font").
+
+`tools/fontgen.py` (raíz del repositorio, solo biblioteca estándar de Python)
+lee PCF de X11 y PSF1/PSF2 de la consola de Linux; de las PSF recorta cada
+glifo a su tinta y toma la línea base de la 'H'. Las fuentes generadas se
+guardan en el repositorio, así que compilar no necesita Python. Para
+regenerarlas todas (lista `FONTS` del script; paquetes `xfonts-base` y
+`console-setup-linux`):
 
 ```bash
-./tools/fontgen.py /usr/share/fonts/X11/misc/6x10-ISO8859-1.pcf.gz FONT_6X10 \
-    firmware/badge_bugcon_2026/src/gfx/fonts/font_6x10.cpp
+./tools/fontgen.py --all
+./tools/fontgen.py <fuente.pcf.gz|.psf.gz> FONT_NOMBRE salida.cpp   # una suelta
 ```
-
-La fuente provisional `FONT_6X10` sale de las "misc-fixed" de X11 (dominio
-público, paquete `xfonts-base`). Las fuentes definitivas se eligen en F2.3.
 
 ## Cómo agregar un módulo
 
