@@ -9,11 +9,11 @@
 
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
-#include "../gfx/font.h"
 #include "../peripherals/buttons.h"
 #include "../peripherals/oled.h"
 #include "../utils/log.h"
 #include "led_fx.h"
+#include "theme.h"
 
 namespace app_manager {
 namespace {
@@ -69,7 +69,7 @@ int32_t currentMinute() {
 }
 
 void drawStatusBar() {
-  const gfx::Font &font = gfx::FONT_6X10;
+  const gfx::Font &font = theme::FONT;
   const int16_t w = fb.width();
   char text[8] = "--:--";
   shownMinute = currentMinute();
@@ -92,7 +92,7 @@ void drawStatusBar() {
     x -= gfx::Framebuffer::textWidth("IR", font) + 3;
     fb.drawText(x, 0, "IR", font, Color::Black);
   }
-  fb.drawHLine(0, cfg::ui::STATUS_BAR_HEIGHT - 2, w, Color::Black);
+  fb.drawHLine(0, cfg::ui::BAR_HEIGHT - 2, w, Color::Black);
 }
 
 void render() {
@@ -102,8 +102,8 @@ void render() {
   Area area = {0, 0, fb.width(), fb.height()};
   if (app.statusBar) {
     drawStatusBar();
-    area.y = cfg::ui::STATUS_BAR_HEIGHT;
-    area.h -= cfg::ui::STATUS_BAR_HEIGHT;
+    area.y = cfg::ui::BAR_HEIGHT;
+    area.h -= cfg::ui::BAR_HEIGHT;
   }
   if (app.draw != nullptr) {
     app.draw(fb, area);
