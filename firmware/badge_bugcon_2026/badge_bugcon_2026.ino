@@ -18,11 +18,13 @@
  *    línea.
  *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano; las
  *    apps de apps/ir_share muestran el intercambio de estampas y
- *    services/album (F5.2) guarda las recibidas.
+ *    services/album (F5.2) guarda las recibidas. La app apps/album (F5.3) es
+ *    el álbum.
  *  - La consola de bring-up por bloques (apps/bringup, F1.1), en paralelo por
  *    el puerto serie: escribir `help`. Pausa la UI mientras corre una prueba.
  */
 #include "src/apps/about.h"
+#include "src/apps/album.h"
 #include "src/apps/boot.h"
 #include "src/apps/bringup.h"
 #include "src/apps/home.h"
@@ -74,7 +76,7 @@ const Module MODULES[] = {
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
 const app_manager::App *const APPS[] = {
-    &home::APP,      &menu::APP,         &ir_share::MENU,
+    &home::APP,      &menu::APP,         &album_app::APP, &ir_share::MENU,
     &ir_share::SEND, &ir_share::RECEIVE, &about::APP,
 };
 
