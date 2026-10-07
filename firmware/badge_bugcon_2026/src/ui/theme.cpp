@@ -4,6 +4,9 @@
  */
 #include "theme.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 #include "../config/badge_config.h"
 
 namespace theme {
@@ -33,6 +36,45 @@ const gfx::Font &fitFont(const char *text, int16_t maxW, int16_t maxH) {
     }
   }
   return FONT;
+}
+
+namespace {
+// Índice del espacio más cercano a la mitad, o -1 si no hay.
+int splitPoint(const char *text) {
+  const int length = strlen(text);
+  int best = -1;
+  for (int i = 1; i < length - 1; ++i) {
+    if (text[i] == ' ' &&
+        (best < 0 || abs(2 * i - length) < abs(2 * best - length))) {
+      best = i;
+    }
+  }
+  return best;
+}
+} // namespace
+
+void drawBigText(gfx::Framebuffer &fb, const Area &box, const char *source) {
+  char text[64];
+  strlcpy(text, source, sizeof(text));
+  const gfx::Font *font = &fitFont(text, box.w, box.h);
+  const char *second = nullptr; // Segundo renglón
+  const int cut = splitPoint(text);
+  if (cut >= 0) {
+    text[cut] = '\n';
+    const gfx::Font &split = fitFont(text, box.w, box.h);
+    text[cut] = ' ';
+    if (split.lineHeight > font->lineHeight) {
+      font = &split;
+      text[cut] = '\0';
+      second = text + cut + 1;
+    }
+  }
+  const int16_t lines = second != nullptr ? 2 : 1;
+  const int16_t y = box.y + (box.h - lines * font->lineHeight) / 2;
+  drawCentered(fb, box, y, text, Color::Black, *font);
+  if (second != nullptr) {
+    drawCentered(fb, box, y + font->lineHeight, second, Color::Black, *font);
+  }
 }
 
 void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,

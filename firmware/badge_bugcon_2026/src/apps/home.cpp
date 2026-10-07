@@ -32,44 +32,6 @@ using gfx::Color;
 constexpr const char *EVENT = "Copa BugCon 2026";
 constexpr int16_t MARGIN = 2; // A los lados del texto
 
-// Índice del espacio más cercano a la mitad, o -1 si no hay.
-int splitPoint(const char *text) {
-  const int length = strlen(text);
-  int best = -1;
-  for (int i = 1; i < length - 1; ++i) {
-    if (text[i] == ' ' &&
-        (best < 0 || abs(2 * i - length) < abs(2 * best - length))) {
-      best = i;
-    }
-  }
-  return best;
-}
-
-void drawNickname(gfx::Framebuffer &fb, const Area &box) {
-  char text[card::NICK_BYTES + 1];
-  card::nickname(text, sizeof(text));
-  const gfx::Font *font = &theme::fitFont(text, box.w, box.h);
-  const char *second = nullptr; // Segundo renglón
-  const int cut = splitPoint(text);
-  if (cut >= 0) {
-    text[cut] = '\n';
-    const gfx::Font &split = theme::fitFont(text, box.w, box.h);
-    text[cut] = ' ';
-    if (split.lineHeight > font->lineHeight) {
-      font = &split;
-      text[cut] = '\0';
-      second = text + cut + 1;
-    }
-  }
-  const int16_t lines = second != nullptr ? 2 : 1;
-  const int16_t y = box.y + (box.h - lines * font->lineHeight) / 2;
-  theme::drawCentered(fb, box, y, text, Color::Black, *font);
-  if (second != nullptr) {
-    theme::drawCentered(fb, box, y + font->lineHeight, second, Color::Black,
-                        *font);
-  }
-}
-
 void draw(gfx::Framebuffer &fb, const Area &area) {
   const card::Card &mine = card::get();
   const gfx::Font &font = theme::FONT;
@@ -100,9 +62,13 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   }
 
   const int16_t top = area.y + bar;
-  drawNickname(fb, {static_cast<int16_t>(area.x + MARGIN), top,
-                    static_cast<int16_t>(area.w - 2 * MARGIN),
-                    static_cast<int16_t>(bottom - top)});
+  char nick[card::NICK_BYTES + 1];
+  card::nickname(nick, sizeof(nick));
+  theme::drawBigText(fb,
+                     {static_cast<int16_t>(area.x + MARGIN), top,
+                      static_cast<int16_t>(area.w - 2 * MARGIN),
+                      static_cast<int16_t>(bottom - top)},
+                     nick);
 }
 
 // A abre el menú al SOLTARLO: así A+B (en cualquier orden) es el modo rápido

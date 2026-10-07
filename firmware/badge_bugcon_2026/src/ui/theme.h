@@ -34,6 +34,14 @@ extern const gfx::Font &FONT;
  */
 const gfx::Font &fitFont(const char *text, int16_t maxW, int16_t maxH);
 
+/**
+ * Texto grande centrado en `box` con fitFont(); en dos renglones (cortando en
+ * el espacio más cercano a la mitad) solo si así cabe una fuente mayor. Para
+ * el nickname del gafete y de las estampas del álbum.
+ */
+void drawBigText(gfx::Framebuffer &fb, const app_manager::Area &box,
+                 const char *text);
+
 // --- Iconos ------------------------------------------------------------------
 constexpr int16_t ICON_SIZE = 16;
 
