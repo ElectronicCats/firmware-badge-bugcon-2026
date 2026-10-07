@@ -47,7 +47,10 @@ firmware/
         │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
         ├── services/
         │   ├── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
-        │   └── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
+        │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
+        │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
+        │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
+        │   └── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -58,8 +61,8 @@ firmware/
         │   ├── leds.h/.cpp           6 × WS2812E-1313 vía RMT
         │   ├── epaper.h/.cpp         Transporte SPI de la e-paper (SSD16xx)
         │   ├── oled.h/.cpp           SSD1306 128×64 por I²C (pantalla de la UI en el DevKit; opcional en el SAO)
-        │   ├── ir_receiver.h/.cpp    TSOP34436, captura de tiempos por ISR
-        │   └── ir_transmitter.h/.cpp LED IR con portadora de 36 kHz (LEDC)
+        │   ├── ir_receiver.h/.cpp    TSOP34436, captura de tiempos por ISR con filtro de glitches
+        │   └── ir_transmitter.h/.cpp LED IR por RMT: portadora por hardware (36 kHz o la que se pida), no bloquea
         └── utils/
             └── log.h                 Macros LOG_E/W/I/D con nivel en compilación
 ```
@@ -105,6 +108,8 @@ falta instanciar objetos):
 | `ButtonLongPress`    | buttons           | `buttons::Id`  | ms presionado             |
 | `MotionDetected`     | accelerometer ISR | 0              | 0                         |
 | `IrFrameReceived`    | ir_receiver       | 0              | duraciones capturadas     |
+| `IrTxDone`           | ir_transmitter    | 0              | ms en el aire             |
+| `IrLinkChanged`      | ir_link           | `ir_session::State` | `ir_session::Result` si terminó un intercambio, 0 si no |
 | `DisplayRefreshDone` | epaper            | 0              | ms que tardó el refresco  |
 
 ## Compilar y cargar
@@ -202,12 +207,14 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx` o
 | `gfx [rot] [inv]` | Escena de prueba del framebuffer en la SSD1306 (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
-| `irrx [s]` · `irtx [n]` | Recepción IR con estadísticas · tramas de prueba para otro badge |
+| `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
+| `irloop [n] [B]` · `irx [n]` · `ircar [hz]` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s) · portadora medida con el PCNT en el pin del LED. En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx` |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
-| `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga |
+| `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card reset` | Estampa del gafete y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal (0 = sin dorsal) · borrar `card.bin`. Provisional hasta `NICK` (F5.7) y Mi Estampa (F5.4) |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
@@ -359,8 +366,9 @@ Todas las funciones son opcionales.
   blanco); el framebuffer de la OLED invierte al dibujar. Medido en DevKit:
   dibujo ≤ 1.1 ms, cuadro completo en la OLED ≈ 41 ms.
 - **Barra de estado:** hora (`--:--` hasta fijarla), "IR" con el puerto activo
-  y pila con la batería estimada (sin icono si se desconoce). Hasta que existan
-  `services/power`, `ir_link` y `clock`, se fija con `ui bat|ir|time`.
+  (lo pone `apps/ir_share`) y pila con la batería estimada (sin icono si se
+  desconoce). Hasta que existan `services/power` y `clock`, la batería y la
+  hora se fijan con `ui bat|time`.
 - **Pantalla:** la SSD1306 de `cfg::oled` (DevKit o SAO). Si no hay, la UI
   sigue sin pantalla (botones y LEDs). La e-paper se conecta aquí en F2.1.
 - **Gafete** (`apps/home`, la raíz): pantalla completa sin barra de estado
@@ -368,7 +376,9 @@ Todas las funciones son opcionales.
   (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
   (`theme::fitFont`, de 32 a 16 px; en dos renglones si así cabe una mayor) y
   al pie la posición y el dorsal. Todo sale del área: probado en la PC a
-  128×64, 250×122 y 122×250. A abre el menú.
+  128×64, 250×122 y 122×250. A abre el menú **al soltarlo**, para que A+B (en
+  cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
+  `app_manager::isHeld()` dice qué botones están presionados.
 - **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
   del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
   (`cfg::ui::BOOT_MS`) o con cualquier botón.
@@ -415,6 +425,46 @@ opcionalmente tras presionar botones:
    ya está en `ui/icons.cpp`.
 4. Para que se vea como las demás: `theme::drawTitle()` arriba,
    `theme::drawSoftkeys()` al pie y `theme::FONT`.
+
+## Enlace infrarrojo BugBeam (F3)
+
+Capas, de abajo arriba:
+
+- **`peripherals/ir_transmitter`** — RMT con portadora por hardware: `send()`
+  copia la secuencia y regresa (≤ 0.5 µs por duración; 486 µs la trama más
+  larga, que dura 888 ms en el aire) y `IrTxDone` avisa al terminar. La
+  portadora sale del reloj del grupo RMT (80 MHz): 36/38/40/56 kHz medidos con
+  el PCNT con error < 0.1 %. `setCarrier(0)` saca la envolvente (puente del
+  DevKit).
+- **`peripherals/ir_receiver`** — ISR de GPIO (no RMT RX: un canal guarda 48
+  símbolos y una trama con estampa lleva ~650) con búfer de 1632 duraciones,
+  filtro de glitches (< 150 µs se funde con los vecinos) y `busy()` (hubo
+  flancos en los últimos 10 ms).
+- **`services/ir_frame`** — trama `[líder][ver|tipo][seq][len][payload ≤
+  96][CRC-16/CCITT]`, distancia de pulso decidida por el periodo marca +
+  espacio (tolera que el TSOP alargue la marca). Tiempos en
+  `cfg::ir::BEAM_*` (borrador de §3.4, F3.2 los fija en placa).
+- **`services/ir_session`** — HELLO → CARD ↔ CARD → ACK. Solo quien busca
+  reintenta (HELLO hasta 20 s, CARD 5 veces con backoff de 50–200 ms); quien
+  contesta solo responde, así no reintentan a la vez. `sid`/`rid` identifican
+  la sesión (varios puertos activos: sigue el primero que contesta); si los dos
+  buscan (A+B en ambos), contesta el de `sid` mayor. Las esperas se alargan
+  mientras llega una trama. El token de §3.3 va en ceros y la firma no se
+  verifica hasta F5.1.
+- **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
+  eco propio), no transmite con el canal ocupado, publica `IrLinkChanged`. Modo
+  lazo con un par virtual "Eco" para probar con un solo badge.
+- **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
+  Activar/Desactivar puerto), "Buscando…" con el radar de LEDs, "Puerto IR
+  activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
+  recibida" con el sobre, el nickname y la selección, más el gol en los LEDs.
+  Desde el gafete, A+B inicia la búsqueda.
+
+`ir_frame` e `ir_session` no dependen de Arduino: se probaron en la PC con un
+canal simulado (pérdidas, choques, varios pares). Medido en DevKit por el
+puente IO18–IO17: 100/100 tramas con error de tiempo ≤ 4 µs; intercambio
+completo 1.37–1.53 s (meta < 3 s). Pendiente en placa: F3.2 (caracterizar el
+TSOP) y F3.8 (alcance, ángulo, luz, 10 pares).
 
 ## Gráficos (`src/gfx`)
 
@@ -483,3 +533,5 @@ Afectan directamente al firmware (detalle en §12 del documento de conexiones):
   `VERIFICAR` / `TODO(panel)`.
 - **Botones:** sin pull-up externo; `buttons::init()` habilita los internos.
 - **IR TX:** ~6 mA por R12 = 330 Ω; alcance corto.
+- **IR RX:** los tiempos de símbolo BugBeam (`cfg::ir::BEAM_*`) y el filtro de
+  glitches son iniciales: el DevKit no tiene TSOP (F3.2).
