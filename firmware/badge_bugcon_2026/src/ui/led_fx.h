@@ -1,0 +1,65 @@
+/**
+ * @file led_fx.h
+ * @brief Animaciones no bloqueantes de los 6 WS2812 (F2.7).
+ *
+ * Las apps piden un efecto con play() y siguen; update() (registrado en el
+ * scheduler) dibuja un cuadro cada cfg::leds::FX_FRAME_MS a partir del
+ * tiempo transcurrido, así que la velocidad no depende de la carga del loop.
+ *
+ * Límites globales (cfg::leds):
+ *  - brillo: setBrightness() no pasa de MAX_BRIGHTNESS;
+ *  - corriente: si la estimación del cuadro rebasa MAX_CURRENT_MA, el cuadro
+ *    se dibuja con menos brillo (mismos colores, más tenues).
+ *
+ * Los efectos en bucle siguen hasta stop() o hasta otro play(); los de una
+ * vez (Goal, Error) terminan solos y apagan los LEDs: fuera de uso quedan en
+ * (0,0,0), que es lo único que reduce su consumo (no hay gating, H-4).
+ *
+ * Las apps usan led_fx, no leds:: directamente. La consola de bring-up sí usa
+ * leds:: (sin límites, para medir) y llama a stop() antes.
+ */
+#pragma once
+
+#include <stdint.h>
+
+namespace led_fx {
+
+enum class Effect : uint8_t {
+  None,
+  Wave,    // Ola de estadio: verde, blanco y rojo recorren la cadena (bucle)
+  Radar,   // Radar IR: un punto va y viene mientras se busca otro badge (bucle)
+  Goal,    // ¡Gol!: destellos tricolor y desvanecido en verde (una vez)
+  Error,   // Tres parpadeos rojos (una vez)
+  Loading, // Carga: los LEDs se encienden uno por uno en azul (bucle)
+  Count
+};
+
+/** Nombre corto del efecto ("wave", "radar"...), para la consola y logs. */
+const char *name(Effect effect);
+
+/** Inicia un efecto desde su primer cuadro (reemplaza al actual). */
+void play(Effect effect);
+
+/** Detiene el efecto y apaga los LEDs. */
+void stop();
+
+/** Efecto en curso; None si no hay o si uno de una vez ya terminó. */
+Effect current();
+
+/** Brillo elegido por el usuario (se limita a cfg::leds::MAX_BRIGHTNESS). */
+void setBrightness(uint8_t brightness);
+uint8_t brightness();
+
+struct Stats {
+  uint32_t frames;      // Cuadros enviados a la cadena desde el arranque
+  uint32_t maxUpdateUs; // Peor duración de update() (incluye leds::show())
+  uint16_t estimatedMa; // Corriente estimada del último cuadro
+  // Brillo del último cuadro tras el límite de corriente
+  uint8_t frameBrightness;
+};
+Stats stats();
+
+/** Dibuja el cuadro actual. Registrar en el scheduler con FX_FRAME_MS. */
+void update();
+
+} // namespace led_fx
