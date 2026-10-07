@@ -210,11 +210,8 @@ constexpr uint32_t EPD_REFRESH_MAX_MS = 4000;
 constexpr uint32_t IR_RX_TEST_MS = 20000;
 constexpr uint32_t IR_TX_FRAMES = 20;
 constexpr uint32_t IR_TX_PERIOD_MS = 250;
-// `oled`: SSD1306 de 128x64 por I²C (módulo de prueba en el DevKit o un SAO).
-constexpr uint8_t OLED_ADDRESS = 0x3C;
-constexpr uint16_t OLED_WIDTH = 128;
-constexpr uint16_t OLED_HEIGHT = 64;
-constexpr uint32_t OLED_STEP_MS = 1000; // Pantalla completa antes del tablero
+// `oled`: la SSD1306 de cfg::oled. Pantalla completa antes del tablero.
+constexpr uint32_t OLED_STEP_MS = 1000;
 // Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este
 // tiempo para desconectarlo antes de dormir y medir en J1.
 constexpr uint32_t PWR_UNPLUG_DELAY_MS = 10000;
