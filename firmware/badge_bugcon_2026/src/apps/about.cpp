@@ -8,6 +8,7 @@
 #include <esp_mac.h>
 
 #include "../config/badge_config.h"
+#include "../ui/theme.h"
 
 namespace about {
 namespace {
@@ -24,14 +25,13 @@ void onEnter() {
 }
 
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
-  const gfx::Font &font = gfx::FONT_6X10;
+  const gfx::Font &font = theme::FONT;
   char version[16];
   snprintf(version, sizeof(version), "fw %s", cfg::fw::VERSION);
   fb.drawText(area.x, area.y, cfg::fw::NAME, font, Color::Black);
   fb.drawText(area.x, area.y + font.lineHeight, version, font, Color::Black);
   fb.drawText(area.x, area.y + 2 * font.lineHeight, mac, font, Color::Black);
-  fb.drawText(area.x, area.y + area.h - font.lineHeight, "B: atrás", font,
-              Color::Black);
+  theme::drawSoftkeys(fb, area, nullptr, "Atrás");
 }
 
 } // namespace
