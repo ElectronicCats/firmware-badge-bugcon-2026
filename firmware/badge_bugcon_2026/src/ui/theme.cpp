@@ -11,7 +11,29 @@ namespace theme {
 using app_manager::Area;
 using gfx::Color;
 
-const gfx::Font &FONT = gfx::FONT_6X10;
+const gfx::Font &FONT = gfx::FONT_6X12;
+
+namespace {
+// De mayor a menor: fitFont() se queda con la primera que cabe.
+const gfx::Font *const DISPLAY_FONTS[] = {
+    &gfx::FONT_16X32B, &gfx::FONT_14X28B, &gfx::FONT_12X24B,
+    &gfx::FONT_10X20B, &gfx::FONT_8X16B,
+};
+} // namespace
+
+const gfx::Font &fitFont(const char *text, int16_t maxW, int16_t maxH) {
+  int16_t lines = 1;
+  for (const char *p = text; *p != '\0'; ++p) {
+    lines += *p == '\n';
+  }
+  for (const gfx::Font *font : DISPLAY_FONTS) {
+    if (lines * font->lineHeight <= maxH &&
+        gfx::Framebuffer::textWidth(text, *font) <= maxW) {
+      return *font;
+    }
+  }
+  return FONT;
+}
 
 void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,
               int16_t scale, Color color) {
@@ -25,9 +47,9 @@ void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,
 }
 
 void drawCentered(gfx::Framebuffer &fb, const Area &area, int16_t y,
-                  const char *text, Color color) {
-  const int16_t width = gfx::Framebuffer::textWidth(text, FONT);
-  fb.drawText(area.x + (area.w - width) / 2, y, text, FONT, color);
+                  const char *text, Color color, const gfx::Font &font) {
+  const int16_t width = gfx::Framebuffer::textWidth(text, font);
+  fb.drawText(area.x + (area.w - width) / 2, y, text, font, color);
 }
 
 // Las dos barras miden lo mismo que la de estado: texto, separador y 1 px de

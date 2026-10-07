@@ -80,13 +80,14 @@ void drawStatusBar() {
   }
   fb.drawText(0, 0, text, font, Color::Black);
 
-  // Pila: cuerpo de 12x7 con borne a la derecha, relleno según el porcentaje.
+  // Pila: cuerpo de 12x8 con borne a la derecha, relleno según el porcentaje;
+  // a la altura de las mayúsculas de FONT (filas 2 a 9).
   int16_t x = w;
   if (battery >= 0) {
     x = w - 14;
-    fb.drawRect(x, 1, 12, 7, Color::Black);
-    fb.fillRect(x + 12, 3, 2, 3, Color::Black);
-    fb.fillRect(x + 1, 2, battery * 10 / 100, 5, Color::Black);
+    fb.drawRect(x, 2, 12, 8, Color::Black);
+    fb.fillRect(x + 12, 4, 2, 4, Color::Black);
+    fb.fillRect(x + 1, 3, battery * 10 / 100, 6, Color::Black);
   }
   if (irActive) {
     x -= gfx::Framebuffer::textWidth("IR", font) + 3;

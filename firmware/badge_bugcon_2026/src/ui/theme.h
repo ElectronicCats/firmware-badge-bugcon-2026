@@ -24,8 +24,15 @@
 
 namespace theme {
 
-/** Fuente del tema (FONT_6X10 hasta elegir las definitivas en F2.3). */
+/** Fuente del texto y de las barras: FONT_6X12 (12 px, F2.3). */
 extern const gfx::Font &FONT;
+
+/**
+ * La fuente más grande (negritas de 32 a 16 px) con la que `text` (una o más
+ * líneas separadas por '\n') cabe en maxW × maxH; si ninguna cabe, FONT. Para
+ * el nickname del gafete, marcadores y cifras grandes.
+ */
+const gfx::Font &fitFont(const char *text, int16_t maxW, int16_t maxH);
 
 // --- Iconos ------------------------------------------------------------------
 constexpr int16_t ICON_SIZE = 16;
@@ -59,7 +66,8 @@ void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,
 /** Texto centrado en el ancho de `area`, con su parte superior en y. */
 void drawCentered(gfx::Framebuffer &fb, const app_manager::Area &area,
                   int16_t y, const char *text,
-                  gfx::Color color = gfx::Color::Black);
+                  gfx::Color color = gfx::Color::Black,
+                  const gfx::Font &font = FONT);
 
 /**
  * Título centrado con una línea debajo, del alto de la barra de estado

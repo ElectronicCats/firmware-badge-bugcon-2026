@@ -117,9 +117,9 @@ constexpr size_t CHUNK_BYTES = 32;
 namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
-// Barras de estado, de título y de teclas: una línea de FONT_6X10 +
+// Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
-constexpr int16_t BAR_HEIGHT = 12;
+constexpr int16_t BAR_HEIGHT = 14;
 // Pantalla de arranque: dos pasadas de la ola de LEDs (o hasta un botón).
 constexpr uint32_t BOOT_MS = 2400;
 } // namespace ui
