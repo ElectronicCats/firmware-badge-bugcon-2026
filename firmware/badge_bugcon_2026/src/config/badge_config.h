@@ -150,6 +150,9 @@ constexpr const char *FS_LABEL = "littlefs";
 constexpr const char *VESTIDOR_LABEL = "vestidor"; // Reto N3 (F9), no se monta
 constexpr uint8_t VESTIDOR_SUBTYPE = 0x40;
 constexpr const char *FS_BASE_PATH = "/fs";
+constexpr size_t MAX_PATH = 48; // FS_BASE_PATH + "/" + nombre + ".tmp"
+constexpr uint32_t FILE_MAGIC = 0x36324242; // "BB26" en little endian
+constexpr const char *NVS_NAMESPACE = "badge";
 } // namespace storage
 
 // ---------------------------------------------------------------------------
@@ -190,6 +193,9 @@ constexpr uint32_t OLED_STEP_MS = 1000; // Pantalla completa antes del tablero
 // Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este
 // tiempo para desconectarlo antes de dormir y medir en J1.
 constexpr uint32_t PWR_UNPLUG_DELAY_MS = 10000;
+// `fs`: registro de prueba del tamaño de un álbum chico (~25 estampas).
+constexpr size_t FS_TEST_BYTES = 2048;
+constexpr uint32_t FS_TEST_CYCLES = 100;
 } // namespace bringup
 
 // ---------------------------------------------------------------------------
