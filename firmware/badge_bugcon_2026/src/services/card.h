@@ -24,6 +24,9 @@ constexpr size_t NICK_BYTES = 16; // UTF-8, sin NUL obligatorio
 constexpr uint8_t NONE = 0xFF;    // Sin selección o sin posición
 
 enum Type : uint8_t { ATTENDEE = 0, CHALLENGE = 1, SPECIAL = 2 };
+enum Rarity : uint8_t { COMMON = 0, SILVER = 1, GOLD = 2, RARITY_COUNT };
+// Estadísticas (campo stats), en este orden.
+enum Stat : uint8_t { ATK = 0, DEF = 1, HAX = 2, LUCK = 3, STAT_COUNT };
 
 /** Estampa v1, igual en flash y por IR (§3.2): 64 B, little endian. */
 struct Card {
@@ -31,9 +34,9 @@ struct Card {
   uint8_t type;
   uint16_t badgeNo; // 0 = sin provisionar (sin dorsal)
   char nickname[NICK_BYTES];
-  uint8_t team;     // Índice de teamName(); NONE = sin selección
-  uint8_t position; // Índice de positionName(); NONE = sin posición
-  uint8_t stats[4]; // ATK, DEF, HAX, SUERTE (F5.4)
+  uint8_t team;              // Índice de teamName(); NONE = sin selección
+  uint8_t position;          // Índice de positionName(); NONE = sin posición
+  uint8_t stats[STAT_COUNT]; // ATK, DEF, HAX, SUERTE (F5.4)
   uint8_t rarity;
   uint8_t flags;
   char handle[20];
@@ -74,5 +77,7 @@ uint8_t teamCount();
 const char *teamName(uint8_t team);
 uint8_t positionCount();
 const char *positionName(uint8_t position);
+const char *rarityName(uint8_t rarity); // "Común", "Plata", "Oro"
+const char *statName(uint8_t stat);     // "ATK", "DEF", "HAX", "SUE"
 
 } // namespace card

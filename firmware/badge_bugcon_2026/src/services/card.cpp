@@ -27,6 +27,8 @@ const char *const POSITIONS[] = {"Portero", "Defensa", "Medio", "Delantero",
                                  "Pentester"};
 constexpr uint8_t TEAM_COUNT = sizeof(TEAMS) / sizeof(TEAMS[0]);
 constexpr uint8_t POSITION_COUNT = sizeof(POSITIONS) / sizeof(POSITIONS[0]);
+const char *const RARITIES[RARITY_COUNT] = {"Común", "Plata", "Oro"};
+const char *const STATS[STAT_COUNT] = {"ATK", "DEF", "HAX", "SUE"};
 
 Card current = {};
 
@@ -158,6 +160,14 @@ uint8_t positionCount() { return POSITION_COUNT; }
 
 const char *positionName(uint8_t position) {
   return position < POSITION_COUNT ? POSITIONS[position] : nullptr;
+}
+
+const char *rarityName(uint8_t rarity) {
+  return rarity < RARITY_COUNT ? RARITIES[rarity] : nullptr;
+}
+
+const char *statName(uint8_t stat) {
+  return stat < STAT_COUNT ? STATS[stat] : nullptr;
 }
 
 } // namespace card
