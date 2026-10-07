@@ -56,7 +56,8 @@ extern const Icon ICON_SETTINGS;   // Ajustes
 extern const Icon ICON_AGENDA;     // Agenda
 extern const Icon ICON_ABOUT;      // Acerca de
 // Otros.
-extern const Icon ICON_TROPHY; // Copa: pantalla de arranque
+extern const Icon ICON_TROPHY;   // Copa: pantalla de arranque
+extern const Icon ICON_ENVELOPE; // Estampa recibida por IR
 
 /** Dibuja el icono con cada píxel como un cuadro de scale×scale. */
 void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,
