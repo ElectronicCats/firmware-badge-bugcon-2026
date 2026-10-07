@@ -99,6 +99,19 @@ constexpr uint32_t POLL_PERIOD_MS = 20;
 } // namespace epaper
 
 // ---------------------------------------------------------------------------
+// OLED SSD1306 de 128x64 por I²C: pantalla de la UI en el DevKit mientras no
+// hay panel e-paper (D-03), y opcional en el SAO de la PCB.
+// ---------------------------------------------------------------------------
+namespace oled {
+constexpr uint8_t ADDRESS = 0x3C;
+constexpr uint16_t WIDTH = 128;
+constexpr uint16_t HEIGHT = 64;
+// Bytes de RAM por transacción: el búfer de Wire es de 128 B y cada
+// transacción lleva además el byte de control.
+constexpr size_t CHUNK_BYTES = 32;
+} // namespace oled
+
+// ---------------------------------------------------------------------------
 // Botones
 // ---------------------------------------------------------------------------
 namespace buttons {
