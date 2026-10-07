@@ -21,15 +21,16 @@
  *    services/album (F5.2) guarda las recibidas. La app apps/album (F5.3) es
  *    el álbum.
  *  - El puerto USB (services/usb_protocol, F2.9; Hardware CDC, D-06) atiende
- *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...).
- *    Las demás líneas van a la consola de bring-up por bloques
- *    (apps/bringup, F1.1): escribir `help`. La consola pausa la UI mientras
- *    corre una prueba.
+ *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...);
+ *    las imágenes que llegan las muestra apps/frame. Las demás líneas van a
+ *    la consola de bring-up por bloques (apps/bringup, F1.1): escribir
+ *    `help`. La consola pausa la UI mientras corre una prueba.
  */
 #include "src/apps/about.h"
 #include "src/apps/album.h"
 #include "src/apps/boot.h"
 #include "src/apps/bringup.h"
+#include "src/apps/frame.h"
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
 #include "src/apps/menu.h"
@@ -81,7 +82,7 @@ const Module MODULES[] = {
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
 const app_manager::App *const APPS[] = {
     &home::APP,      &menu::APP,         &album_app::APP, &ir_share::MENU,
-    &ir_share::SEND, &ir_share::RECEIVE, &about::APP,
+    &ir_share::SEND, &ir_share::RECEIVE, &about::APP,     &frame::APP,
 };
 
 } // namespace
@@ -116,6 +117,9 @@ void setup() {
   }
   if (!ir_share::init()) {
     LOG_E(TAG, "no se pudo suscribir la app de intercambio IR");
+  }
+  if (!frame::init()) {
+    LOG_E(TAG, "no se pudo suscribir el marco");
   }
   app_manager::push(boot::APP); // Se cierra sola y deja la raíz
 
