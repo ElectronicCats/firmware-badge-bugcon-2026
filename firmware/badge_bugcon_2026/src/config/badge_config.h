@@ -237,6 +237,19 @@ constexpr size_t CAPACITY = 480;
 } // namespace album
 
 // ---------------------------------------------------------------------------
+// Slots de imagen del gafete/marco (services/slots, F2.9; F11 post-evento)
+// ---------------------------------------------------------------------------
+namespace slots {
+constexpr uint8_t COUNT = 4; // Igual que el keychain
+// Imagen tal como la ve la UI, en el formato del keychain (1 bpp, filas
+// completas, MSB primero, 1 = blanco). VERIFICAR con D-03: si F2.1 gira la UI
+// 90° respecto al panel, aquí van el ancho y el alto ya girados.
+constexpr uint16_t WIDTH = epaper::WIDTH;
+constexpr uint16_t HEIGHT = epaper::HEIGHT;
+constexpr size_t BYTES = static_cast<size_t>((WIDTH + 7) / 8) * HEIGHT;
+} // namespace slots
+
+// ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
 // ---------------------------------------------------------------------------
 namespace bringup {
