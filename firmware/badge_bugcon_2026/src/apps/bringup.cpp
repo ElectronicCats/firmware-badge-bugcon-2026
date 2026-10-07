@@ -29,6 +29,7 @@
 #include "../peripherals/leds.h"
 #include "../peripherals/oled.h"
 #include "../sensors/accelerometer.h"
+#include "../services/album.h"
 #include "../services/card.h"
 #include "../services/ir_link.h"
 #include "../services/storage.h"
@@ -157,6 +158,13 @@ constexpr const char *HELP =
     "  card team|pos <n> selección o posición del catálogo (-1 = ninguna)\r\n"
     "  card no <n>       dorsal (0 = sin dorsal; lo fijará la provisión)\r\n"
     "  card reset        borra card.bin y vuelve a la estampa por omisión\r\n"
+    "  album             contador x/N, estampas por tipo, rareza y "
+    "selección\r\n"
+    "  album list        una línea por estampa, en orden de llegada\r\n"
+    "  album add <no> [team] [rar]  estampa de asistente de prueba\r\n"
+    "  album special <id> [rar]     estampa especial de prueba\r\n"
+    "  album fill <n>    dorsales 1..n de prueba con un solo guardado\r\n"
+    "  album clear       borra album.bin\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n";
@@ -1692,6 +1700,133 @@ void runCard(const char *mode, size_t argc, long value, const char *nick) {
   Serial.println("OK");
 }
 
+// --- album -------------------------------------------------------------------
+// Estampas de prueba para el álbum (F5.2/F5.3) hasta que haya intercambios
+// reales entre badges. Datos fijos por número para poder repetirlas.
+card::Card testCard(uint8_t type, uint16_t number, uint8_t team,
+                    uint8_t rarity) {
+  card::Card c = {};
+  c.version = card::VERSION;
+  c.type = type;
+  c.badgeNo = number;
+  char nick[card::NICK_BYTES + 1];
+  snprintf(nick, sizeof(nick), "%s %u",
+           type == card::ATTENDEE ? "Prueba" : "Especial", number);
+  memcpy(c.nickname, nick, strlen(nick));
+  c.team = team;
+  c.position = number % card::positionCount();
+  for (uint8_t s = 0; s < card::STAT_COUNT; ++s) {
+    c.stats[s] = (number * 7 + s * 29) % 100;
+  }
+  c.rarity = rarity;
+  return c;
+}
+
+uint8_t testRarity(uint16_t number) {
+  return number % 20 == 0  ? card::GOLD
+         : number % 5 == 0 ? card::SILVER
+                           : card::COMMON;
+}
+
+void printAlbum() {
+  const album::Stats s = album::stats();
+  Serial.printf("ALBUM collected=%u/%u total=%u attendees=%u out_of_range=%u "
+                "challenges=%u specials=%u rarity=%u/%u/%u bytes=%lu "
+                "save=%lu/%lums last=%s\r\n",
+                album::collected(), cfg::album::ATTENDEES, s.total, s.attendees,
+                s.outOfRange, s.challenges, s.specials, s.rarity[card::COMMON],
+                s.rarity[card::SILVER], s.rarity[card::GOLD],
+                static_cast<unsigned long>(s.bytes),
+                static_cast<unsigned long>(s.lastSaveMs),
+                static_cast<unsigned long>(s.maxSaveMs),
+                album::resultName(album::lastResult()));
+  Serial.print("TEAMS");
+  for (uint8_t i = 0; i < card::teamCount(); ++i) {
+    Serial.printf(" %u=%u", i, static_cast<unsigned>(album::teamCount(i)));
+  }
+  Serial.printf(" none=%u\r\n",
+                static_cast<unsigned>(album::teamCount(card::NONE)));
+}
+
+void listAlbum() {
+  for (size_t i = 0; i < album::count(); ++i) {
+    const album::Entry &e = *album::at(i);
+    char nick[card::NICK_BYTES + 1] = {};
+    memcpy(nick, e.card.nickname, card::NICK_BYTES);
+    Serial.printf("  %3u #%-4u type=%u team=%d rar=%u tok=", e.order,
+                  e.card.badgeNo, e.card.type,
+                  e.card.team == card::NONE ? -1 : e.card.team, e.card.rarity);
+    for (uint8_t b : e.token) {
+      Serial.printf("%02X", b);
+    }
+    Serial.printf(" \"%s\"\r\n", nick);
+  }
+  Serial.printf("OK %u estampas\r\n", static_cast<unsigned>(album::count()));
+}
+
+void runAlbum(const char *mode, size_t argc, const long *numbers) {
+  auto arg = [&](size_t i, long fallback) {
+    return i < argc ? numbers[i] : fallback;
+  };
+  const long number = arg(2, -1);
+  album::Result result = album::Result::None;
+  if (mode[0] == '\0') {
+    printAlbum();
+    return;
+  } else if (strcmp(mode, "list") == 0) {
+    listAlbum();
+    return;
+  } else if (strcmp(mode, "clear") == 0) {
+    const bool ok = album::clear();
+    app_manager::invalidate();
+    Serial.println(ok ? "OK" : "ERR no se pudo borrar album.bin");
+    return;
+  } else if (strcmp(mode, "fill") == 0 && number >= 1 &&
+             number <= static_cast<long>(cfg::album::CAPACITY)) {
+    const uint32_t begin = millis();
+    uint16_t added = 0;
+    for (long no = 1; no <= number; ++no) {
+      const card::Card c =
+          testCard(card::ATTENDEE, no, no % card::teamCount(), testRarity(no));
+      added += album::add(c, nullptr, false) == album::Result::Added;
+    }
+    const uint32_t addMs = millis() - begin;
+    const bool ok = album::save();
+    app_manager::invalidate();
+    Serial.printf("%s added=%u add=%lums save=%lums\r\n",
+                  ok ? "OK" : "ERR no se pudo guardar", added,
+                  static_cast<unsigned long>(addMs),
+                  static_cast<unsigned long>(album::stats().lastSaveMs));
+    return;
+  } else if (strcmp(mode, "add") == 0 && number >= 0 && number <= 0xFFFF) {
+    const long team = arg(3, number % card::teamCount());
+    uint8_t token[album::TOKEN_BYTES];
+    for (uint8_t &b : token) {
+      b = esp_random();
+    }
+    result = album::add(testCard(card::ATTENDEE, number,
+                                 team < 0 ? card::NONE : team,
+                                 arg(4, testRarity(number))),
+                        token);
+  } else if (strcmp(mode, "special") == 0 && number >= 0 && number <= 0xFFFF) {
+    result = album::add(
+        testCard(card::SPECIAL, number, card::NONE, arg(3, card::GOLD)),
+        nullptr);
+  } else {
+    Serial.println("ERR uso: album [list | add <no> [team] [rar] | special "
+                   "<id> [rar] | fill <n> | clear]");
+    return;
+  }
+  app_manager::invalidate();
+  const bool ok = result == album::Result::Added ||
+                  result == album::Result::Updated ||
+                  result == album::Result::Duplicate;
+  Serial.printf("%s %s %u/%u save=%lums\r\n", ok ? "OK" : "ERR",
+                album::resultName(result), album::collected(),
+                cfg::album::ATTENDEES,
+                static_cast<unsigned long>(album::stats().lastSaveMs));
+}
+
 // --- Comandos ----------------------------------------------------------------
 void stop() {
   if (active == NONE && led_fx::current() != led_fx::Effect::None) {
@@ -1763,7 +1898,8 @@ void handleLine(char *line) {
   }
 
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
-  // `card` e `ir`, el botón de `key`, `led off` y el texto de `card nick`.
+  // `card`, `album` e `ir`, el botón de `key`, `led off` y el texto de
+  // `card nick`.
   long numbers[MAX_ARGS] = {};
   const bool isCardNick =
       strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0;
@@ -1772,7 +1908,7 @@ void handleLine(char *line) {
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
               strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
-              strcmp(cmd, "ir") == 0 ||
+              strcmp(cmd, "album") == 0 || strcmp(cmd, "ir") == 0 ||
               (strcmp(cmd, "led") == 0 && argc == 2 &&
                strcmp(argv[1], "off") == 0)
           ? 2
@@ -1848,6 +1984,8 @@ void handleLine(char *line) {
     injectKey(argv[1], arg(2, 0));
   } else if (strcmp(cmd, "card") == 0) {
     runCard(argc > 1 ? argv[1] : "", argc, arg(2, 0), nick);
+  } else if (strcmp(cmd, "album") == 0) {
+    runAlbum(argc > 1 ? argv[1] : "", argc, numbers);
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
