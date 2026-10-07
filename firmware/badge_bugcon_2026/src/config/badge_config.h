@@ -225,6 +225,18 @@ constexpr const char *NVS_NAMESPACE = "badge";
 } // namespace storage
 
 // ---------------------------------------------------------------------------
+// Álbum de estampas (services/album, F5.2)
+// ---------------------------------------------------------------------------
+namespace album {
+// Badges del evento (D-13): el álbum tiene un hueco por dorsal, 1..ATTENDEES,
+// y el contador muestra "x/ATTENDEES".
+constexpr uint16_t ATTENDEES = 400;
+// Estampas guardadas como máximo: las 400 de asistentes, las especiales (F5.5)
+// y margen para dorsales de repuesto. 80 B cada una en RAM y en album.bin.
+constexpr size_t CAPACITY = 480;
+} // namespace album
+
+// ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
 // ---------------------------------------------------------------------------
 namespace bringup {

@@ -17,7 +17,8 @@
  *    pantalla de bienvenida encima de la raíz. Agregar una app = agregar una
  *    línea.
  *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano; las
- *    apps de apps/ir_share muestran el intercambio de estampas.
+ *    apps de apps/ir_share muestran el intercambio de estampas y
+ *    services/album (F5.2) guarda las recibidas.
  *  - La consola de bring-up por bloques (apps/bringup, F1.1), en paralelo por
  *    el puerto serie: escribir `help`. Pausa la UI mientras corre una prueba.
  */
@@ -38,6 +39,7 @@
 #include "src/peripherals/leds.h"
 #include "src/peripherals/oled.h"
 #include "src/sensors/accelerometer.h"
+#include "src/services/album.h"
 #include "src/services/card.h"
 #include "src/services/ir_link.h"
 #include "src/services/storage.h"
@@ -65,7 +67,9 @@ const Module MODULES[] = {
     {"ir_receiver", ir_receiver::init},
     {"ir_transmitter", ir_transmitter::init},
     {"ir_link", ir_link::init}, // BugBeam; necesita card
-    {"oled", oled::init},       // Opcional: DevKit o SAO
+    // Guarda lo que llega por IR; antes de que ir_share se suscriba.
+    {"album", album::init},
+    {"oled", oled::init}, // Opcional: DevKit o SAO
 };
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
