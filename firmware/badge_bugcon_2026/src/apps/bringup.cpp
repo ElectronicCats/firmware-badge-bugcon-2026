@@ -287,6 +287,13 @@ void askConfirm(const char *question) {
 // no pise los colores de las pruebas que usan leds:: directamente.
 void ledsOff() { led_fx::stop(); }
 
+void printHex(const void *data, size_t length) {
+  const uint8_t *bytes = static_cast<const uint8_t *>(data);
+  for (size_t i = 0; i < length; ++i) {
+    Serial.printf("%02X", bytes[i]);
+  }
+}
+
 void listButtons(uint8_t mask, char *out, size_t size) {
   out[0] = '\0';
   for (size_t i = 0; i < BUTTON_COUNT; ++i) {
@@ -1831,10 +1838,9 @@ void listAlbum() {
     Serial.printf("  %3u #%-4u type=%u team=%d rar=%u tok=", e.order,
                   e.card.badgeNo, e.card.type,
                   e.card.team == card::NONE ? -1 : e.card.team, e.card.rarity);
-    for (uint8_t b : e.token) {
-      Serial.printf("%02X", b);
-    }
-    Serial.printf(" \"%s\"\r\n", nick);
+    printHex(e.token, sizeof(e.token));
+    Serial.printf(" nonce=%08lX \"%s\"\r\n",
+                  static_cast<unsigned long>(album::nonceOf(e)), nick);
   }
   Serial.printf("OK %u estampas\r\n", static_cast<unsigned>(album::count()));
 }
@@ -1863,7 +1869,7 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
     for (long no = 1; no <= number; ++no) {
       const card::Card c =
           testCard(card::ATTENDEE, no, no % card::teamCount(), testRarity(no));
-      added += album::add(c, nullptr, false) == album::Result::Added;
+      added += album::add(c, nullptr, 0, false) == album::Result::Added;
     }
     const uint32_t addMs = millis() - begin;
     const bool ok = album::save();
@@ -1882,11 +1888,11 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
     result = album::add(testCard(card::ATTENDEE, number,
                                  team < 0 ? card::NONE : team,
                                  arg(4, testRarity(number))),
-                        token);
+                        token, esp_random());
   } else if (strcmp(mode, "special") == 0 && number >= 0 && number <= 0xFFFF) {
     result = album::add(
         testCard(card::SPECIAL, number, card::NONE, arg(3, card::GOLD)),
-        nullptr);
+        nullptr, 0);
   } else {
     Serial.println("ERR uso: album [list | add <no> [team] [rar] | special "
                    "<id> [rar] | fill <n> | clear]");

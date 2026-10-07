@@ -20,8 +20,10 @@
  *   selección por dorsal). Las consultas no tocan el flash: el álbum lleno se
  *   recorre en microsegundos.
  *
- * La firma de la estampa (sig) y el token se verifican cuando exista
- * services/identity (F5.1); hoy se guardan tal como llegan.
+ * Firma y token (§3.3, services/identity): se guardan tal como llegan, con
+ * el nonce que cubre el token. El badge no los puede verificar (son de la
+ * clave del otro): los verifica el backend al sincronizar (ALBM, F5.7) y una
+ * estampa con firma inválida no cuenta allá.
  *
  * Mi propia estampa no se guarda (cambia cuando edito la mía): collected()
  * la cuenta como "ya pegada" si tengo dorsal.
@@ -40,11 +42,19 @@ constexpr size_t TOKEN_BYTES = 8; // §3.3, igual que ir_session::TOKEN_BYTES
 /** Una estampa del álbum (80 B, igual en RAM y en album.bin). */
 struct Entry {
   card::Card card;            // Tal como llegó, con su firma
-  uint8_t token[TOKEN_BYTES]; // Token del intercambio (ceros hasta F5.1)
+  uint8_t token[TOKEN_BYTES]; // Token del intercambio (ceros: sin token)
   uint16_t order;             // Orden de llegada: 1 = la primera
-  uint8_t reserved[6];        // En ceros (p. ej. la hora, cuando exista)
+  // Mi nonce del intercambio (u32 little endian): el que cubre el token. En
+  // ceros en las guardadas antes de F5.1 (eran 6 B reservados).
+  uint8_t nonce[4];
+  uint8_t reserved[2]; // En ceros (p. ej. la hora, cuando exista)
 };
 static_assert(sizeof(Entry) == 80, "una entrada del álbum mide 80 B");
+
+inline uint32_t nonceOf(const Entry &e) {
+  return e.nonce[0] | e.nonce[1] << 8 | e.nonce[2] << 16 |
+         static_cast<uint32_t>(e.nonce[3]) << 24;
+}
 
 enum class Result : uint8_t {
   None,      // Todavía no se ha agregado nada
@@ -61,10 +71,12 @@ const char *resultName(Result result);
 bool init();
 
 /**
- * Agrega o actualiza una estampa. `token` (TOKEN_BYTES) puede ser nullptr.
- * Con save = false no escribe el flash (cargas en lote): después, save().
+ * Agrega o actualiza una estampa. `token` (TOKEN_BYTES) puede ser nullptr;
+ * `nonce` es mi nonce del intercambio, el que cubre el token. Con
+ * save = false no escribe el flash (cargas en lote): después, save().
  */
-Result add(const card::Card &card, const uint8_t *token, bool save = true);
+Result add(const card::Card &card, const uint8_t *token, uint32_t nonce,
+           bool save = true);
 bool save();
 
 /** Borra album.bin y vacía el álbum. */

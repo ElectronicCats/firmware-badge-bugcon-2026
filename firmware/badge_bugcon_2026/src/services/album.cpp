@@ -120,8 +120,17 @@ bool isZero(const uint8_t *data, size_t length) {
   return true;
 }
 
-Result addEntry(const card::Card &c, const uint8_t *token, bool persist) {
-  // TODO(F5.1): verificar la firma (sig) y el token con services/identity.
+void setToken(Entry &e, const uint8_t *token, uint32_t nonce) {
+  memcpy(e.token, token, TOKEN_BYTES);
+  for (size_t i = 0; i < sizeof(e.nonce); ++i) {
+    e.nonce[i] = nonce >> (8 * i);
+  }
+}
+
+Result addEntry(const card::Card &c, const uint8_t *token, uint32_t nonce,
+                bool persist) {
+  // La firma y el token no se verifican aquí (son de la clave del otro): se
+  // guardan para el backend.
   if (!valid(c)) {
     return Result::Invalid;
   }
@@ -129,9 +138,10 @@ Result addEntry(const card::Card &c, const uint8_t *token, bool persist) {
   if (existing != nullptr) {
     Entry next = *existing;
     next.card = c;
-    // Se conserva el primer token; uno en ceros (antes de F5.1) se completa.
+    // Se conserva el primer token (con su nonce); uno en ceros (antes de
+    // F5.1) se completa.
     if (token != nullptr && isZero(next.token, TOKEN_BYTES)) {
-      memcpy(next.token, token, TOKEN_BYTES);
+      setToken(next, token, nonce);
     }
     if (memcmp(&next, existing, sizeof(Entry)) == 0) {
       return Result::Duplicate;
@@ -153,7 +163,7 @@ Result addEntry(const card::Card &c, const uint8_t *token, bool persist) {
   entry = {};
   entry.card = c;
   if (token != nullptr) {
-    memcpy(entry.token, token, TOKEN_BYTES);
+    setToken(entry, token, nonce);
   }
   entry.order = nextOrder++;
   ++entryCount;
@@ -171,7 +181,7 @@ void onLinkChanged(const Event &event, void *) {
     return;
   }
   const ir_session::Peer &peer = ir_link::peer();
-  const Result result = add(peer.card, peer.token);
+  const Result result = add(peer.card, peer.token, peer.localNonce);
   LOG_I(TAG, "#%u por IR: %s (%u/%u)", peer.card.badgeNo, resultName(result),
         collected(), cfg::album::ATTENDEES);
 }
@@ -220,8 +230,9 @@ bool init() {
   return subscribed;
 }
 
-Result add(const card::Card &c, const uint8_t *token, bool persist) {
-  last = addEntry(c, token, persist);
+Result add(const card::Card &c, const uint8_t *token, uint32_t nonce,
+           bool persist) {
+  last = addEntry(c, token, nonce, persist);
   return last;
 }
 
