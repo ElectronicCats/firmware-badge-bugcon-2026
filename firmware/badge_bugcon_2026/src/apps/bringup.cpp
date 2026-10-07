@@ -9,6 +9,7 @@
 #include <Wire.h>
 #include <dirent.h>
 #include <driver/pulse_cnt.h>
+#include <errno.h>
 #include <esp_mac.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -31,6 +32,7 @@
 #include "../sensors/accelerometer.h"
 #include "../services/album.h"
 #include "../services/card.h"
+#include "../services/identity.h"
 #include "../services/ir_link.h"
 #include "../services/storage.h"
 #include "../services/usb_protocol.h"
@@ -169,6 +171,13 @@ constexpr const char *HELP =
     "  album special <id> [rar]     estampa especial de prueba\r\n"
     "  album fill <n>    dorsales 1..n de prueba con un solo guardado\r\n"
     "  album clear       borra album.bin\r\n"
+    "  id                identidad (F5.1): provisión, dorsal, id de la clave, "
+    "MAC\r\n"
+    "                    y mi estampa firmada en hex\r\n"
+    "  id test           autoprueba HMAC-SHA256 (RFC 4231), firma y token\r\n"
+    "  id token <no> <nonce>  mi token hacia el dorsal no con su nonce\r\n"
+    "  id prov <no> <K_dev hex>  provisión de desarrollo (64 hex, a NVS)\r\n"
+    "  id clear          borra la identidad de NVS (modo sin provisionar)\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
@@ -240,6 +249,7 @@ uint16_t irMaxSpaceErr = 0;
 uint32_t irMaxMs = 0;
 uint32_t irSumMs = 0;
 uint32_t irSessionsBefore = 0;
+uint8_t irEchoKey[identity::KEY_BYTES]; // Para verificar a Eco en irx
 bool irPreviousPort = false;
 uint32_t irCarrierHz = 0;
 uint32_t irPreviousCarrier = 0;
@@ -993,6 +1003,7 @@ void startIrExchange(uint32_t runs) {
   irWaiting = false;
   irSentAt = millis() - cfg::ir::LINGER_MS - bc::IR_TX_PERIOD_MS;
   irPreviousPort = ir_link::portActive();
+  identity::devKey(ir_link::ECHO_NO, irEchoKey);
   ir_link::setLoopback(true, true);
   Serial.printf("Intercambio por el lazo contra 'Eco': %lu veces\r\n",
                 static_cast<unsigned long>(runs));
@@ -1025,20 +1036,32 @@ void updateIrExchange() {
     const ir_session::Result result = ir_link::result();
     const ir_session::Peer &peer = ir_link::peer();
     const uint32_t ms = ir_link::lastExchangeMs();
+    // Eco firma con la clave de desarrollo de su dorsal en este badge; lo que
+    // recibió Eco es mi estampa con mi token.
+    const ir_session::Peer &atEcho = ir_link::echoPeer();
+    const uint16_t me = card::get().badgeNo;
+    const bool signedOk =
+        identity::verifyCard(irEchoKey, &peer.card) &&
+        identity::verifyToken(irEchoKey, ir_link::ECHO_NO, me, peer.localNonce,
+                              peer.token) &&
+        identity::verifyCard(identity::key(), &atEcho.card) &&
+        identity::verifyToken(identity::key(), me, ir_link::ECHO_NO,
+                              atEcho.localNonce, atEcho.token);
     const bool ok = result == ir_session::Result::Ok &&
                     strncmp(peer.card.nickname, "Eco", 3) == 0 &&
-                    peer.confirmed;
+                    peer.confirmed && signedOk;
     if (ok) {
       ++irBeam;
       irSumMs += ms;
       irMaxMs = max(irMaxMs, ms);
     }
-    Serial.printf("  %lu %s: %s %lu ms par=\"%.16s\" no=%u confirmado=%d\r\n",
+    Serial.printf("  %lu %s: %s %lu ms par=\"%.16s\" no=%u confirmado=%d "
+                  "firmas=%d\r\n",
                   static_cast<unsigned long>(irSent),
                   irSent % 2 == 1 ? "busco" : "contesto",
                   ir_session::resultName(result),
                   static_cast<unsigned long>(ms), peer.card.nickname,
-                  peer.card.badgeNo, peer.confirmed);
+                  peer.card.badgeNo, peer.confirmed, signedOk);
     return;
   }
   if (irSent >= irTarget) {
@@ -1731,11 +1754,13 @@ void printCard() {
   card::nickname(nick, sizeof(nick));
   const char *team = card::teamName(mine.team);
   const char *position = card::positionName(mine.position);
-  Serial.printf("CARD nick=\"%s\" team=%d (%s) pos=%d (%s) no=%u\r\n", nick,
+  Serial.printf("CARD nick=\"%s\" team=%d (%s) pos=%d (%s) no=%u sig=", nick,
                 mine.team == card::NONE ? -1 : mine.team,
                 team != nullptr ? team : "ninguna",
                 mine.position == card::NONE ? -1 : mine.position,
                 position != nullptr ? position : "ninguna", mine.badgeNo);
+  printHex(mine.sig, sizeof(mine.sig));
+  Serial.print("\r\n");
   Serial.print("TEAMS");
   for (uint8_t i = 0; i < card::teamCount(); ++i) {
     Serial.printf(" %u=%s", i, card::teamName(i));
@@ -1766,7 +1791,7 @@ void runCard(const char *mode, size_t argc, long value, const char *nick) {
     ok = card::setPosition(catalogIndex(value));
   } else if (strcmp(mode, "no") == 0 && argc == 3 && value >= 0 &&
              value <= 0xFFFF) {
-    ok = card::setBadgeNo(value);
+    ok = card::setBadgeNo(value); // Falla si está provisionado
   } else if (strcmp(mode, "reset") == 0 && argc == 2) {
     ok = card::reset();
   } else {
@@ -1908,6 +1933,89 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
                 static_cast<unsigned long>(album::stats().lastSaveMs));
 }
 
+// --- id ----------------------------------------------------------------------
+// Identidad (F5.1). `id prov` es la provisión de desarrollo; la de producción
+// la hace tools/provision.py (F12.4). La clave nunca se imprime: solo su id
+// (SHA-256 truncado), y la estampa firmada para verificarla en la PC
+// (tools/identity.py).
+void printIdentity() {
+  const uint8_t *mac = identity::mac();
+  Serial.printf("ID prov=%d no=%u key=%08lX mac=%02X:%02X:%02X:%02X:%02X:%02X "
+                "card=",
+                identity::provisioned(), identity::badgeNo(),
+                static_cast<unsigned long>(identity::keyId()), mac[0], mac[1],
+                mac[2], mac[3], mac[4], mac[5]);
+  printHex(&card::get(), sizeof(card::Card));
+  Serial.print("\r\n");
+}
+
+bool parseHex(const char *text, uint8_t *out, size_t length) {
+  if (strlen(text) != length * 2) {
+    return false;
+  }
+  for (size_t i = 0; i < length; ++i) {
+    char pair[3] = {text[2 * i], text[2 * i + 1], '\0'};
+    char *end = nullptr;
+    out[i] = strtoul(pair, &end, 16);
+    if (end != pair + 2) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// strtoul completo (los nonces no caben en long); sin saturar.
+bool parseUnsigned(const char *text, unsigned long max, unsigned long &value) {
+  char *end = nullptr;
+  errno = 0;
+  value = strtoul(text, &end, 0);
+  return end != text && *end == '\0' && text[0] != '-' && errno == 0 &&
+         value <= max;
+}
+
+void runId(size_t argc, char **argv) {
+  const char *mode = argc > 1 ? argv[1] : "";
+  unsigned long no = 0;
+  unsigned long nonce = 0;
+  if (argc == 1) {
+    printIdentity();
+  } else if (strcmp(mode, "test") == 0 && argc == 2) {
+    const bool ok = identity::selfTest();
+    uint8_t tok[identity::TOKEN_BYTES];
+    const uint32_t begin = micros();
+    identity::token(1, 0, tok); // Lo que cuesta cada token (y cada firma)
+    const uint32_t us = micros() - begin;
+    Serial.printf("%s token=%luus\r\n",
+                  ok ? "OK autoprueba" : "ERR autoprueba fallida",
+                  static_cast<unsigned long>(us));
+  } else if (strcmp(mode, "token") == 0 && argc == 4 &&
+             parseUnsigned(argv[2], 0xFFFF, no) &&
+             parseUnsigned(argv[3], 0xFFFFFFFFUL, nonce)) {
+    uint8_t tok[identity::TOKEN_BYTES];
+    identity::token(no, nonce, tok);
+    Serial.print("TOKEN ");
+    printHex(tok, sizeof(tok));
+    Serial.print("\r\n");
+  } else if (strcmp(mode, "prov") == 0 && argc == 4 &&
+             parseUnsigned(argv[2], 0xFFFF, no)) {
+    uint8_t key[identity::KEY_BYTES];
+    const bool ok =
+        parseHex(argv[3], key, sizeof(key)) && identity::provision(no, key);
+    memset(key, 0, sizeof(key));
+    card::syncIdentity();
+    app_manager::invalidate(); // El gafete muestra el dorsal
+    Serial.println(ok ? "OK" : "ERR dorsal 0, clave no válida o NVS");
+  } else if (strcmp(mode, "clear") == 0 && argc == 2) {
+    const bool ok = identity::clear();
+    card::syncIdentity();
+    app_manager::invalidate();
+    Serial.println(ok ? "OK" : "ERR no se pudo borrar de NVS");
+  } else {
+    Serial.println("ERR uso: id [test | token <no> <nonce> | prov <no> <hex> "
+                   "| clear]");
+  }
+}
+
 // --- Comandos ----------------------------------------------------------------
 void stop() {
   if (active == NONE && led_fx::current() != led_fx::Effect::None) {
@@ -1981,12 +2089,13 @@ void handleLine(char *line) {
   }
 
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
-  // `card`, `album` e `ir`, el botón de `key`, `led off` y el texto de
-  // `card nick` y `qr`.
+  // `card`, `album` e `ir`, el botón de `key`, `led off`, el texto de
+  // `card nick` y `qr`, y `id` (lee sus argumentos: claves y nonces de 32
+  // bits).
   long numbers[MAX_ARGS] = {};
   const bool isText =
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
-      strcmp(cmd, "qr") == 0;
+      strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0;
   const size_t firstNumber =
       isText ? argc
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
@@ -2072,6 +2181,8 @@ void handleLine(char *line) {
     runCard(argc > 1 ? argv[1] : "", argc, arg(2, 0), text);
   } else if (strcmp(cmd, "album") == 0) {
     runAlbum(argc > 1 ? argv[1] : "", argc, numbers);
+  } else if (strcmp(cmd, "id") == 0) {
+    runId(argc, argv);
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
