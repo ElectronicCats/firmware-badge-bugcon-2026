@@ -1,7 +1,8 @@
 /**
  * @file home.h
- * @brief App raíz: pantalla de reposo. Provisional hasta el gafete de F2.11
- * (nickname, estampa y selección). A abre el menú.
+ * @brief App raíz: el gafete (F2.11), pantalla de reposo con el nickname
+ * grande, la selección, la posición y el dorsal de la estampa. A abre el
+ * menú.
  */
 #pragma once
 

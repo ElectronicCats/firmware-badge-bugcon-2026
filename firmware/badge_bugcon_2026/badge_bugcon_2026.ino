@@ -63,7 +63,7 @@ const Module MODULES[] = {
     {"oled", oled::init}, // Opcional: DevKit o SAO
 };
 
-// Apps de la UI. La primera es la raíz (pantalla de reposo).
+// Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
 const app_manager::App *const APPS[] = {
     &home::APP,
     &menu::APP,
