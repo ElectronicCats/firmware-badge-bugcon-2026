@@ -41,6 +41,8 @@ firmware/
         │   └── fonts/                Fuentes generadas por ../tools/fontgen.py (no editar)
         ├── sensors/
         │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
+        ├── services/
+        │   └── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
         ├── peripherals/
         │   ├── buttons.h/.cpp        6 botones con antirrebote y pulsación larga
         │   ├── leds.h/.cpp           6 × WS2812E-1313 vía RMT
@@ -188,7 +190,9 @@ escribe `help`:
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
 | `irrx [s]` · `irtx [n]` | Recepción IR con estadísticas · tramas de prueba para otro badge |
-| `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y montaje de LittleFS (lo formatea si no tiene formato o es de otro tamaño) |
+| `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
+| `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
+| `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -221,9 +225,43 @@ escribir.
   si en la partición queda un LittleFS más grande (el de `default_8MB` mide
   1536 KB), littlefs aborta con un assert y el badge se reinicia. Sin grow,
   littlefs monta ese sistema con el tamaño de su superbloque y escribiría fuera
-  de la partición. Hay que montar con `esp_vfs_littlefs_register()` y
-  `grow_on_mount = false`, y formatear si `esp_littlefs_info()` no da el tamaño
-  de la partición (así lo hace `part`).
+  de la partición. `storage::init()` monta con `esp_vfs_littlefs_register()` y
+  `grow_on_mount = false`, y formatea si `esp_littlefs_info()` no da el tamaño
+  de la partición.
+
+## Almacenamiento (`src/services/storage`)
+
+Primer módulo de `MODULES[]`. Monta LittleFS en `/fs` (lo formatea si no tiene
+formato o es de otro tamaño; `storage::formattedOnBoot()` lo indica) y abre el
+namespace `badge` de NVS.
+
+- **Registros** (`save` / `load`): cada archivo se guarda completo con una
+  cabecera `BB26` + versión + longitud + CRC-32. `save` escribe `<nombre>.tmp`
+  y lo renombra (atómico en littlefs): un corte deja la versión anterior o la
+  nueva. `load` devuelve -1 si el archivo no existe, no cabe en el búfer o el
+  CRC no coincide.
+- **Migración:** `load` entrega la versión guardada; si es menor que la actual,
+  quien usa el registro (álbum, estampa…) lo convierte y lo vuelve a guardar.
+  El servicio no conoce el contenido.
+- **NVS** (`getBlob` / `setBlob` / `eraseKey`): **solo datos que se escriben
+  una vez** (identidad de la provisión). En la prueba de reinicios a media
+  escritura, NVS perdió por completo un blob que se reescribía sin parar;
+  LittleFS no perdió ningún registro. Ajustes y nickname van en un registro de
+  LittleFS (D-15 del plan). `getBlob` falla si la clave no mide exactamente lo
+  pedido.
+- Se usa stdio (`fopen`, `rename`) sobre el VFS de ESP-IDF, sin el wrapper
+  `LittleFS`/`FS` del core.
+- Costo medido en DevKit: guardar 2 KB + leer + NVS ≈ 86 ms (peor `save`
+  ≈ 230 ms). Bloquea el loop: guardar al terminar una acción (intercambio,
+  partida), no en cada cuadro.
+
+Prueba de cortes durante escrituras (`tools/fs_powercut.py`, en la raíz del
+repo; requiere pyserial): reinicia el badge por RTS en momentos aleatorios de
+`fs stress` y corre `fs check` después de cada reinicio.
+
+```bash
+./tools/fs_powercut.py -n 200 -p /dev/ttyACM0
+```
 
 ## Gráficos (`src/gfx`)
 
