@@ -29,6 +29,7 @@
 #include "../peripherals/oled.h"
 #include "../sensors/accelerometer.h"
 #include "../services/storage.h"
+#include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
 
 namespace bringup {
@@ -118,6 +119,12 @@ constexpr const char *HELP =
     "  fx <efecto> [br]  wave|radar|goal|error|load en segundo plano; 'fx "
     "off'\r\n"
     "  fx stat           efecto, brillo, mA estimados y peor update()\r\n"
+    "  ui                pila de apps, pantalla y tiempos de la UI (F2.5)\r\n"
+    "  ui bat <0-100|-1> batería de la barra de estado (-1 = desconocida)\r\n"
+    "  ui ir <0|1>       icono de puerto IR activo\r\n"
+    "  ui time <h> <m>   hora de la barra de estado\r\n"
+    "  key <botón> [ms]  simula up|down|left|right|a|b|boot; ms >= 800 =\r\n"
+    "                    pulsación larga\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n";
@@ -132,6 +139,9 @@ size_t moduleCount = 0;
 
 // --- Estado de la prueba activa ---------------------------------------------
 Test active = NONE;
+// La UI queda en pausa mientras hay una prueba activa o mientras `gfx` o
+// `led R G B` dejan su imagen o su color (hasta el siguiente comando).
+bool holdUi = false;
 uint32_t startedAt = 0; // millis() al iniciar (o al reiniciar la espera)
 uint32_t timeoutMs = 0; // Duración máxima de la espera actual
 
@@ -360,6 +370,7 @@ void updateLeds() {
 
 void setLedColor(long r, long g, long b, long brightness) {
   ledsOff();
+  holdUi = true; // Sin destellos de la UI mientras se mide
   leds::setBrightness(constrain(brightness, 0, 255));
   leds::fill({static_cast<uint8_t>(constrain(r, 0, 255)),
               static_cast<uint8_t>(constrain(g, 0, 255)),
@@ -569,6 +580,7 @@ void runGfx(long rotation, bool inverted) {
                   cfg::oled::ADDRESS);
     return;
   }
+  holdUi = true; // La escena queda hasta el siguiente comando
   Serial.printf("OK %dx%d rot=%ld inv=%d dibujo=%lu us\r\n", fb.width(),
                 fb.height(), rotation, inverted,
                 static_cast<unsigned long>(drawUs));
@@ -1140,6 +1152,70 @@ void runFx(const char *mode, long brightness) {
   Serial.println("ERR uso: fx [wave|radar|goal|error|load|off [br] | stat]");
 }
 
+// --- ui / key ----------------------------------------------------------------
+// Estado de ui/app_manager (F2.5). `led` es lo que tardó el LED en encenderse
+// desde que se publicó ButtonPressed; desde el contacto físico se suman el
+// antirrebote y hasta un periodo de sondeo de los botones.
+void printUi() {
+  char path[64] = "";
+  for (size_t i = 0; i < app_manager::depth(); ++i) {
+    if (i > 0) {
+      strlcat(path, ">", sizeof(path));
+    }
+    strlcat(path, app_manager::at(i)->name, sizeof(path));
+  }
+  const app_manager::Stats s = app_manager::stats();
+  Serial.printf("UI pila=%s pantalla=%s pausa=%s cuadros=%lu peor_dibujo=%luus "
+                "peor_cuadro=%lums led=%lums peor_led=%lums (+%lu ms de "
+                "botones)\r\n",
+                path, s.display ? "oled" : "no",
+                app_manager::paused() ? "si" : "no",
+                static_cast<unsigned long>(s.frames),
+                static_cast<unsigned long>(s.maxDrawUs),
+                static_cast<unsigned long>(s.maxFrameMs),
+                static_cast<unsigned long>(s.lastFeedbackMs),
+                static_cast<unsigned long>(s.maxFeedbackMs),
+                static_cast<unsigned long>(cfg::buttons::DEBOUNCE_MS +
+                                           cfg::buttons::POLL_PERIOD_MS));
+}
+
+void runUi(const char *mode, size_t argc, long a, long b) {
+  if (mode[0] == '\0') {
+    printUi();
+    return;
+  }
+  if (strcmp(mode, "bat") == 0 && argc == 3) {
+    app_manager::setBattery(constrain(a, -1L, 100L));
+  } else if (strcmp(mode, "ir") == 0 && argc == 3) {
+    app_manager::setIrActive(a != 0);
+  } else if (strcmp(mode, "time") == 0 && argc == 4 && a >= 0 && a < 24 &&
+             b >= 0 && b < 60) {
+    app_manager::setClock(a, b);
+  } else {
+    Serial.println("ERR uso: ui [bat <0-100|-1> | ir <0|1> | time <h> <m>]");
+    return;
+  }
+  Serial.println("OK");
+}
+
+// Simula un botón: el evento sigue el mismo camino que uno real (bus de
+// eventos -> destello del LED -> app), así se prueba la UI por serie.
+void injectKey(const char *name, long ms) {
+  for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+    if (strcasecmp(name, buttons::name(static_cast<buttons::Id>(i))) != 0) {
+      continue;
+    }
+    event_bus::publish(EventType::ButtonPressed, i, 0);
+    if (ms >= static_cast<long>(cfg::buttons::LONG_PRESS_MS)) {
+      event_bus::publish(EventType::ButtonLongPress, i, ms);
+    }
+    event_bus::publish(EventType::ButtonReleased, i, ms);
+    Serial.println("OK");
+    return;
+  }
+  Serial.println("ERR uso: key up|down|left|right|a|b|boot [ms]");
+}
+
 // --- Comandos ----------------------------------------------------------------
 void stop() {
   if (active == NONE && led_fx::current() != led_fx::Effect::None) {
@@ -1184,6 +1260,7 @@ void handleLine(char *line) {
     return;
   }
   const char *cmd = argv[0];
+  holdUi = false;
 
   if (strcmp(cmd, "stop") == 0) {
     stop();
@@ -1198,16 +1275,17 @@ void handleLine(char *line) {
     return;
   }
 
-  // Todos los argumentos son números salvo el modo de `pwr`, `fs` y `fx`, y
-  // `led off`.
+  // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx` y
+  // `ui`, el botón de `key` y `led off`.
   long numbers[MAX_ARGS] = {};
-  const size_t firstNumber = strcmp(cmd, "pwr") == 0 ||
-                                     strcmp(cmd, "fs") == 0 ||
-                                     strcmp(cmd, "fx") == 0 ||
-                                     (strcmp(cmd, "led") == 0 && argc == 2 &&
-                                      strcmp(argv[1], "off") == 0)
-                                 ? 2
-                                 : 1;
+  const size_t firstNumber =
+      strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
+              strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
+              strcmp(cmd, "key") == 0 ||
+              (strcmp(cmd, "led") == 0 && argc == 2 &&
+               strcmp(argv[1], "off") == 0)
+          ? 2
+          : 1;
   for (size_t i = firstNumber; i < argc; ++i) {
     if (!parseNumber(argv[i], numbers[i])) {
       Serial.printf("ERR argumento inválido '%s' (usa 'help')\r\n", argv[i]);
@@ -1261,6 +1339,10 @@ void handleLine(char *line) {
     startFxDemo();
   } else if (strcmp(cmd, "fx") == 0) {
     runFx(argv[1], arg(2, -1));
+  } else if (strcmp(cmd, "ui") == 0) {
+    runUi(argc > 1 ? argv[1] : "", argc, arg(2, 0), arg(3, 0));
+  } else if (strcmp(cmd, "key") == 0 && argc >= 2) {
+    injectKey(argv[1], arg(2, 0));
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
@@ -1371,23 +1453,8 @@ void onDisplayDone(const Event &event, void *) {
   }
 }
 
-} // namespace
-
-void recordModule(const char *name, bool ok) {
-  if (moduleCount < bc::MAX_MODULES) {
-    modules[moduleCount++] = {name, ok};
-  }
-}
-
-bool init() {
-  return event_bus::subscribe(EventType::ButtonPressed, onButtonPressed) &&
-         event_bus::subscribe(EventType::MotionDetected, onMotion) &&
-         event_bus::subscribe(EventType::IrFrameReceived, onIrFrame) &&
-         event_bus::subscribe(EventType::DisplayRefreshDone, onDisplayDone);
-}
-
-void update() {
-  pollSerial();
+// --- Prueba activa -----------------------------------------------------------
+void updateTest() {
   if (awaitingConfirm) {
     if (expired()) {
       finishVisual(false, false);
@@ -1433,6 +1500,29 @@ void update() {
   default:
     break;
   }
+}
+
+} // namespace
+
+void recordModule(const char *name, bool ok) {
+  if (moduleCount < bc::MAX_MODULES) {
+    modules[moduleCount++] = {name, ok};
+  }
+}
+
+bool init() {
+  return event_bus::subscribe(EventType::ButtonPressed, onButtonPressed) &&
+         event_bus::subscribe(EventType::MotionDetected, onMotion) &&
+         event_bus::subscribe(EventType::IrFrameReceived, onIrFrame) &&
+         event_bus::subscribe(EventType::DisplayRefreshDone, onDisplayDone);
+}
+
+void update() {
+  pollSerial();
+  updateTest();
+  // Sin pausa, la UI respondería a los mismos botones y pisaría los LEDs y la
+  // pantalla de la prueba.
+  app_manager::setPaused(active != NONE || holdUi);
 }
 
 } // namespace bringup
