@@ -28,6 +28,7 @@
 #include "../peripherals/leds.h"
 #include "../peripherals/oled.h"
 #include "../sensors/accelerometer.h"
+#include "../services/card.h"
 #include "../services/storage.h"
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
@@ -126,6 +127,12 @@ constexpr const char *HELP =
     "  ui shot           captura de la pantalla en hex (tools/ui_shot.py)\r\n"
     "  key <botón> [ms]  simula up|down|left|right|a|b|boot; ms >= 800 =\r\n"
     "                    pulsación larga\r\n"
+    "  card              mi estampa (gafete) y el catálogo de selecciones y\r\n"
+    "                    posiciones\r\n"
+    "  card nick <texto> nickname (hasta 16 B de UTF-8, admite espacios)\r\n"
+    "  card team|pos <n> selección o posición del catálogo (-1 = ninguna)\r\n"
+    "  card no <n>       dorsal (0 = sin dorsal; lo fijará la provisión)\r\n"
+    "  card reset        borra card.bin y vuelve a la estampa por omisión\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n";
@@ -1241,6 +1248,66 @@ void injectKey(const char *name, long ms) {
   Serial.println("ERR uso: key up|down|left|right|a|b|boot [ms]");
 }
 
+// --- card --------------------------------------------------------------------
+// Edita la estampa que muestra el gafete (F2.11) hasta que existan NICK (F5.7)
+// y la app Mi Estampa (F5.4).
+void printCard() {
+  const card::Card &mine = card::get();
+  char nick[card::NICK_BYTES + 1];
+  card::nickname(nick, sizeof(nick));
+  const char *team = card::teamName(mine.team);
+  const char *position = card::positionName(mine.position);
+  Serial.printf("CARD nick=\"%s\" team=%d (%s) pos=%d (%s) no=%u\r\n", nick,
+                mine.team == card::NONE ? -1 : mine.team,
+                team != nullptr ? team : "ninguna",
+                mine.position == card::NONE ? -1 : mine.position,
+                position != nullptr ? position : "ninguna", mine.badgeNo);
+  Serial.print("TEAMS");
+  for (uint8_t i = 0; i < card::teamCount(); ++i) {
+    Serial.printf(" %u=%s", i, card::teamName(i));
+  }
+  Serial.print("\r\nPOSITIONS");
+  for (uint8_t i = 0; i < card::positionCount(); ++i) {
+    Serial.printf(" %u=%s", i, card::positionName(i));
+  }
+  Serial.print("\r\n");
+}
+
+// -1 = ninguno; lo que no está en el catálogo lo rechaza card::set*().
+uint8_t catalogIndex(long value) {
+  return value < 0 ? card::NONE : static_cast<uint8_t>(min(value, 254L));
+}
+
+void runCard(const char *mode, size_t argc, long value, const char *nick) {
+  if (mode[0] == '\0') {
+    printCard();
+    return;
+  }
+  bool ok = false;
+  if (strcmp(mode, "nick") == 0 && argc >= 3) {
+    ok = card::setNickname(nick);
+  } else if (strcmp(mode, "team") == 0 && argc == 3) {
+    ok = card::setTeam(catalogIndex(value));
+  } else if (strcmp(mode, "pos") == 0 && argc == 3) {
+    ok = card::setPosition(catalogIndex(value));
+  } else if (strcmp(mode, "no") == 0 && argc == 3 && value >= 0 &&
+             value <= 0xFFFF) {
+    ok = card::setBadgeNo(value);
+  } else if (strcmp(mode, "reset") == 0 && argc == 2) {
+    ok = card::reset();
+  } else {
+    Serial.println("ERR uso: card [nick <texto> | team <n> | pos <n> | no <n> "
+                   "| reset]");
+    return;
+  }
+  if (!ok) {
+    Serial.println("ERR valor no válido o no se pudo guardar");
+    return;
+  }
+  app_manager::invalidate(); // El gafete muestra el cambio
+  Serial.println("OK");
+}
+
 // --- Comandos ----------------------------------------------------------------
 void stop() {
   if (active == NONE && led_fx::current() != led_fx::Effect::None) {
@@ -1275,6 +1342,13 @@ bool parseNumber(const char *text, long &value) {
 }
 
 void handleLine(char *line) {
+  // `card nick` admite espacios: el texto se toma antes de cortar la línea.
+  constexpr const char *NICK_PREFIX = "card nick ";
+  char nick[bc::COMMAND_MAX] = "";
+  if (strncmp(line, NICK_PREFIX, strlen(NICK_PREFIX)) == 0) {
+    strlcpy(nick, line + strlen(NICK_PREFIX), sizeof(nick));
+  }
+
   char *argv[MAX_ARGS];
   size_t argc = 0;
   for (char *tok = strtok(line, " \t"); tok != nullptr && argc < MAX_ARGS;
@@ -1300,13 +1374,16 @@ void handleLine(char *line) {
     return;
   }
 
-  // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx` y
-  // `ui`, el botón de `key` y `led off`.
+  // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`
+  // y `card`, el botón de `key`, `led off` y el texto de `card nick`.
   long numbers[MAX_ARGS] = {};
+  const bool isCardNick =
+      strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0;
   const size_t firstNumber =
-      strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
+      isCardNick ? argc
+      : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
-              strcmp(cmd, "key") == 0 ||
+              strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
               (strcmp(cmd, "led") == 0 && argc == 2 &&
                strcmp(argv[1], "off") == 0)
           ? 2
@@ -1368,6 +1445,8 @@ void handleLine(char *line) {
     runUi(argc > 1 ? argv[1] : "", argc, arg(2, 0), arg(3, 0));
   } else if (strcmp(cmd, "key") == 0 && argc >= 2) {
     injectKey(argv[1], arg(2, 0));
+  } else if (strcmp(cmd, "card") == 0) {
+    runCard(argc > 1 ? argv[1] : "", argc, arg(2, 0), nick);
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
