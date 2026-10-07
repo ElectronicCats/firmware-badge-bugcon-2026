@@ -123,6 +123,7 @@ constexpr const char *HELP =
     "  ui bat <0-100|-1> batería de la barra de estado (-1 = desconocida)\r\n"
     "  ui ir <0|1>       icono de puerto IR activo\r\n"
     "  ui time <h> <m>   hora de la barra de estado\r\n"
+    "  ui shot           captura de la pantalla en hex (tools/ui_shot.py)\r\n"
     "  key <botón> [ms]  simula up|down|left|right|a|b|boot; ms >= 800 =\r\n"
     "                    pulsación larga\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
@@ -1179,9 +1180,32 @@ void printUi() {
                                            cfg::buttons::POLL_PERIOD_MS));
 }
 
+// Captura del último cuadro (`ui shot`): "SHOT <ancho> <alto>", una línea
+// hex por fila (MSB = izquierda, 1 = tinta, como en la e-paper) y "OK".
+// ../tools/ui_shot.py la convierte en PNG.
+void printShot() {
+  const gfx::Framebuffer &fb = app_manager::frame();
+  Serial.printf("SHOT %d %d\r\n", fb.width(), fb.height());
+  for (int16_t y = 0; y < fb.height(); ++y) {
+    for (int16_t x = 0; x < fb.width(); x += 8) {
+      uint8_t bits = 0;
+      for (int16_t i = 0; i < 8; ++i) {
+        bits = (bits << 1) | (x + i < fb.width() && !fb.getPixel(x + i, y));
+      }
+      Serial.printf("%02X", bits);
+    }
+    Serial.print("\r\n");
+  }
+  Serial.println("OK");
+}
+
 void runUi(const char *mode, size_t argc, long a, long b) {
   if (mode[0] == '\0') {
     printUi();
+    return;
+  }
+  if (strcmp(mode, "shot") == 0 && argc == 2) {
+    printShot();
     return;
   }
   if (strcmp(mode, "bat") == 0 && argc == 3) {
@@ -1192,7 +1216,8 @@ void runUi(const char *mode, size_t argc, long a, long b) {
              b >= 0 && b < 60) {
     app_manager::setClock(a, b);
   } else {
-    Serial.println("ERR uso: ui [bat <0-100|-1> | ir <0|1> | time <h> <m>]");
+    Serial.println(
+        "ERR uso: ui [bat <0-100|-1> | ir <0|1> | time <h> <m> | shot]");
     return;
   }
   Serial.println("OK");

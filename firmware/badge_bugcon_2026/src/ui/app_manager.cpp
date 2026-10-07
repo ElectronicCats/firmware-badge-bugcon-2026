@@ -43,8 +43,8 @@ bool dirty = false;
 
 // Pantalla. Las apps dibujan negro sobre blanco (e-paper); en la OLED
 // "blanco" es píxel apagado, así que el framebuffer invierte al dibujar.
-uint8_t frame[(cfg::oled::WIDTH + 7) / 8 * cfg::oled::HEIGHT];
-gfx::Framebuffer fb(frame, cfg::oled::WIDTH, cfg::oled::HEIGHT,
+uint8_t pixels[(cfg::oled::WIDTH + 7) / 8 * cfg::oled::HEIGHT];
+gfx::Framebuffer fb(pixels, cfg::oled::WIDTH, cfg::oled::HEIGHT,
                     gfx::Rotation::R0, true);
 bool sending = false; // Hay un cuadro en camino a la pantalla
 uint32_t frameStartedAt = 0;
@@ -242,6 +242,8 @@ void setClock(uint8_t hours, uint8_t minutes) {
   dirty = true;
 }
 
+const gfx::Framebuffer &frame() { return fb; }
+
 Stats stats() {
   Stats s = counters;
   s.display = oled::isPresent();
@@ -270,7 +272,7 @@ void update() {
   dirty = false;
   frameStartedAt = millis();
   render();
-  sending = oled::startFrame(frame);
+  sending = oled::startFrame(pixels);
 }
 
 } // namespace app_manager

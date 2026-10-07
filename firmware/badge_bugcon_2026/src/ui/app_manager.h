@@ -98,6 +98,12 @@ void setIrActive(bool active);
 /** Hora del día; avanza sola con millis(). Hasta fijarla se ve "--:--". */
 void setClock(uint8_t hours, uint8_t minutes);
 
+/**
+ * Último cuadro dibujado (para capturas por la consola: `ui shot`). En la
+ * OLED está invertido; getPixel() ya da el color lógico.
+ */
+const gfx::Framebuffer &frame();
+
 struct Stats {
   uint32_t frames;         // Cuadros dibujados
   uint32_t maxDrawUs;      // Peor tiempo de dibujo en el framebuffer
