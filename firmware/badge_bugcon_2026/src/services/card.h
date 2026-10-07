@@ -1,0 +1,78 @@
+/**
+ * @file card.h
+ * @brief Mi estampa (§3.2 del plan): nickname, selección, posición y dorsal,
+ * guardada en el registro "card.bin" de LittleFS (D-15: lo que cambia durante
+ * el evento no va en NVS).
+ *
+ * Primer usuario: el gafete (apps/home, F2.11). F5 agrega la firma
+ * (services/identity), el dorsal de la provisión, el avatar, las estadísticas
+ * y la edición en el badge; F5.7 el comando USB NICK. Mientras tanto la
+ * consola de bring-up la edita (`card ...`).
+ *
+ * Quien cambie la estampa pide redibujar (app_manager::invalidate()): este
+ * servicio no conoce la UI.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace card {
+
+constexpr uint8_t VERSION = 1;    // Versión de la estampa (campo version)
+constexpr size_t NICK_BYTES = 16; // UTF-8, sin NUL obligatorio
+constexpr uint8_t NONE = 0xFF;    // Sin selección o sin posición
+
+enum Type : uint8_t { ATTENDEE = 0, CHALLENGE = 1, SPECIAL = 2 };
+
+/** Estampa v1, igual en flash y por IR (§3.2): 64 B, little endian. */
+struct Card {
+  uint8_t version;
+  uint8_t type;
+  uint16_t badgeNo; // 0 = sin provisionar (sin dorsal)
+  char nickname[NICK_BYTES];
+  uint8_t team;     // Índice de teamName(); NONE = sin selección
+  uint8_t position; // Índice de positionName(); NONE = sin posición
+  uint8_t stats[4]; // ATK, DEF, HAX, SUERTE (F5.4)
+  uint8_t rarity;
+  uint8_t flags;
+  char handle[20];
+  uint8_t sig[16]; // HMAC truncado (F5.1)
+};
+static_assert(sizeof(Card) == 64, "la estampa v1 mide 64 B");
+
+/**
+ * Lee card.bin. Sin archivo (o inválido) queda la estampa por omisión:
+ * "Jugador XXXX" (fin de la MAC), sin selección ni posición. Devuelve false
+ * si LittleFS no está montado (la estampa por omisión sigue disponible).
+ */
+bool init();
+
+const Card &get();
+
+/** Nickname terminado en NUL; `size` >= NICK_BYTES + 1 para no recortarlo. */
+void nickname(char *out, size_t size);
+
+/**
+ * Cambia el nickname y guarda. Quita los espacios de los extremos y recorta a
+ * NICK_BYTES sin partir un carácter UTF-8. false si queda vacío, trae
+ * caracteres de control o no se pudo guardar (no cambia nada).
+ */
+bool setNickname(const char *text);
+
+/** Cambian un campo y guardan; false si el valor no es válido o falla. */
+bool setTeam(uint8_t team);         // < teamCount() o NONE
+bool setPosition(uint8_t position); // < positionCount() o NONE
+// Hasta la provisión de F5.1 (identity), solo la consola fija el dorsal.
+bool setBadgeNo(uint16_t badgeNo);
+
+/** Borra card.bin y vuelve a la estampa por omisión. */
+bool reset();
+
+// Catálogo (PROVISIONAL hasta F0.8). nullptr si el índice no existe.
+uint8_t teamCount();
+const char *teamName(uint8_t team);
+uint8_t positionCount();
+const char *positionName(uint8_t position);
+
+} // namespace card
