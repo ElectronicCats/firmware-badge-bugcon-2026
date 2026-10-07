@@ -30,6 +30,8 @@ firmware/
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
+        │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados y detalle de estampa
+        │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
         │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
         ├── config/
         │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
@@ -50,7 +52,8 @@ firmware/
         │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
         │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
-        │   └── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
+        │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
+        │   └── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -216,6 +219,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx` o
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card reset` | Estampa del gafete y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal (0 = sin dorsal) · borrar `card.bin`. Provisional hasta `NICK` (F5.7) y Mi Estampa (F5.4) |
+| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album fill <n>` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token) · estampa de asistente de prueba (token al azar; `team` -1 = sin selección) · estampa especial de prueba · dorsales 1..n de prueba con un solo guardado · borrar `album.bin` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -301,6 +305,37 @@ posición ni dorsal.
 - Cada cambio se guarda de inmediato (atómico) y solo se aplica si se guardó.
   Quien lo cambia pide redibujar (`app_manager::invalidate()`).
 - Pendiente (F5): firma (`sig`), dorsal de la provisión, avatar y estadísticas.
+- `rarityName()` y `statName()` dan los nombres de la rareza (Común, Plata,
+  Oro) y de las estadísticas (ATK, DEF, HAX, SUE).
+
+### Álbum (`src/services/album`)
+
+Las estampas recibidas en el registro `album.bin`: entradas de 80 B (la
+estampa de 64 B tal como llegó, el token de 8 B, el orden de llegada y 6 B
+reservados en ceros), todas en RAM (`cfg::album::CAPACITY` = 480 → 38 KB).
+Va en `MODULES[]` después de `ir_link`.
+
+- **Alta** (`add`): una estampa se identifica por (tipo, número): el dorsal en
+  las de asistente y el id en las especiales y de reto (F5.5). Se rechaza
+  (`Invalid`) la de otra versión, tipo o rareza, sin número (0, sin
+  provisionar), sin nickname o con mi dorsal. Si ya estaba: `Updated` si cambió
+  algo (el otro editó su nickname) conservando el **primer token**, o
+  `Duplicate` sin escribir el flash. `Full` al llegar a la capacidad.
+- **Intercambio IR:** se suscribe a `IrLinkChanged` y guarda `ir_link::peer()`
+  cuando termina en `Ok`. Se suscribe antes que `apps/ir_share`, así la
+  pantalla de resultado ya conoce `lastResult()` ("¡Nueva!" o "Repetida") y el
+  contador.
+- **Persistencia atómica:** cada cambio reescribe `album.bin` completo con
+  `storage::save()`; el cambio solo se aplica en RAM si se guardó.
+- **Índices** en RAM, rehechos al consultar tras un cambio: por número
+  (`find`, `specialAt`) y por selección (`teamCount`/`teamAt`; una selección
+  fuera del catálogo cuenta como "sin selección"). `collected()` es la "x" de
+  "x/400": asistentes con dorsal de 1 a `cfg::album::ATTENDEES` más la mía, que
+  no se guarda (ya viene pegada en su hueco).
+- **Costo medido en DevKit:** guardar 1–4 estampas, 11–150 ms; el álbum lleno
+  (400 + 20 especiales, 33.6 KB), 536–800 ms, que bloquean el loop al terminar
+  un intercambio. Abrir y dibujar cualquier pantalla del álbum lleno, ≤ 1.3 ms.
+- Pendiente: verificar la firma y el token (F5.1, `TODO(F5.1)` en `add`).
 
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
@@ -379,6 +414,24 @@ Todas las funciones son opcionales.
   128×64, 250×122 y 122×250. A abre el menú **al soltarlo**, para que A+B (en
   cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
   `app_manager::isHeld()` dice qué botones están presionados.
+- **Álbum** (`apps/album`, "Álbum" en el menú):
+  - *Portada:* "Álbum x/400" y una lista con Todas, cada selección con cuántas
+    tengo, "Sin selección" (solo si hay) y Especiales.
+  - *Página:* cuadrícula a pantalla completa con el título "<sección>
+    página/total". En Todas hay un hueco por dorsal: los vacíos llevan su
+    número chico con borde punteado; los llenos, el número con borde completo
+    (en huecos grandes, también el nickname); el mío dice "Tú". En una
+    selección o en Especiales solo están las que tengo. Las flechas avanzan
+    (izquierda/derecha en orden, arriba/abajo por renglón) y siguen en la
+    página de al lado; izquierda/derecha sostenidas pasan una página. A abre
+    la estampa.
+  - *Estampa:* número y selección en el título, el nickname con
+    `theme::drawBigText`, la posición con la rareza y las estadísticas en el
+    formato más grande en el que caben con dos cifras. Izquierda/derecha: la
+    anterior/siguiente que tengo.
+  - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
+    (solo el número): 4×3 en la OLED, 5×4 a 250×122, 2×9 a 122×250 (probado
+    en la PC). El avatar no se dibuja porque no viaja por IR.
 - **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
   del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
   (`cfg::ui::BOOT_MS`) o con cualquier botón.
@@ -396,7 +449,9 @@ aunque hoy se vea en la OLED:
   panel de D-03. Probado en la PC a 250×122 y 122×250: los iconos se dibujan a
   ×2 cuando la celda lo permite.
 - `theme::FONT` (`FONT_6X12`, 12 px), `fitFont()` (la negrita más grande que
-  cabe en un área, para el nickname y cifras grandes), `drawCentered()`,
+  cabe en un área, para el nickname y cifras grandes), `drawBigText()`
+  (texto grande centrado, en dos renglones si así cabe una fuente mayor: el
+  nickname del gafete y del álbum), `drawCentered()`,
   `drawTitle()` (título con línea, del alto de la barra de estado) y
   `drawSoftkeys()` (lo que hacen A y B, al pie). Las tres barras miden
   `cfg::ui::BAR_HEIGHT` = 14 (12 px de texto + separador + aire).
@@ -458,6 +513,7 @@ Capas, de abajo arriba:
   Activar/Desactivar puerto), "Buscando…" con el radar de LEDs, "Puerto IR
   activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
   recibida" con el sobre, el nickname y la selección, más el gol en los LEDs.
+  El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`.
   Desde el gafete, A+B inicia la búsqueda.
 
 `ir_frame` e `ir_session` no dependen de Arduino: se probaron en la PC con un
