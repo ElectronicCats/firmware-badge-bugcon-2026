@@ -12,8 +12,10 @@
 #include <Arduino.h>
 #include <string.h>
 
+#include "../config/badge_config.h"
 #include "../core/event_bus.h"
 #include "../peripherals/buttons.h"
+#include "../services/album.h"
 #include "../services/card.h"
 #include "../services/ir_link.h"
 #include "../ui/led_fx.h"
@@ -200,7 +202,15 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
 
   const Area body = theme::drawSoftkeys(fb, area, nullptr, "OK");
   const gfx::Font &font = theme::FONT;
-  const char *title = "Estampa recibida";
+  // services/album la guardó antes (se suscribe primero a IrLinkChanged).
+  char title[24] = "Estampa recibida";
+  const album::Result added = album::lastResult();
+  if (added == album::Result::Added || added == album::Result::Updated ||
+      added == album::Result::Duplicate) {
+    snprintf(title, sizeof(title), "%s %u/%u",
+             added == album::Result::Added ? "¡Nueva!" : "Repetida",
+             album::collected(), cfg::album::ATTENDEES);
+  }
   const int16_t titleW =
       theme::ICON_SIZE + 4 + gfx::Framebuffer::textWidth(title, font);
   const int16_t x = body.x + (body.w - titleW) / 2;

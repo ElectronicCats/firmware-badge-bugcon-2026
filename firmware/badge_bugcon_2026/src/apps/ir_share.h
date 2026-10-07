@@ -9,13 +9,14 @@
  *    los dos badges lo hacen a la vez, ir_session decide quién contesta.
  *  - RECEIVE ("irrecv"): activa el puerto (10 min) y espera. Al salir el
  *    puerto sigue activo en segundo plano (icono "IR" en la barra de estado).
- *  - Resultado: "Estampa recibida" con el sobre abierto, el nickname y la
- *    selección del otro, y el gol en los LEDs. Aparece sobre cualquier
+ *  - Resultado: el sobre abierto con "¡Nueva! x/N" o "Repetida x/N" (según
+ *    services/album; "Estampa recibida" si no se pudo pegar), el nickname y
+ *    la selección del otro, y el gol en los LEDs. Aparece sobre cualquier
  *    pantalla si el intercambio llega con el puerto activo en segundo plano.
  *
  * La lógica del enlace vive en services/ir_link; aquí solo se dibuja y se
- * reacciona a EventType::IrLinkChanged. La estampa recibida todavía no se
- * guarda en un álbum (F5.2).
+ * reacciona a EventType::IrLinkChanged. services/album guarda la estampa
+ * recibida (F5.2).
  */
 #pragma once
 
