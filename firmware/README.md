@@ -32,6 +32,7 @@ firmware/
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados y detalle de estampa
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
+        │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
         │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
         ├── config/
         │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
@@ -54,7 +55,9 @@ firmware/
         │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
-        │   └── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
+        │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
+        │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
+        │   └── usb_protocol.h/.cpp   Protocolo USB del keychain (INFO, UPLD...) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -115,6 +118,7 @@ falta instanciar objetos):
 | `IrTxDone`           | ir_transmitter    | 0              | ms en el aire             |
 | `IrLinkChanged`      | ir_link           | `ir_session::State` | `ir_session::Result` si terminó un intercambio, 0 si no |
 | `DisplayRefreshDone` | epaper            | 0              | ms que tardó el refresco  |
+| `ImageShowRequested` | usb_protocol      | slot, o `slots::NONE` (CLR) | 0              |
 
 ## Compilar y cargar
 
@@ -229,10 +233,66 @@ completo está en [docs/BRINGUP.md](docs/BRINGUP.md).
 
 La consola acepta la tecla de borrar e ignora las flechas, rechaza argumentos
 que no sean números completos (`ERR argumento inválido`) y líneas de más de
-319 caracteres (`cfg::bringup::COMMAND_MAX`), y descarta lo que
+319 caracteres (`cfg::usb::MAX_LINE`), y descarta lo que
 llegue en los primeros 200 ms tras abrir el puerto (el eco que Linux devuelve del
 log de arranque). Un script que abra el puerto debe esperar ≥ 0.3 s antes de
-escribir.
+escribir. Las líneas las lee `services/usb_protocol`: las que empiezan con una
+palabra en MAYÚSCULAS son del [protocolo USB](#protocolo-usb-f29-y-f210) y las
+demás llegan a la consola.
+
+## Protocolo USB (F2.9 y F2.10)
+
+`src/services/usb_protocol` porta los comandos del e-ink-Keychain con su mismo
+contrato: líneas ASCII terminadas en `\n` (se acepta y se responde `\r\n`),
+**una respuesta por comando** (`OK …` o `ERR <motivo>`), payloads binarios de
+longitud fija. El host ignora las líneas que no empiezan con `OK`/`ERR` (logs
+del firmware) y no manda otro comando hasta tener la respuesta.
+
+| Comando | Respuesta | Acción |
+|---|---|---|
+| `INFO` | `OK BB26 <fw> no=<dorsal> panel=<W>x<H> album=<k>/<N> slots=4 current=<slot\|-1> used=<bits>` | Estado; `used` = un `0`/`1` por slot, el 0 primero |
+| `UPLD <n>` + B bytes | `OK` | Guarda el slot n (0–3) y lo muestra; el payload debe llegar completo en 3 s |
+| `SHOW <n>` | `OK` | Muestra el slot n |
+| `READ <n>` | `OK <B>` + B bytes | Devuelve el slot n tal como se guardó |
+| `CLR` | `OK` | Pantalla en blanco; los slots no cambian |
+| `DBG` | `OK busy=<0\|1> float=<0\|1> postrst=<0\|1> panel=<0\|1>` | BUSY en reposo, BUSY flotante (sin panel), BUSY tras un reset y si la e-paper volvió a iniciar |
+
+Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
+`empty`, `timeout` (UPLD incompleto) y `flash`.
+
+- **Imagen:** B = `cfg::slots::BYTES` (122×250 → 4000 B mientras no se defina
+  el panel, D-03): 1 bpp, filas completas, MSB primero, 1 = blanco, del tamaño
+  `panel` de `INFO`, que es la pantalla tal como la ve la UI. Se guarda tal cual
+  en `slotN.bin` (registro atómico de `services/storage`) y la app `frame` la
+  dibuja 1:1; en la SSD1306 del DevKit, reducida conservando la proporción
+  (31×64, cada píxel negro si lo es la mayoría de su bloque). B = atrás.
+- **Sin bloquear:** el payload se lee por partes en cada vuelta del loop y la
+  imagen se muestra con el evento `ImageShowRequested`; el `OK` no espera al
+  refresco, así que todavía no lleva el `slow=<ms>` del keychain (llega con la
+  e-paper, F2.1). La cola RX del USB (`cfg::sys::SERIAL_RX_BUFFER`) cabe un
+  payload completo: el HWCDC descarta lo que no cabe.
+- **Mayúsculas = protocolo:** una línea cuya primera palabra va toda en
+  mayúsculas es del protocolo (`INFO`); las demás son de la consola (`info`).
+  Agregar un comando (`NICK`, `CARD`, `AVTR`, `ALBM` en F5.7) es una línea en
+  `COMMANDS[]`.
+- **Al abrir el puerto** el host espera ≥ 0.3 s (lo que llega antes se
+  descarta, como en la consola) y deja **DTR en alto**: DTR bajo con RTS alto,
+  aunque sea un instante, es la señal con la que esptool reinicia el ESP32-S3.
+  pyserial y Web Serial abren con DTR y RTS en alto; abrir con
+  `dtr=False, rts=False` en pyserial reinicia el badge.
+
+**Modo USB (F2.10, D-06):** para el evento se queda el **Hardware CDC** del
+ESP32-S3 (USB Serial/JTAG, `303A:1001`, sin controlador en Windows 10+, macOS ni
+Linux; `USBMode=hwcdc,CDCOnBoot=cdc` en `sketch.yaml`, y `usb_protocol.cpp` no
+compila con otro modo). El configurador (F6.1) se hospeda en la web y usa Web
+Serial. `usb_protocol::hostConnected()` dice si hay un host con el puerto
+abierto (la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
+unidad `BUGCON26` (configurador embebido, patrón `html_data.h` del keychain)
+queda para la actualización post-evento.
+
+`tools/badge_usb.py` (pyserial) es un cliente del protocolo: `info`,
+`upload <n> <imagen.pbm|.bin>`, `show <n>`, `read <n> -o <archivo>`, `clr`,
+`dbg` y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo que dice `panel`.
 
 ## Particiones (`partitions.csv`)
 
