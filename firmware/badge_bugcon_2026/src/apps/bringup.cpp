@@ -28,6 +28,7 @@
 #include "../peripherals/leds.h"
 #include "../sensors/accelerometer.h"
 #include "../services/storage.h"
+#include "../ui/led_fx.h"
 
 namespace bringup {
 namespace {
@@ -36,6 +37,7 @@ namespace bc = cfg::bringup;
 
 // Bloques en el orden de F1.2; OLED es opcional (SAO o módulo del DevKit).
 // PART revisa la tabla de particiones grabada y FS el almacenamiento (F2.8).
+// FX es la demo de ui/led_fx (F2.7).
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
 enum Test : uint8_t {
   NONE,
@@ -50,11 +52,12 @@ enum Test : uint8_t {
   OLED,
   PART,
   FS,
+  FX,
   PWR
 };
 constexpr const char *NAMES[] = {"-",    "btn", "led",  "acc",  "i2c",
                                  "bus",  "epd", "irrx", "irtx", "oled",
-                                 "part", "fs",  "pwr"};
+                                 "part", "fs",  "fx",   "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
@@ -109,6 +112,11 @@ constexpr const char *HELP =
     "energía\r\n"
     "  fs check          verifica lo que dejó 'fs stress' tras el corte\r\n"
     "  fs clean          borra los archivos de prueba\r\n"
+    "  fx                demo de led_fx: ola, radar, gol, error y carga;\r\n"
+    "                    confirmar con A/B o s/n\r\n"
+    "  fx <efecto> [br]  wave|radar|goal|error|load en segundo plano; 'fx "
+    "off'\r\n"
+    "  fx stat           efecto, brillo, mA estimados y peor update()\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n";
@@ -202,10 +210,9 @@ void askConfirm(const char *question) {
   Serial.printf("%s A o 's' = sí, B o 'n' = no\r\n", question);
 }
 
-void ledsOff() {
-  leds::clear();
-  leds::show();
-}
+// También detiene el efecto de led_fx que hubiera en segundo plano, para que
+// no pise los colores de las pruebas que usan leds:: directamente.
+void ledsOff() { led_fx::stop(); }
 
 void listButtons(uint8_t mask, char *out, size_t size) {
   out[0] = '\0';
@@ -285,6 +292,7 @@ void startButtons() {
     Serial.printf("  aviso: presionados al iniciar (¿en corto?): %s\r\n",
                   names);
   }
+  ledsOff();
   seenMask = 0;
   Serial.printf(
       "Presiona los %u botones (UP DOWN LEFT RIGHT A B BOOT), %lu s\r\n",
@@ -321,6 +329,7 @@ void updateButtons() {
 
 // --- led ---------------------------------------------------------------------
 void startLeds() {
+  ledsOff();
   ledStep = 0;
   ledStepAt = millis() - bc::LED_STEP_MS; // Primer paso de inmediato
   ledShowOk = true;
@@ -349,6 +358,7 @@ void updateLeds() {
 }
 
 void setLedColor(long r, long g, long b, long brightness) {
+  ledsOff();
   leds::setBrightness(constrain(brightness, 0, 255));
   leds::fill({static_cast<uint8_t>(constrain(r, 0, 255)),
               static_cast<uint8_t>(constrain(g, 0, 255)),
@@ -535,12 +545,13 @@ void updateOled() {
   askConfirm("¿Se vio toda la pantalla encendida y luego el tablero?");
 }
 
-// Respuesta del operador a `led` u `oled`; answered = false si no contestó.
+// Respuesta del operador a `led`, `oled` o `fx`; answered = false si no
+// contestó.
 void finishVisual(bool answered, bool looksRight) {
   bool hardwareOk = true;
-  if (active == LED) {
+  if (active == LED || active == FX) {
     ledsOff();
-    hardwareOk = ledShowOk;
+    hardwareOk = active == FX || ledShowOk;
   } else {
     hardwareOk = oledCommand(OLED_OFF);
   }
@@ -876,6 +887,9 @@ void updatePower() {
     return;
   }
   active = NONE;
+  if (led_fx::current() != led_fx::Effect::None) {
+    ledsOff(); // Si no, el último cuadro queda encendido durante el sueño
+  }
   epaper::sleep(); // Estado real de reposo; `epd` la reinicializa
   Serial.flush();
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(pwrSeconds) * 1000000ULL);
@@ -1123,9 +1137,78 @@ void runFs(const char *mode, long cycles) {
   }
 }
 
+// --- fx ----------------------------------------------------------------------
+// Demo de ui/led_fx (F2.7) con confirmación visual. `fx <efecto>` deja el
+// efecto en segundo plano y la consola sigue libre: así se ve que no bloquea.
+constexpr led_fx::Effect FX_DEMO[] = {
+    led_fx::Effect::Wave, led_fx::Effect::Radar, led_fx::Effect::Goal,
+    led_fx::Effect::Error, led_fx::Effect::Loading};
+constexpr size_t FX_DEMO_STEPS = sizeof(FX_DEMO) / sizeof(FX_DEMO[0]);
+size_t fxStep = 0;
+
+void printFxStats() {
+  const led_fx::Stats s = led_fx::stats();
+  Serial.printf("FX efecto=%s brillo=%u cuadro=%u mA~%u cuadros=%lu "
+                "peor_update=%luus\r\n",
+                led_fx::name(led_fx::current()), led_fx::brightness(),
+                s.frameBrightness, s.estimatedMa,
+                static_cast<unsigned long>(s.frames),
+                static_cast<unsigned long>(s.maxUpdateUs));
+}
+
+void playFxStep() {
+  Serial.printf("  %s\r\n", led_fx::name(FX_DEMO[fxStep]));
+  led_fx::play(FX_DEMO[fxStep]);
+  start(FX, bc::FX_DEMO_STEP_MS);
+}
+
+void startFxDemo() {
+  Serial.println("Observa los LEDs: ola, radar, gol, error y carga");
+  fxStep = 0;
+  playFxStep();
+}
+
+void updateFxDemo() {
+  // Los efectos de una vez (gol, error) terminan solos; los de bucle duran
+  // FX_DEMO_STEP_MS.
+  if (led_fx::current() != led_fx::Effect::None && !expired()) {
+    return;
+  }
+  if (++fxStep < FX_DEMO_STEPS) {
+    playFxStep();
+    return;
+  }
+  led_fx::stop();
+  printFxStats();
+  askConfirm("¿Se vieron ola, radar, gol, error y carga?");
+}
+
+void runFx(const char *mode, long brightness) {
+  if (strcmp(mode, "stat") == 0) {
+    printFxStats();
+    return;
+  }
+  for (size_t i = 0; i < static_cast<size_t>(led_fx::Effect::Count); ++i) {
+    const auto fx = static_cast<led_fx::Effect>(i);
+    if (strcmp(mode, led_fx::name(fx)) == 0) {
+      if (brightness >= 0) {
+        led_fx::setBrightness(constrain(brightness, 0, 255));
+      }
+      led_fx::play(fx); // "off" es Effect::None: apaga
+      Serial.printf("OK %s brillo=%u (máx %u)\r\n", led_fx::name(fx),
+                    led_fx::brightness(), cfg::leds::MAX_BRIGHTNESS);
+      return;
+    }
+  }
+  Serial.println("ERR uso: fx [wave|radar|goal|error|load|off [br] | stat]");
+}
+
 // --- Comandos ----------------------------------------------------------------
 void stop() {
-  if (active == NONE) {
+  if (active == NONE && led_fx::current() != led_fx::Effect::None) {
+    ledsOff();
+    Serial.println("OK efecto detenido");
+  } else if (active == NONE) {
     Serial.println("OK sin prueba en curso");
   } else if (active == IRRX) {
     finishIrRx(); // Las estadísticas parciales sí sirven
@@ -1178,11 +1261,12 @@ void handleLine(char *line) {
     return;
   }
 
-  // Todos los argumentos son números salvo el modo de `pwr`, el de `fs` y
+  // Todos los argumentos son números salvo el modo de `pwr`, `fs` y `fx`, y
   // `led off`.
   long numbers[MAX_ARGS] = {};
   const size_t firstNumber = strcmp(cmd, "pwr") == 0 ||
                                      strcmp(cmd, "fs") == 0 ||
+                                     strcmp(cmd, "fx") == 0 ||
                                      (strcmp(cmd, "led") == 0 && argc == 2 &&
                                       strcmp(argv[1], "off") == 0)
                                  ? 2
@@ -1236,6 +1320,10 @@ void handleLine(char *line) {
     runPartitions();
   } else if (strcmp(cmd, "fs") == 0) {
     runFs(argc > 1 ? argv[1] : "", arg(2, bc::FS_TEST_CYCLES));
+  } else if (strcmp(cmd, "fx") == 0 && argc == 1) {
+    startFxDemo();
+  } else if (strcmp(cmd, "fx") == 0) {
+    runFx(argv[1], arg(2, -1));
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
@@ -1398,6 +1486,9 @@ void update() {
     break;
   case FS:
     updateFsStress();
+    break;
+  case FX:
+    updateFxDemo();
     break;
   case PWR:
     updatePower();
