@@ -30,8 +30,8 @@ constexpr Color IR_RED = {255, 0, 64};
 constexpr Color BLUE = {0, 64, 255};
 constexpr Color TRICOLOR[] = {GREEN, WHITE, RED};
 
-constexpr const char *NAMES[] = {"off",  "wave",  "radar",
-                                 "goal", "error", "load"};
+constexpr const char *NAMES[] = {"off",   "wave", "radar", "goal",
+                                 "error", "load", "tap"};
 static_assert(sizeof(NAMES) / sizeof(NAMES[0]) ==
                   static_cast<size_t>(Effect::Count),
               "un nombre por efecto");
@@ -47,10 +47,13 @@ constexpr uint32_t GOAL_FADE_MS = 800;
 constexpr uint32_t ERROR_BLINK_MS = 150;
 constexpr uint32_t ERROR_BLINKS = 3;
 constexpr uint32_t LOADING_PERIOD_MS = 1500;
+constexpr uint32_t TAP_MS = 200;
 
 Effect effect = Effect::None;
 uint32_t startedAt = 0;
 uint8_t userBrightness = cfg::leds::DEFAULT_BRIGHTNESS;
+uint8_t tapLed = 0;
+Color tapColor = WHITE;
 
 Color shown[N] = {};
 uint8_t shownBrightness = 0;
@@ -124,6 +127,12 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
     }
     return true;
   }
+  case Effect::Tap:
+    if (t >= TAP_MS) {
+      return false;
+    }
+    out[tapLed] = dim(tapColor, 255 - t * 255 / TAP_MS);
+    return true;
   default:
     return false;
   }
@@ -162,6 +171,12 @@ void play(Effect fx) {
   startedAt = millis();
   dirty = true;
   update(); // Primer cuadro de inmediato: respuesta < 50 ms (§3.1)
+}
+
+void tap(uint8_t index, Color color) {
+  tapLed = index % N;
+  tapColor = color;
+  play(Effect::Tap);
 }
 
 void stop() {

@@ -12,8 +12,9 @@
  *    se dibuja con menos brillo (mismos colores, más tenues).
  *
  * Los efectos en bucle siguen hasta stop() o hasta otro play(); los de una
- * vez (Goal, Error) terminan solos y apagan los LEDs: fuera de uso quedan en
- * (0,0,0), que es lo único que reduce su consumo (no hay gating, H-4).
+ * vez (Goal, Error, Tap) terminan solos y apagan los LEDs: fuera de uso
+ * quedan en (0,0,0), que es lo único que reduce su consumo (no hay gating,
+ * H-4).
  *
  * Las apps usan led_fx, no leds:: directamente. La consola de bring-up sí usa
  * leds:: (sin límites, para medir) y llama a stop() antes.
@@ -21,6 +22,8 @@
 #pragma once
 
 #include <stdint.h>
+
+#include "../peripherals/leds.h"
 
 namespace led_fx {
 
@@ -31,6 +34,7 @@ enum class Effect : uint8_t {
   Goal,    // ¡Gol!: destellos tricolor y desvanecido en verde (una vez)
   Error,   // Tres parpadeos rojos (una vez)
   Loading, // Carga: los LEDs se encienden uno por uno en azul (bucle)
+  Tap,     // Destello de un LED que se apaga en 200 ms (una vez; ver tap())
   Count
 };
 
@@ -39,6 +43,13 @@ const char *name(Effect effect);
 
 /** Inicia un efecto desde su primer cuadro (reemplaza al actual). */
 void play(Effect effect);
+
+/**
+ * Respuesta a un botón (§3.1, < 50 ms): enciende el LED `index` de `color` y
+ * lo desvanece. El primer cuadro sale antes de regresar. play(Tap) repite el
+ * último LED y color de tap() (al arrancar, el LED 0 en blanco).
+ */
+void tap(uint8_t index, leds::Color color);
 
 /** Detiene el efecto y apaga los LEDs. */
 void stop();
