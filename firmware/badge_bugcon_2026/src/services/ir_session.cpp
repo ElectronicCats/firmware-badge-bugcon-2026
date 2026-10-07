@@ -56,9 +56,10 @@ const char *resultName(Result result) {
   return NAMES[static_cast<size_t>(result)];
 }
 
-void Session::begin(const card::Card *mine, Random random) {
+void Session::begin(const card::Card *mine, Random random, Token token) {
   mine_ = mine;
   random_ = random;
+  token_ = token;
 }
 
 void Session::setListening(bool on, uint32_t) {
@@ -263,8 +264,12 @@ void Session::queueCard(uint32_t now) {
   put16(out_.payload, sid_);
   put16(out_.payload + 2, rid_);
   memcpy(out_.payload + IDS_BYTES, mine_, sizeof(card::Card));
-  // TODO(F5.1): tok = HMAC(K_dev, "XCHG" || mi no || su no || su nonce)[0..7].
-  memset(out_.payload + IDS_BYTES + sizeof(card::Card), 0, TOKEN_BYTES);
+  uint8_t *const token = out_.payload + IDS_BYTES + sizeof(card::Card);
+  if (token_ != nullptr) {
+    token_(peer_.badgeNo, peer_.nonce, token);
+  } else {
+    memset(token, 0, TOKEN_BYTES);
+  }
   send(now, false);
 }
 
@@ -337,7 +342,8 @@ void Session::onHello(const uint8_t *p, uint32_t now) {
 void Session::onCard(const uint8_t *p, uint32_t now) {
   card::Card received;
   memcpy(&received, p + IDS_BYTES, sizeof(received));
-  // TODO(F5.1): verificar la firma (sig) con services/identity.
+  // La firma y el token no se pueden verificar aquí (son de su clave): los
+  // verifica el backend con lo que guarda el álbum.
   if (received.version != card::VERSION || received.badgeNo != peer_.badgeNo) {
     queueShort(Type::Nack, BAD_CARD, now);
     finishAfterTx_ = Result::Rejected;
@@ -347,6 +353,7 @@ void Session::onCard(const uint8_t *p, uint32_t now) {
   if (!duplicate) {
     peer_.card = received;
     memcpy(peer_.token, p + IDS_BYTES + sizeof(card::Card), TOKEN_BYTES);
+    peer_.localNonce = nonce_;
     haveCard_ = true;
   }
   if (initiator_) {

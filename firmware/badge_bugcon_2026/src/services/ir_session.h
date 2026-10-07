@@ -30,8 +30,13 @@
  *   ACK    sid u16, rid u16                                          (4 B)
  *   NACK   sid u16, rid u16, motivo u8                               (5 B)
  *
- * El token (§3.3) va en ceros hasta que exista services/identity (F5.1); la
- * firma de la estampa tampoco se verifica todavía (solo versión y dorsal).
+ * Token (§3.3): la CARD de cada uno lleva tok = HMAC(K_mío, "XCHG" || mi no
+ * || su no || su nonce)[0..7], calculado por la función Token que recibe
+ * begin() (services/identity; nullptr = en ceros). Peer::localNonce es mi
+ * nonce de la sesión, el que cubre el token que me llegó: el álbum lo guarda
+ * para que el backend lo verifique. Un badge no puede verificar la firma ni
+ * el token del otro (no tiene su clave): aquí solo se revisan la versión y el
+ * dorsal.
  *
  * Lógica pura: no transmite ni lee el reloj. services/ir_link le entrega las
  * tramas y el tiempo, y transmite lo que deja en outbox(). Se prueba en la PC.
@@ -72,6 +77,7 @@ struct Peer {
   uint32_t nonce;
   card::Card card;
   uint8_t token[TOKEN_BYTES];
+  uint32_t localNonce; // Mi nonce de la sesión: el que cubre su token
   // El otro confirmó que recibió mi estampa (su CARD o su ACK). Quien
   // contesta puede terminar en Ok sin confirmación si se pierde el ACK.
   bool confirmed;
@@ -80,9 +86,11 @@ struct Peer {
 class Session {
 public:
   using Random = uint32_t (*)();
+  /** Token de mi estampa hacia el badge `to` con su nonce (TOKEN_BYTES). */
+  using Token = void (*)(uint16_t to, uint32_t nonce, uint8_t *out);
 
-  /** `mine` debe vivir mientras exista la sesión. */
-  void begin(const card::Card *mine, Random random);
+  /** `mine` debe vivir mientras exista la sesión (ya firmada). */
+  void begin(const card::Card *mine, Random random, Token token = nullptr);
 
   /** Puerto activo: en reposo contesta a quien busque. */
   void setListening(bool on, uint32_t now);
@@ -137,6 +145,7 @@ private:
 
   const card::Card *mine_ = nullptr;
   Random random_ = nullptr;
+  Token token_ = nullptr;
   State state_ = State::Idle;
   Result result_ = Result::None;
   bool listening_ = false;

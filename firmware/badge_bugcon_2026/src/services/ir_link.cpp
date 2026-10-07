@@ -14,6 +14,7 @@
 #include "../peripherals/ir_transmitter.h"
 #include "../utils/log.h"
 #include "card.h"
+#include "identity.h"
 
 namespace ir_link {
 namespace {
@@ -30,6 +31,7 @@ enum Sender : int8_t { CONSOLE = -1, MINE = 0, ECHO = 1 };
 Session mine;
 Session echo;             // Par virtual del lazo (setLoopback con echo)
 card::Card echoCard = {}; // Su estampa
+uint8_t echoKey[identity::KEY_BYTES];
 bool echoActive = false;
 
 ir_frame::Timing timing_ = ir_frame::DEFAULT_TIMING;
@@ -46,6 +48,10 @@ Observer observer = nullptr;
 Stats counters = {};
 
 uint32_t randomWord() { return esp_random(); }
+
+void echoToken(uint16_t to, uint32_t nonce, uint8_t *out) {
+  identity::tokenWith(echoKey, ECHO_NO, to, nonce, out);
+}
 
 bool reached(uint32_t now, uint32_t at) {
   return static_cast<int32_t>(now - at) >= 0;
@@ -164,14 +170,16 @@ void onTxDone(const Event &event, void *) {
 } // namespace
 
 bool init() {
-  mine.begin(&card::get(), randomWord);
+  mine.begin(&card::get(), randomWord, identity::token);
   echoCard.version = card::VERSION;
   echoCard.type = card::ATTENDEE;
-  echoCard.badgeNo = 999;
+  echoCard.badgeNo = ECHO_NO;
   strncpy(echoCard.nickname, "Eco", sizeof(echoCard.nickname));
   echoCard.team = 0;
   echoCard.position = 0;
-  echo.begin(&echoCard, randomWord);
+  identity::devKey(ECHO_NO, echoKey);
+  identity::cardSig(echoKey, &echoCard, echoCard.sig);
+  echo.begin(&echoCard, randomWord, echoToken);
   return event_bus::subscribe(EventType::IrFrameReceived, onFrame) &&
          event_bus::subscribe(EventType::IrTxDone, onTxDone);
 }
@@ -256,6 +264,8 @@ void setLoopback(bool on, bool withEcho) {
 bool loopback() { return loopback_; }
 
 bool echoSearch() { return echoActive && echo.search(millis()); }
+
+const ir_session::Peer &echoPeer() { return echo.peer(); }
 
 bool setCarrier(uint32_t hz) { return ir_transmitter::setCarrier(hz); }
 uint32_t carrier() { return ir_transmitter::carrier(); }

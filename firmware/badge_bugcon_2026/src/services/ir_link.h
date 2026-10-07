@@ -20,7 +20,9 @@
  * badge: escucha (contesta a mis búsquedas) o busca (echoSearch) y cada
  * trama que vuelve por el lazo le llega al que no la mandó. Sirve para medir
  * intercambios completos y probar la UI con un solo badge (consola `irx`,
- * `ir loop 1`).
+ * `ir loop 1`). Eco firma su estampa y sus tokens con la clave de desarrollo
+ * de ECHO_NO en este badge (identity::devKey), así la consola puede
+ * verificarlos.
  *
  * Energía (F4): el TSOP siempre está alimentado (sin gating, H-4); escuchar
  * no cuesta más. Cuando exista services/power, una búsqueda o un intercambio
@@ -35,6 +37,8 @@
 #include "ir_session.h"
 
 namespace ir_link {
+
+constexpr uint16_t ECHO_NO = 999; // Dorsal del par virtual "Eco"
 
 /** Prepara la sesión con mi estampa y se suscribe a los eventos IR. */
 bool init();
@@ -81,6 +85,8 @@ bool loopback();
 /** Con el lazo y el par virtual: "Eco" busca (yo debo tener el puerto
  * activo para contestar). */
 bool echoSearch();
+/** Lo que recibió Eco en el último intercambio: mi estampa y mi token. */
+const ir_session::Peer &echoPeer();
 
 /** Portadora en Hz (0 = envolvente, para el puente del DevKit). */
 bool setCarrier(uint32_t hz);
