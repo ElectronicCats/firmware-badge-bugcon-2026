@@ -51,6 +51,7 @@ firmware/
         │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
         ├── services/
         │   ├── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
+        │   ├── identity.h/.cpp       Dorsal y K_dev (NVS), firma de la estampa y tokens HMAC-SHA256 (§3.3)
         │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
         │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
@@ -224,8 +225,9 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
-| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card reset` | Estampa del gafete y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal (0 = sin dorsal) · borrar `card.bin`. Provisional hasta `NICK` (F5.7) y Mi Estampa (F5.4) |
-| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album fill <n>` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token) · estampa de asistente de prueba (token al azar; `team` -1 = sin selección) · estampa especial de prueba · dorsales 1..n de prueba con un solo guardado · borrar `album.bin` |
+| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card reset` | Estampa del gafete (con su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · borrar `card.bin`. Provisional hasta `NICK` (F5.7) y Mi Estampa (F5.4) |
+| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album fill <n>` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba (token y nonce al azar; `team` -1 = sin selección) · estampa especial de prueba · dorsales 1..n de prueba con un solo guardado · borrar `album.bin` |
+| `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -353,10 +355,43 @@ repo; requiere pyserial): reinicia el badge por RTS en momentos aleatorios de
 ./tools/fs_powercut.py -n 200 -p /dev/ttyACM0
 ```
 
+### Identidad (`src/services/identity`, F5.1)
+
+Va en `MODULES[]` entre `storage` y `card`. Implementa §3.3 del plan con el
+HMAC-SHA256 del mbedTLS del core (94 µs por firma o token en el S3):
+
+| Valor | Cálculo (u16/u32 en little endian) |
+|---|---|
+| `K_dev` | `HMAC(K_master, MAC(6) ‖ badge_no)` — lo calcula la provisión; `K_master` no entra al firmware |
+| Firma de la estampa (`sig`) | `HMAC(K_dev, estampa[0..47])[0..15]` |
+| Token de A hacia B | `HMAC(K_A, "XCHG" ‖ A.no ‖ B.no ‖ nonce_B)[0..7]`; `nonce_B` es el del HELLO de B |
+
+- **Provisión:** blob `identity` (36 B: versión 1, reservado, dorsal u16,
+  `K_dev`) en el namespace `badge` de NVS, que solo se escribe ahí (D-15).
+  `tools/identity.py` da `nvs_record()` para generar la imagen NVS (F12.4); en
+  desarrollo, `id prov <no> <hex>` escribe lo mismo por la consola.
+- **Sin provisionar (desarrollo):** la clave se deriva igual con la maestra
+  pública `identity::DEV_MASTER` y el dorsal de `card no`. Todo funciona y se
+  verifica en la PC; el backend, con la `K_master` real, lo rechaza.
+- **Verificación:** las claves son simétricas y por badge, así que un badge
+  **no puede** verificar la firma ni el token de otro. `ir_session` pone mi
+  token en cada CARD y guarda en `Peer::localNonce` el nonce que cubre el
+  token recibido; el álbum guarda ambos para el backend. En el badge solo se
+  verifica lo hecho con una clave conocida: la propia (`id test`) y la del par
+  virtual "Eco" (`irx` comprueba firma y token en los dos sentidos).
+- `tools/identity.py` (raíz del repo) es la referencia de las mismas cuentas
+  para el backend, `provision.py` y `verify_album.py`:
+
+```bash
+./tools/identity.py key --mac F4:12:FA:52:03:F8 --no 7 --master <K_master hex>
+./tools/identity.py card <128 hex de 'id'> --mac F4:12:FA:52:03:F8   # DEV_MASTER
+./tools/identity.py token --from 7 --to 999 --nonce 0x1234ABCD --tok <16 hex> --mac ...
+```
+
 ### Mi estampa (`src/services/card`)
 
 La estampa v1 de §3.2 del plan (64 B, igual en flash y por IR) en el registro
-`card.bin`. Va en `MODULES[]` después de `storage`. Sin archivo queda la
+`card.bin`. Va en `MODULES[]` después de `identity`. Sin archivo queda la
 estampa por omisión: nickname "Jugador XXXX" (fin de la MAC), sin selección,
 posición ni dorsal.
 
@@ -367,15 +402,21 @@ posición ni dorsal.
   que una vez repartidos los badges solo se agrega al final.
 - Cada cambio se guarda de inmediato (atómico) y solo se aplica si se guardó.
   Quien lo cambia pide redibujar (`app_manager::invalidate()`).
-- Pendiente (F5): firma (`sig`), dorsal de la provisión, avatar y estadísticas.
+- **Firma y dorsal** (F5.1): cada guardado firma la estampa con
+  `identity::signCard()` (`sig`), y al arrancar (`syncIdentity()`) se re-firma
+  y toma el dorsal de la provisión. Sin provisionar, el dorsal lo fija
+  `card no` (se guarda aquí) y de él sale la clave de desarrollo; provisionado,
+  `setBadgeNo()` falla.
+- Pendiente (F5): avatar y estadísticas.
 - `rarityName()` y `statName()` dan los nombres de la rareza (Común, Plata,
   Oro) y de las estadísticas (ATK, DEF, HAX, SUE).
 
 ### Álbum (`src/services/album`)
 
 Las estampas recibidas en el registro `album.bin`: entradas de 80 B (la
-estampa de 64 B tal como llegó, el token de 8 B, el orden de llegada y 6 B
-reservados en ceros), todas en RAM (`cfg::album::CAPACITY` = 480 → 38 KB).
+estampa de 64 B tal como llegó, con su firma; el token de 8 B; el orden de
+llegada; mi nonce del intercambio, que cubre el token, y 2 B reservados en
+ceros), todas en RAM (`cfg::album::CAPACITY` = 480 → 38 KB).
 Va en `MODULES[]` después de `ir_link`.
 
 - **Alta** (`add`): una estampa se identifica por (tipo, número): el dorsal en
@@ -398,7 +439,11 @@ Va en `MODULES[]` después de `ir_link`.
 - **Costo medido en DevKit:** guardar 1–4 estampas, 11–150 ms; el álbum lleno
   (400 + 20 especiales, 33.6 KB), 536–800 ms, que bloquean el loop al terminar
   un intercambio. Abrir y dibujar cualquier pantalla del álbum lleno, ≤ 1.3 ms.
-- Pendiente: verificar la firma y el token (F5.1, `TODO(F5.1)` en `add`).
+- **Firma y token:** se guardan tal como llegan, con el nonce. El badge no los
+  puede verificar (son de la clave del otro): los verifica el backend al
+  sincronizar (`ALBM`, F5.7). Las entradas guardadas antes de F5.1 tienen el
+  nonce en ceros (eran bytes reservados); un intercambio repetido completa el
+  token y el nonce si estaban en ceros.
 
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
@@ -567,8 +612,9 @@ Capas, de abajo arriba:
   contesta solo responde, así no reintentan a la vez. `sid`/`rid` identifican
   la sesión (varios puertos activos: sigue el primero que contesta); si los dos
   buscan (A+B en ambos), contesta el de `sid` mayor. Las esperas se alargan
-  mientras llega una trama. El token de §3.3 va en ceros y la firma no se
-  verifica hasta F5.1.
+  mientras llega una trama. Cada CARD lleva el token de §3.3
+  (`services/identity`); la firma y el token del otro no se pueden verificar
+  en el badge y se guardan para el backend.
 - **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
   eco propio), no transmite con el canal ocupado, publica `IrLinkChanged`. Modo
   lazo con un par virtual "Eco" para probar con un solo badge.
