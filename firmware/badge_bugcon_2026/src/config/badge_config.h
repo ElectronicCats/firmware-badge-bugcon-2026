@@ -120,6 +120,8 @@ constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
 // Barras de estado, de título y de teclas: una línea de FONT_6X10 +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 12;
+// Pantalla de arranque: dos pasadas de la ola de LEDs (o hasta un botón).
+constexpr uint32_t BOOT_MS = 2400;
 } // namespace ui
 
 // ---------------------------------------------------------------------------

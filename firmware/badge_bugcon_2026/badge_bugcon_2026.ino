@@ -12,12 +12,15 @@
  *   5. loop(): ejecuta el scheduler y despacha eventos. Nada más.
  *
  * Aplicaciones:
- *  - La UI (ui/app_manager, F2.5): pila de apps de APPS[] en la pantalla
- *    (por ahora la SSD1306 del DevKit). Agregar una app = agregar una línea.
+ *  - La UI (ui/app_manager, F2.5; tema ui/theme, F2.6): pila de apps de
+ *    APPS[] en la pantalla (por ahora la SSD1306 del DevKit). Arranca con la
+ *    pantalla de bienvenida encima de la raíz. Agregar una app = agregar una
+ *    línea.
  *  - La consola de bring-up por bloques (apps/bringup, F1.1), en paralelo por
  *    el puerto serie: escribir `help`. Pausa la UI mientras corre una prueba.
  */
 #include "src/apps/about.h"
+#include "src/apps/boot.h"
 #include "src/apps/bringup.h"
 #include "src/apps/home.h"
 #include "src/apps/menu.h"
@@ -94,6 +97,7 @@ void setup() {
   if (!app_manager::init(APPS, sizeof(APPS) / sizeof(APPS[0]))) {
     LOG_E(TAG, "no se pudo suscribir la UI");
   }
+  app_manager::push(boot::APP); // Se cierra sola y deja la raíz
 
   // 4. Tareas periódicas (no bloqueantes).
   scheduler::add("buttons", buttons::update, cfg::buttons::POLL_PERIOD_MS);
