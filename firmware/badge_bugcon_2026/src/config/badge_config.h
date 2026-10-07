@@ -114,6 +114,17 @@ namespace leds {
 constexpr size_t COUNT = 6;
 constexpr uint8_t DEFAULT_BRIGHTNESS = 32; // 0-255; limita consumo del LDO
 constexpr uint32_t RMT_RESOLUTION_HZ = 10000000; // 1 tick = 100 ns
+
+// Límites de ui/led_fx (F2.7). La consola de bring-up (`led R G B br`) los
+// ignora a propósito para poder medir el consumo máximo.
+constexpr uint8_t MAX_BRIGHTNESS = 64; // Tope del brillo que elige el usuario
+// Corriente de un canal (R, G o B) a 255. VERIFICAR en F1.3 con
+// `led 255 0 0 255` en la PCB: (I medida - I con `led off`) / 6.
+constexpr uint16_t CHANNEL_MA = 12;
+// Presupuesto de los LEDs encendidos (+5–15 mA de la tabla de F4): led_fx baja
+// el brillo del cuadro si la estimación lo rebasa.
+constexpr uint16_t MAX_CURRENT_MA = 15;
+constexpr uint32_t FX_FRAME_MS = 20; // 50 cuadros/s
 } // namespace leds
 
 // ---------------------------------------------------------------------------
@@ -169,6 +180,7 @@ constexpr uint32_t HOST_CONNECT_GUARD_MS = 200;
 constexpr size_t MAX_MODULES = 8; // Resultados de init() que guarda `info`
 constexpr uint32_t BUTTON_TEST_MS = 30000;
 constexpr uint32_t LED_STEP_MS = 400;
+constexpr uint32_t FX_DEMO_STEP_MS = 3000; // Duración de cada efecto en bucle
 constexpr uint32_t CONFIRM_TIMEOUT_MS =
     15000; // Confirmación visual del operador
 constexpr uint32_t MOTION_TEST_MS = 5000;
