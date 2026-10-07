@@ -1,6 +1,6 @@
 /**
  * @file menu.cpp
- * @brief Menú principal en lista y la pantalla "Próximamente".
+ * @brief Menú principal en cuadrícula 3×3 y la pantalla "Próximamente".
  */
 #include "menu.h"
 
@@ -8,6 +8,7 @@
 
 #include "../peripherals/buttons.h"
 #include "../ui/led_fx.h"
+#include "../ui/theme.h"
 
 namespace menu {
 namespace {
@@ -18,32 +19,31 @@ using gfx::Color;
 struct Entry {
   const char *title;
   const char *app; // Nombre en APPS[]
+  const theme::Icon &icon;
 };
 
-// Secciones del menú de F2.6, en su orden.
-constexpr Entry ENTRIES[] = {
-    {"Mi Estampa", "card"},  {"Álbum", "album"},        {"Infrarrojo", "ir"},
-    {"Juegos", "games"},     {"Herramientas", "tools"}, {"Retos", "challenges"},
-    {"Ajustes", "settings"}, {"Agenda", "agenda"},      {"Acerca de", "about"},
+// Secciones del menú de F2.6, en su orden (por filas).
+const Entry ENTRIES[] = {
+    {"Mi Estampa", "card", theme::ICON_CARD},
+    {"Álbum", "album", theme::ICON_ALBUM},
+    {"Infrarrojo", "ir", theme::ICON_IR},
+    {"Juegos", "games", theme::ICON_GAMES},
+    {"Herramientas", "tools", theme::ICON_TOOLS},
+    {"Retos", "challenges", theme::ICON_CHALLENGES},
+    {"Ajustes", "settings", theme::ICON_SETTINGS},
+    {"Agenda", "agenda", theme::ICON_AGENDA},
+    {"Acerca de", "about", theme::ICON_ABOUT},
 };
 constexpr size_t COUNT = sizeof(ENTRIES) / sizeof(ENTRIES[0]);
+constexpr size_t COLUMNS = 3;
+constexpr size_t ROWS = (COUNT + COLUMNS - 1) / COLUMNS;
 
-const gfx::Font &FONT = gfx::FONT_6X10;
-
-// Se conservan al regresar al menú, como en los teléfonos SE.
+// Se conserva al regresar al menú, como en los teléfonos SE.
 size_t selected = 0;
-size_t firstVisible = 0;
-size_t visibleRows = 1; // Las fija draw() según el área de la pantalla
 
 bool isPress(const Event &event, Id id) {
   return event.type == EventType::ButtonPressed &&
          event.source == static_cast<uint8_t>(id);
-}
-
-void centered(gfx::Framebuffer &fb, const app_manager::Area &area, int16_t y,
-              const char *text) {
-  const int16_t width = gfx::Framebuffer::textWidth(text, FONT);
-  fb.drawText(area.x + (area.w - width) / 2, y, text, FONT, Color::Black);
 }
 
 // --- Próximamente ------------------------------------------------------------
@@ -52,9 +52,10 @@ void centered(gfx::Framebuffer &fb, const app_manager::Area &area, int16_t y,
 const char *pendingTitle = "";
 
 void drawPending(gfx::Framebuffer &fb, const app_manager::Area &area) {
-  centered(fb, area, area.y + 4, pendingTitle);
-  centered(fb, area, area.y + 18, "Próximamente");
-  centered(fb, area, area.y + area.h - 10, "A: ¡gol!  B: atrás");
+  app_manager::Area body = theme::drawTitle(fb, area, pendingTitle);
+  body = theme::drawSoftkeys(fb, body, "¡Gol!", "Atrás");
+  theme::drawCentered(fb, body, body.y + (body.h - theme::FONT.lineHeight) / 2,
+                      "Próximamente");
 }
 
 bool onPendingEvent(const Event &event) {
@@ -69,35 +70,53 @@ const app_manager::App PENDING = {"pendiente",    true,        nullptr, nullptr,
                                   onPendingEvent, drawPending, nullptr};
 
 // --- Menú --------------------------------------------------------------------
+// Pantalla completa: el título de la sección elegida ocupa el lugar de la
+// barra de estado (en la OLED no caben las dos con iconos de 16 px). Las
+// celdas son a lo más cuadradas y los iconos crecen ×2, ×3... si caben, así
+// que en un panel más grande la cuadrícula se ve igual, solo más grande.
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
-  visibleRows = max<size_t>(area.h / FONT.lineHeight, 1);
-  for (size_t row = 0; row < visibleRows && firstVisible + row < COUNT; ++row) {
-    const size_t index = firstVisible + row;
-    const int16_t y = area.y + row * FONT.lineHeight;
+  const app_manager::Area grid =
+      theme::drawTitle(fb, area, ENTRIES[selected].title);
+  const int16_t cellW = grid.w / COLUMNS;
+  const int16_t cellH = min<int16_t>(grid.h / ROWS, cellW);
+  const int16_t scale =
+      max<int16_t>((min(cellW, cellH) - 2) / theme::ICON_SIZE, 1);
+  const int16_t iconSize = theme::ICON_SIZE * scale;
+  // La selección abarca el icono y un margen, no toda la celda: menos tinta
+  // que cambia en cada movimiento (fantasma en la e-paper).
+  const int16_t markW = min<int16_t>(cellW, iconSize + 8);
+  const int16_t left = grid.x + (grid.w - cellW * COLUMNS) / 2;
+  const int16_t top = grid.y + (grid.h - cellH * ROWS) / 2;
+
+  for (size_t i = 0; i < COUNT; ++i) {
+    const int16_t x = left + (i % COLUMNS) * cellW;
+    const int16_t y = top + (i / COLUMNS) * cellH;
     Color ink = Color::Black;
-    if (index == selected) {
-      fb.fillRect(area.x, y, area.w, FONT.lineHeight, Color::Black);
+    if (i == selected) {
+      fb.fillRect(x + (cellW - markW) / 2, y, markW, cellH, Color::Black);
       ink = Color::White;
     }
-    fb.drawText(area.x + 3, y, ENTRIES[index].title, FONT, ink);
+    theme::drawIcon(fb, x + (cellW - iconSize) / 2, y + (cellH - iconSize) / 2,
+                    ENTRIES[i].icon, scale, ink);
   }
 }
 
-void moveTo(size_t index) {
-  selected = index;
-  if (selected < firstVisible) {
-    firstVisible = selected;
-  } else if (selected >= firstVisible + visibleRows) {
-    firstVisible = selected - visibleRows + 1;
-  }
+void moveBy(int step) {
+  selected = (selected + COUNT + step) % COUNT;
   app_manager::invalidate();
 }
 
+// Izquierda/derecha avanzan en orden (de una fila a la siguiente) y
+// arriba/abajo cambian de fila en la misma columna; todo da la vuelta.
 bool onEvent(const Event &event) {
-  if (isPress(event, Id::Up)) {
-    moveTo((selected + COUNT - 1) % COUNT);
+  if (isPress(event, Id::Left)) {
+    moveBy(-1);
+  } else if (isPress(event, Id::Right)) {
+    moveBy(1);
+  } else if (isPress(event, Id::Up)) {
+    moveBy(-static_cast<int>(COLUMNS));
   } else if (isPress(event, Id::Down)) {
-    moveTo((selected + 1) % COUNT);
+    moveBy(static_cast<int>(COLUMNS));
   } else if (isPress(event, Id::A)) {
     const Entry &entry = ENTRIES[selected];
     if (!app_manager::open(entry.app)) {
@@ -112,7 +131,7 @@ bool onEvent(const Event &event) {
 
 } // namespace
 
-const app_manager::App APP = {"menu",  true, nullptr, nullptr,
-                              onEvent, draw, nullptr};
+const app_manager::App APP = {"menu",  false, nullptr, nullptr,
+                              onEvent, draw,  nullptr};
 
 } // namespace menu
