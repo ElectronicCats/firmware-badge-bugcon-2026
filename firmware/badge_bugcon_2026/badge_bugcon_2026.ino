@@ -27,6 +27,7 @@
 #include "src/peripherals/leds.h"
 #include "src/sensors/accelerometer.h"
 #include "src/services/storage.h"
+#include "src/ui/led_fx.h"
 #include "src/utils/log.h"
 
 namespace {
@@ -80,6 +81,7 @@ void setup() {
   scheduler::add("buttons", buttons::update, cfg::buttons::POLL_PERIOD_MS);
   scheduler::add("ir_rx", ir_receiver::update, cfg::ir::POLL_PERIOD_MS);
   scheduler::add("epaper", epaper::update, cfg::epaper::POLL_PERIOD_MS);
+  scheduler::add("led_fx", led_fx::update, cfg::leds::FX_FRAME_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
