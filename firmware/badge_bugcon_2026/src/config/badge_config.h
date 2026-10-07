@@ -241,7 +241,9 @@ constexpr size_t CAPACITY = 480;
 // ---------------------------------------------------------------------------
 namespace bringup {
 constexpr uint32_t POLL_PERIOD_MS = 10;
-constexpr size_t COMMAND_MAX = 64; // Longitud máxima de un comando
+// Longitud máxima de un comando: `qr` necesita hasta 271 B de texto para
+// llegar a la versión 10 con corrección L (F2.4).
+constexpr size_t COMMAND_MAX = 320;
 // Al conectarse el monitor, Linux devuelve en eco lo que el badge tenía
 // pendiente (log de arranque) hasta que pone la terminal en modo crudo: la
 // consola descarta lo que llegue en este lapso. Los scripts deben esperarlo

@@ -23,6 +23,7 @@
 #include "../core/event_bus.h"
 #include "../drivers/shared_bus.h"
 #include "../gfx/framebuffer.h"
+#include "../gfx/qr.h"
 #include "../peripherals/buttons.h"
 #include "../peripherals/epaper.h"
 #include "../peripherals/ir_receiver.h"
@@ -103,6 +104,9 @@ constexpr const char *HELP =
     "                    tablero; confirmar con A/B o s/n\r\n"
     "  gfx [rot] [inv]   escena de prueba del framebuffer en la SSD1306\r\n"
     "                    (rot 0/90/180/270, inv 0/1)\r\n"
+    "  qr <L|M> <texto>  QR (versión <= 10) en la SSD1306 y sus módulos en "
+    "hex\r\n"
+    "  qr shot           captura de la SSD1306 tras 'qr' (tools/ui_shot.py)\r\n"
     "  bus [n] [addr]    estrés I2C/SPI alternado, n ciclos (10000); addr =\r\n"
     "                    verificar con el ACK de otro dispositivo (sin "
     "LIS2DH)\r\n"
@@ -179,8 +183,8 @@ size_t moduleCount = 0;
 
 // --- Estado de la prueba activa ---------------------------------------------
 Test active = NONE;
-// La UI queda en pausa mientras hay una prueba activa o mientras `gfx` o
-// `led R G B` dejan su imagen o su color (hasta el siguiente comando).
+// La UI queda en pausa mientras hay una prueba activa o mientras `gfx`, `qr`
+// o `led R G B` dejan su imagen o su color (hasta el siguiente comando).
 bool holdUi = false;
 uint32_t startedAt = 0; // millis() al iniciar (o al reiniciar la espera)
 uint32_t timeoutMs = 0; // Duración máxima de la espera actual
@@ -1568,11 +1572,10 @@ void printUi() {
                                            cfg::buttons::POLL_PERIOD_MS));
 }
 
-// Captura del último cuadro (`ui shot`): "SHOT <ancho> <alto>", una línea
-// hex por fila (MSB = izquierda, 1 = tinta, como en la e-paper) y "OK".
+// Captura de un cuadro (`ui shot`, `qr shot`): "SHOT <ancho> <alto>", una
+// línea hex por fila (MSB = izquierda, 1 = tinta, como en la e-paper) y "OK".
 // ../tools/ui_shot.py la convierte en PNG.
-void printShot() {
-  const gfx::Framebuffer &fb = app_manager::frame();
+void printShot(const gfx::Framebuffer &fb) {
   Serial.printf("SHOT %d %d\r\n", fb.width(), fb.height());
   for (int16_t y = 0; y < fb.height(); ++y) {
     for (int16_t x = 0; x < fb.width(); x += 8) {
@@ -1593,7 +1596,7 @@ void runUi(const char *mode, size_t argc, long a, long b) {
     return;
   }
   if (strcmp(mode, "shot") == 0 && argc == 2) {
-    printShot();
+    printShot(app_manager::frame());
     return;
   }
   if (strcmp(mode, "bat") == 0 && argc == 3) {
@@ -1607,6 +1610,76 @@ void runUi(const char *mode, size_t argc, long a, long b) {
     Serial.println(
         "ERR uso: ui [bat <0-100|-1> | ir <0|1> | time <h> <m> | shot]");
     return;
+  }
+  Serial.println("OK");
+}
+
+// --- qr ----------------------------------------------------------------------
+// Código de gfx/qr (F2.4) en la SSD1306: a la izquierda, lo más grande que
+// cabe, con la versión al lado; queda hasta el siguiente comando. Responde
+// con los módulos en hex para verificarlos en la PC aunque el código no quepa
+// en los 64 px de la OLED (la v10 con su margen mide 65 módulos).
+gfx::qr::Code qrCode;
+
+void runQr(const char *args) {
+  using gfx::Color;
+  if (strcmp(args, "shot") == 0) {
+    holdUi = true; // La captura no borra el código de la pantalla
+    printShot(gfx::Framebuffer(oledBuffer, OLED_W, OLED_H));
+    return;
+  }
+  const char letter = toupper(static_cast<unsigned char>(args[0]));
+  if ((letter != 'L' && letter != 'M') || args[1] != ' ' || args[2] == '\0') {
+    Serial.println("ERR uso: qr <L|M> <texto> | qr shot");
+    return;
+  }
+  const char *text = args + 2;
+  uint32_t start = micros();
+  if (!gfx::qr::encode(text,
+                       letter == 'L' ? gfx::qr::Ecc::Low : gfx::qr::Ecc::Medium,
+                       qrCode)) {
+    Serial.printf("ERR %u B no caben en la versión %u con ECC %c\r\n",
+                  static_cast<unsigned>(strlen(text)), gfx::qr::MAX_VERSION,
+                  letter);
+    return;
+  }
+  const uint32_t encodeUs = micros() - start;
+
+  gfx::Framebuffer fb(oledBuffer, OLED_W, OLED_H);
+  fb.fill(Color::Black);
+  start = micros();
+  const int16_t scale = gfx::qr::draw(fb, qrCode, 0, 0, OLED_H, OLED_H);
+  const uint32_t drawUs = micros() - start;
+  char info[3][12];
+  snprintf(info[0], sizeof(info[0]), "v%u %c", qrCode.version(),
+           gfx::qr::eccName(qrCode.ecc));
+  snprintf(info[1], sizeof(info[1]), "%u mód", qrCode.size);
+  snprintf(info[2], sizeof(info[2]), scale > 0 ? "x%d" : "no cabe", scale);
+  for (size_t i = 0; i < 3; ++i) {
+    fb.drawText(OLED_H + 4, 4 + i * 12, info[i], gfx::FONT_6X10, Color::White);
+  }
+  if (!oled::init() || !oled::writeFrame(oledBuffer)) {
+    Serial.printf("ERR la SSD1306 no responde en 0x%02X\r\n",
+                  cfg::oled::ADDRESS);
+    return;
+  }
+  holdUi = true;
+
+  // "QR <módulos> ...", una línea hex por fila (MSB = izquierda, 1 = oscuro)
+  // y "OK".
+  Serial.printf(
+      "QR %u v%u ecc=%c escala=%d codificar=%lu us dibujar=%lu us\r\n",
+      qrCode.size, qrCode.version(), gfx::qr::eccName(qrCode.ecc), scale,
+      static_cast<unsigned long>(encodeUs), static_cast<unsigned long>(drawUs));
+  for (uint8_t y = 0; y < qrCode.size; ++y) {
+    for (uint8_t x = 0; x < qrCode.size; x += 8) {
+      uint8_t bits = 0;
+      for (uint8_t i = 0; i < 8; ++i) {
+        bits = (bits << 1) | qrCode.dark(x + i, y);
+      }
+      Serial.printf("%02X", bits);
+    }
+    Serial.print("\r\n");
   }
   Serial.println("OK");
 }
@@ -1865,11 +1938,13 @@ bool parseNumber(const char *text, long &value) {
 }
 
 void handleLine(char *line) {
-  // `card nick` admite espacios: el texto se toma antes de cortar la línea.
-  constexpr const char *NICK_PREFIX = "card nick ";
-  char nick[bc::COMMAND_MAX] = "";
-  if (strncmp(line, NICK_PREFIX, strlen(NICK_PREFIX)) == 0) {
-    strlcpy(nick, line + strlen(NICK_PREFIX), sizeof(nick));
+  // `card nick` y `qr` admiten espacios: el texto se toma antes de cortar la
+  // línea.
+  char text[bc::COMMAND_MAX] = "";
+  for (const char *prefix : {"card nick ", "qr "}) {
+    if (strncmp(line, prefix, strlen(prefix)) == 0) {
+      strlcpy(text, line + strlen(prefix), sizeof(text));
+    }
   }
 
   char *argv[MAX_ARGS];
@@ -1899,12 +1974,13 @@ void handleLine(char *line) {
 
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
   // `card`, `album` e `ir`, el botón de `key`, `led off` y el texto de
-  // `card nick`.
+  // `card nick` y `qr`.
   long numbers[MAX_ARGS] = {};
-  const bool isCardNick =
-      strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0;
+  const bool isText =
+      (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
+      strcmp(cmd, "qr") == 0;
   const size_t firstNumber =
-      isCardNick ? argc
+      isText ? argc
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
               strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
@@ -1949,6 +2025,8 @@ void handleLine(char *line) {
     startOled(constrain(arg(1, cfg::oled::ADDRESS), 1L, 0x7FL));
   } else if (strcmp(cmd, "gfx") == 0) {
     runGfx(arg(1, 0), arg(2, 0) != 0);
+  } else if (strcmp(cmd, "qr") == 0) {
+    runQr(text);
   } else if (strcmp(cmd, "bus") == 0) {
     startBus(max(arg(1, bc::BUS_STRESS_CYCLES), 1L),
              constrain(arg(2, 0), 0L, 0x7FL));
@@ -1983,7 +2061,7 @@ void handleLine(char *line) {
   } else if (strcmp(cmd, "key") == 0 && argc >= 2) {
     injectKey(argv[1], arg(2, 0));
   } else if (strcmp(cmd, "card") == 0) {
-    runCard(argc > 1 ? argv[1] : "", argc, arg(2, 0), nick);
+    runCard(argc > 1 ? argv[1] : "", argc, arg(2, 0), text);
   } else if (strcmp(cmd, "album") == 0) {
     runAlbum(argc > 1 ? argv[1] : "", argc, numbers);
   } else if (strcmp(cmd, "pwr") == 0) {
