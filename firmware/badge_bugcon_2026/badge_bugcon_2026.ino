@@ -26,6 +26,7 @@
 #include "src/peripherals/ir_transmitter.h"
 #include "src/peripherals/leds.h"
 #include "src/sensors/accelerometer.h"
+#include "src/services/storage.h"
 #include "src/utils/log.h"
 
 namespace {
@@ -39,6 +40,7 @@ struct Module {
 
 // Orden de arranque. Agregar un módulo nuevo = agregar una línea aquí.
 const Module MODULES[] = {
+    {"storage", storage::init},
     {"leds", leds::init},
     {"buttons", buttons::init},
     {"accelerometer", accelerometer::init},
