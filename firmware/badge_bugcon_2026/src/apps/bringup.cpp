@@ -7,7 +7,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <Wire.h>
-#include <esp_littlefs.h>
+#include <dirent.h>
 #include <esp_mac.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -27,6 +27,7 @@
 #include "../peripherals/ir_transmitter.h"
 #include "../peripherals/leds.h"
 #include "../sensors/accelerometer.h"
+#include "../services/storage.h"
 
 namespace bringup {
 namespace {
@@ -34,7 +35,7 @@ namespace {
 namespace bc = cfg::bringup;
 
 // Bloques en el orden de F1.2; OLED es opcional (SAO o módulo del DevKit).
-// PART revisa la tabla de particiones grabada (F2.8).
+// PART revisa la tabla de particiones grabada y FS el almacenamiento (F2.8).
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
 enum Test : uint8_t {
   NONE,
@@ -48,10 +49,12 @@ enum Test : uint8_t {
   IRTX,
   OLED,
   PART,
+  FS,
   PWR
 };
-constexpr const char *NAMES[] = {"-",   "btn",  "led",  "acc",  "i2c",  "bus",
-                                 "epd", "irrx", "irtx", "oled", "part", "pwr"};
+constexpr const char *NAMES[] = {"-",    "btn", "led",  "acc",  "i2c",
+                                 "bus",  "epd", "irrx", "irtx", "oled",
+                                 "part", "fs",  "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
@@ -99,9 +102,13 @@ constexpr const char *HELP =
     "pérdidas\r\n"
     "  irtx [n]          envía n tramas de prueba (20) para 'irrx' en otro "
     "badge\r\n"
-    "  part              tabla de particiones, NVS y montaje de LittleFS "
-    "(formatea\r\n"
-    "                    si no tiene formato)\r\n"
+    "  part              tabla de particiones, uso de NVS y de LittleFS\r\n"
+    "  fs                archivos de LittleFS\r\n"
+    "  fs test [n]       n ciclos (100) de guardar/leer/verificar + NVS\r\n"
+    "  fs stress         guarda sin parar hasta 'stop' o un corte de "
+    "energía\r\n"
+    "  fs check          verifica lo que dejó 'fs stress' tras el corte\r\n"
+    "  fs clean          borra los archivos de prueba\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n";
@@ -161,6 +168,11 @@ uint32_t irSentAt = 0;
 // pwr
 bool pwrDeep = false;
 uint32_t pwrSeconds = 0;
+
+// fs
+uint8_t fsData[bc::FS_TEST_BYTES];
+uint8_t fsRead[bc::FS_TEST_BYTES];
+uint32_t fsSeq = 0;
 
 // --- Utilidades --------------------------------------------------------------
 void start(Test test, uint32_t timeout) {
@@ -928,50 +940,187 @@ void runPartitions() {
                 nvsOk ? "OK" : "FALLÓ", static_cast<unsigned>(nvs.used_entries),
                 static_cast<unsigned>(nvs.total_entries));
 
-  // LittleFS: la primera vez tras grabar la tabla no hay formato. Si en la
-  // partición quedó un sistema de archivos de otra tabla (p. ej. el de 1536 KB
-  // de default_8MB), littlefs lo monta con el tamaño de su superbloque y
-  // escribiría fuera de la partición; con grow_on_mount = true (el que fija
-  // LittleFS.begin() del core) aborta con un assert en lfs_fs_grow_. Por eso
-  // se monta sin grow y se formatea si el tamaño no coincide.
-  const esp_partition_t *fsPartition = esp_partition_find_first(
-      ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_LITTLEFS,
-      cfg::storage::FS_LABEL);
-  esp_vfs_littlefs_conf_t fsConf = {};
-  fsConf.base_path = cfg::storage::FS_BASE_PATH;
-  fsConf.partition_label = cfg::storage::FS_LABEL;
-  fsConf.grow_on_mount = false;
+  // LittleFS lo monta storage::init() al arrancar (y lo formatea si hace
+  // falta: badge nuevo o sistema de archivos de otra tabla).
   size_t total = 0;
   size_t used = 0;
-  const uint32_t mountStart = millis();
-  bool mounted = esp_vfs_littlefs_register(&fsConf) == ESP_OK;
-  if (mounted) {
-    esp_littlefs_info(cfg::storage::FS_LABEL, &total, &used);
-    if (total != fsPartition->size) {
-      Serial.printf("  littlefs de otro tamaño (%u KB): formateando...\r\n",
-                    static_cast<unsigned>(total / 1024));
-      esp_vfs_littlefs_unregister(cfg::storage::FS_LABEL);
-      mounted = false;
-    }
-  } else {
-    Serial.println("  littlefs sin formato: formateando...");
-  }
-  const bool formatted = !mounted;
-  if (formatted) {
-    mounted = esp_littlefs_format(cfg::storage::FS_LABEL) == ESP_OK &&
-              esp_vfs_littlefs_register(&fsConf) == ESP_OK;
-    if (mounted) {
-      esp_littlefs_info(cfg::storage::FS_LABEL, &total, &used);
-    }
-  }
-  const uint32_t mountMs = millis() - mountStart;
-  if (mounted) {
-    esp_vfs_littlefs_unregister(cfg::storage::FS_LABEL);
-  }
-  finish(nvsOk && mounted, "fs=%s %u/%u KB %lu ms%s", mounted ? "OK" : "FALLO",
+  const bool mounted = storage::fsInfo(total, used);
+  finish(nvsOk && mounted, "fs=%s %u/%u KB%s", mounted ? "OK" : "FALLO",
          static_cast<unsigned>(used / 1024),
          static_cast<unsigned>(total / 1024),
-         static_cast<unsigned long>(mountMs), formatted ? " (formateada)" : "");
+         storage::formattedOnBoot() ? " (formateada al arrancar)" : "");
+}
+
+// --- fs ----------------------------------------------------------------------
+// Registro de prueba: seq en los primeros 4 bytes y un patrón que depende de
+// seq en el resto, para detectar mezclas de dos escrituras. NVS queda fuera
+// de `fs stress`: un reinicio a media escritura de un blob lo borró por
+// completo (sesión 8), así que NVS solo guarda datos que se escriben una vez.
+constexpr const char *FS_TEST_FILE = "qa.bin";
+constexpr const char *FS_TEST_KEY = "qa_seq";
+constexpr uint16_t FS_TEST_VERSION = 1;
+
+void fillPattern(uint8_t *buffer, uint32_t seq) {
+  memcpy(buffer, &seq, sizeof(seq));
+  for (size_t i = sizeof(seq); i < bc::FS_TEST_BYTES; ++i) {
+    buffer[i] = static_cast<uint8_t>(seq * 7 + i);
+  }
+}
+
+// Lee el registro de prueba; devuelve false si falta o no es coherente.
+bool loadPattern(uint32_t &seq) {
+  uint16_t version = 0;
+  if (storage::load(FS_TEST_FILE, version, fsRead, sizeof(fsRead)) !=
+          static_cast<int32_t>(bc::FS_TEST_BYTES) ||
+      version != FS_TEST_VERSION) {
+    return false;
+  }
+  memcpy(&seq, fsRead, sizeof(seq));
+  fillPattern(fsData, seq);
+  return memcmp(fsData, fsRead, bc::FS_TEST_BYTES) == 0;
+}
+
+bool savePattern(uint32_t seq) {
+  fillPattern(fsData, seq);
+  return storage::save(FS_TEST_FILE, FS_TEST_VERSION, fsData,
+                       bc::FS_TEST_BYTES);
+}
+
+void listFiles() {
+  size_t total = 0;
+  size_t used = 0;
+  if (!storage::fsInfo(total, used)) {
+    Serial.println("ERR LittleFS no montado");
+    return;
+  }
+  DIR *dir = opendir(cfg::storage::FS_BASE_PATH);
+  size_t files = 0;
+  for (dirent *entry = dir ? readdir(dir) : nullptr; entry != nullptr;
+       entry = readdir(dir)) {
+    char path[cfg::storage::MAX_PATH];
+    const int n = snprintf(path, sizeof(path), "%s/%s",
+                           cfg::storage::FS_BASE_PATH, entry->d_name);
+    struct stat info = {};
+    if (n < 0 || static_cast<size_t>(n) >= sizeof(path) ||
+        stat(path, &info) != 0) {
+      info.st_size = 0; // Nombre más largo que los del badge
+    }
+    Serial.printf("  %-24s %7lu B\r\n", entry->d_name,
+                  static_cast<unsigned long>(info.st_size));
+    ++files;
+  }
+  if (dir != nullptr) {
+    closedir(dir);
+  }
+  Serial.printf("OK %u archivos, %u/%u KB%s\r\n", static_cast<unsigned>(files),
+                static_cast<unsigned>(used / 1024),
+                static_cast<unsigned>(total / 1024),
+                storage::formattedOnBoot() ? " (formateada al arrancar)" : "");
+}
+
+void runFsTest(uint32_t cycles) {
+  start(FS, 0);
+  if (!storage::mounted()) {
+    finish(false, "LittleFS no montado");
+    return;
+  }
+  uint16_t version = 0;
+  storage::remove(FS_TEST_FILE);
+  if (storage::load(FS_TEST_FILE, version, fsRead, sizeof(fsRead)) != -1) {
+    finish(false, "load de un archivo inexistente no falló");
+    return;
+  }
+  uint32_t worstMs = 0;
+  const uint32_t testStart = millis();
+  for (uint32_t i = 1; i <= cycles; ++i) {
+    const uint32_t saveStart = millis();
+    if (!savePattern(i)) {
+      finish(false, "falló save en el ciclo %lu",
+             static_cast<unsigned long>(i));
+      return;
+    }
+    worstMs = max(worstMs, millis() - saveStart);
+    uint32_t seq = 0;
+    if (!loadPattern(seq) || seq != i) {
+      finish(false, "lectura distinta en el ciclo %lu",
+             static_cast<unsigned long>(i));
+      return;
+    }
+  }
+  const uint32_t elapsed = millis() - testStart;
+  // Un búfer chico no se desborda: load() lo rechaza.
+  if (storage::load(FS_TEST_FILE, version, fsRead, bc::FS_TEST_BYTES - 1) !=
+      -1) {
+    finish(false, "load aceptó un búfer chico");
+    return;
+  }
+  // NVS: ida y vuelta de un blob (distinto en cada corrida) y su borrado.
+  const uint32_t nvsValue = esp_random();
+  uint32_t nvsRead = 0;
+  const bool nvsOk =
+      storage::setBlob(FS_TEST_KEY, &nvsValue, sizeof(nvsValue)) &&
+      storage::getBlob(FS_TEST_KEY, &nvsRead, sizeof(nvsRead)) &&
+      nvsRead == nvsValue && storage::eraseKey(FS_TEST_KEY) &&
+      !storage::getBlob(FS_TEST_KEY, &nvsRead, sizeof(nvsRead));
+  storage::remove(FS_TEST_FILE);
+  finish(nvsOk, "%lu ciclos de %u B, %lu ms/ciclo (peor save %lu ms) nvs=%s",
+         static_cast<unsigned long>(cycles),
+         static_cast<unsigned>(bc::FS_TEST_BYTES),
+         static_cast<unsigned long>(elapsed / cycles),
+         static_cast<unsigned long>(worstMs), nvsOk ? "OK" : "FALLO");
+}
+
+// Tras un corte: el archivo debe estar completo (versión anterior o nueva).
+void runFsCheck() {
+  start(FS, 0);
+  if (!storage::exists(FS_TEST_FILE)) {
+    finish(false, "no hay %s%s", FS_TEST_FILE,
+           storage::formattedOnBoot() ? " (se formateó al arrancar)" : "");
+    return;
+  }
+  uint32_t seq = 0;
+  if (!loadPattern(seq)) {
+    finish(false, "%s corrupto", FS_TEST_FILE);
+    return;
+  }
+  finish(true, "seq=%lu", static_cast<unsigned long>(seq));
+}
+
+void startFsStress() {
+  if (!storage::mounted()) {
+    Serial.println("ERR LittleFS no montado");
+    return;
+  }
+  fsSeq = 0;
+  loadPattern(fsSeq); // Continúa la secuencia del último corte
+  Serial.printf("OK guardando %s desde seq=%lu ('stop' o corta la energía)\r\n",
+                FS_TEST_FILE, static_cast<unsigned long>(fsSeq + 1));
+  start(FS, 0);
+}
+
+void updateFsStress() {
+  if (!savePattern(fsSeq + 1)) {
+    finish(false, "falló save en seq=%lu", static_cast<unsigned long>(fsSeq));
+    return;
+  }
+  ++fsSeq;
+}
+
+void runFs(const char *mode, long cycles) {
+  if (mode[0] == '\0') {
+    listFiles();
+  } else if (strcmp(mode, "test") == 0) {
+    runFsTest(max(cycles, 1L));
+  } else if (strcmp(mode, "stress") == 0) {
+    startFsStress();
+  } else if (strcmp(mode, "check") == 0) {
+    runFsCheck();
+  } else if (strcmp(mode, "clean") == 0) {
+    storage::remove(FS_TEST_FILE);
+    Serial.println("OK");
+  } else {
+    Serial.println("ERR usa: fs [test [n] | stress | check | clean]");
+  }
 }
 
 // --- Comandos ----------------------------------------------------------------
@@ -983,6 +1132,10 @@ void stop() {
   } else if (active == PWR) {
     active = NONE;
     Serial.println("OK sueño cancelado");
+  } else if (active == FS) {
+    active = NONE;
+    Serial.printf("OK stress detenido en seq=%lu\r\n",
+                  static_cast<unsigned long>(fsSeq));
   } else {
     ledsOff();
     if (active == OLED) {
@@ -1025,13 +1178,15 @@ void handleLine(char *line) {
     return;
   }
 
-  // Todos los argumentos son números salvo el modo de `pwr` y `led off`.
+  // Todos los argumentos son números salvo el modo de `pwr`, el de `fs` y
+  // `led off`.
   long numbers[MAX_ARGS] = {};
-  const size_t firstNumber =
-      strcmp(cmd, "pwr") == 0 || (strcmp(cmd, "led") == 0 && argc == 2 &&
-                                  strcmp(argv[1], "off") == 0)
-          ? 2
-          : 1;
+  const size_t firstNumber = strcmp(cmd, "pwr") == 0 ||
+                                     strcmp(cmd, "fs") == 0 ||
+                                     (strcmp(cmd, "led") == 0 && argc == 2 &&
+                                      strcmp(argv[1], "off") == 0)
+                                 ? 2
+                                 : 1;
   for (size_t i = firstNumber; i < argc; ++i) {
     if (!parseNumber(argv[i], numbers[i])) {
       Serial.printf("ERR argumento inválido '%s' (usa 'help')\r\n", argv[i]);
@@ -1079,6 +1234,8 @@ void handleLine(char *line) {
     startIrTx(max(arg(1, bc::IR_TX_FRAMES), 1L));
   } else if (strcmp(cmd, "part") == 0) {
     runPartitions();
+  } else if (strcmp(cmd, "fs") == 0) {
+    runFs(argc > 1 ? argv[1] : "", arg(2, bc::FS_TEST_CYCLES));
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
@@ -1238,6 +1395,9 @@ void update() {
     break;
   case OLED:
     updateOled();
+    break;
+  case FS:
+    updateFsStress();
     break;
   case PWR:
     updatePower();
