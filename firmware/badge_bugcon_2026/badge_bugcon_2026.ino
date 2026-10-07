@@ -86,6 +86,7 @@ void setup() {
   // Guarda el log de arranque hasta que el monitor se conecte (el USB CDC
   // descarta lo que no cabe en su búfer de 256 B mientras no hay host).
   Serial.setTxBufferSize(cfg::sys::SERIAL_TX_BUFFER);
+  Serial.setRxBufferSize(cfg::sys::SERIAL_RX_BUFFER);
   Serial.begin(cfg::sys::SERIAL_BAUD);
   LOG_I(TAG, "%s v%s", cfg::fw::NAME, cfg::fw::VERSION);
 

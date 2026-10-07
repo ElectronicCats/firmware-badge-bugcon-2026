@@ -299,6 +299,10 @@ constexpr uint32_t FS_TEST_CYCLES = 100;
 namespace sys {
 constexpr uint32_t SERIAL_BAUD = 115200;
 constexpr size_t SERIAL_TX_BUFFER = 2048; // Cabe el log de arranque completo
+// El HWCDC descarta lo que llega con su cola RX llena (256 B por omisión) y la
+// consola la vacía cada 10 ms: un `qr` largo perdía su fin de línea. Caben
+// varios comandos de bringup::COMMAND_MAX.
+constexpr size_t SERIAL_RX_BUFFER = 1024;
 constexpr size_t EVENT_QUEUE_LENGTH = 32;
 constexpr size_t MAX_SUBSCRIBERS = 24;
 constexpr size_t MAX_SCHEDULED_TASKS = 12;
