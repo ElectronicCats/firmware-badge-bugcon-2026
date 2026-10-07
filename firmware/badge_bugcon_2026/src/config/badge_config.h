@@ -225,6 +225,15 @@ constexpr const char *NVS_NAMESPACE = "badge";
 } // namespace storage
 
 // ---------------------------------------------------------------------------
+// Identidad (services/identity, F5.1)
+// ---------------------------------------------------------------------------
+namespace identity {
+// Clave de NVS (namespace storage::NVS_NAMESPACE) con identity::Record: la
+// escribe la provisión (F12.4). Si cambia, cambiarla en tools/identity.py.
+constexpr const char *NVS_KEY = "identity";
+} // namespace identity
+
+// ---------------------------------------------------------------------------
 // Álbum de estampas (services/album, F5.2)
 // ---------------------------------------------------------------------------
 namespace album {
@@ -273,7 +282,7 @@ constexpr uint32_t PAYLOAD_TIMEOUT_MS = 3000;
 // ---------------------------------------------------------------------------
 namespace bringup {
 constexpr uint32_t POLL_PERIOD_MS = 10;
-constexpr size_t MAX_MODULES = 12; // Resultados de init() que guarda `info`
+constexpr size_t MAX_MODULES = 16; // Resultados de init() que guarda `info`
 constexpr uint32_t BUTTON_TEST_MS = 30000;
 constexpr uint32_t LED_STEP_MS = 400;
 constexpr uint32_t FX_DEMO_STEP_MS = 3000; // Duración de cada efecto en bucle

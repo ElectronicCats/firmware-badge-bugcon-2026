@@ -47,6 +47,7 @@
 #include "src/sensors/accelerometer.h"
 #include "src/services/album.h"
 #include "src/services/card.h"
+#include "src/services/identity.h"
 #include "src/services/ir_link.h"
 #include "src/services/storage.h"
 #include "src/services/usb_protocol.h"
@@ -66,7 +67,8 @@ struct Module {
 // Orden de arranque. Agregar un módulo nuevo = agregar una línea aquí.
 const Module MODULES[] = {
     {"storage", storage::init},
-    {"card", card::init}, // Mi estampa (card.bin); necesita storage
+    {"identity", identity::init}, // Dorsal y K_dev (NVS); necesita storage
+    {"card", card::init}, // Mi estampa (card.bin), firmada; necesita identity
     {"leds", leds::init},
     {"buttons", buttons::init},
     {"accelerometer", accelerometer::init},
