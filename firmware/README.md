@@ -44,6 +44,7 @@ firmware/
         ├── gfx/
         │   ├── framebuffer.h/.cpp    Framebuffer 1 bpp: rotación, inversión, primitivas y texto UTF-8
         │   ├── font.h                Formato de las fuentes bitmap (Latin-1)
+        │   ├── qr.h/.cpp             Códigos QR (versión ≤ 10, ECC L/M) con el qrcodegen del core y su dibujo
         │   └── fonts/                Fuentes generadas por ../tools/fontgen.py (no editar) y su licencia OFL
         ├── sensors/
         │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
@@ -194,7 +195,7 @@ arrancar el firmware.
 ## Consola de bring-up
 
 La consola de bring-up por bloques (`src/apps/bringup`) corre en paralelo con
-la UI y la pone en pausa mientras dura una prueba (y tras `gfx` o
+la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 `led R G B`, hasta el siguiente comando). Abre el monitor
 (`./scripts/flash.sh -m`) y escribe `help`:
 
@@ -208,6 +209,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx` o
 | `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
 | `oled [addr]` | SSD1306 128×64 (0x3C por omisión): init, pantalla completa y tablero; confirmar con A/B o `s`/`n` |
 | `gfx [rot] [inv]` | Escena de prueba del framebuffer en la SSD1306 (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
+| `qr <L\|M> <texto>` · `qr shot` | Código QR de `gfx/qr` en la SSD1306 (el texto admite espacios y UTF-8, hasta 271 B con L y 213 B con M); responde `QR <módulos> v<versión> ecc=<L\|M\|Q\|H> escala=<px> codificar=<µs> dibujar=<µs>`, la matriz en hex (una fila por línea, 1 = oscuro) y `OK` · captura de la SSD1306 en el formato de `ui shot` |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
@@ -226,7 +228,8 @@ Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
 completo está en [docs/BRINGUP.md](docs/BRINGUP.md).
 
 La consola acepta la tecla de borrar e ignora las flechas, rechaza argumentos
-que no sean números completos (`ERR argumento inválido`) y descarta lo que
+que no sean números completos (`ERR argumento inválido`) y líneas de más de
+319 caracteres (`cfg::bringup::COMMAND_MAX`), y descarta lo que
 llegue en los primeros 200 ms tras abrir el puerto (el eco que Linux devuelve del
 log de arranque). Un script que abra el puerto debe esperar ≥ 0.3 s antes de
 escribir.
@@ -566,6 +569,41 @@ regenerarlas todas (lista `FONTS` del script; paquetes `xfonts-base` y
 ./tools/fontgen.py --all
 ./tools/fontgen.py <fuente.pcf.gz|.psf.gz> FONT_NOMBRE salida.cpp   # una suelta
 ```
+
+### Códigos QR (F2.4, `src/gfx/qr`)
+
+```cpp
+gfx::qr::Code code;                                   // 409 B: hasta la versión 10
+if (gfx::qr::encode(url, gfx::qr::Ecc::Medium, code)) {
+  gfx::qr::draw(fb, code, x, y, w, h);                // centrado, con margen; devuelve px/módulo
+}
+```
+
+- **Codificador:** qrcodegen de Project Nayuki (licencia MIT), que el core
+  `esp32:esp32` 3.3.12 ya trae compilado y enlazado (componente
+  `espressif__qrcode` 0.1.0, API `esp_qrcode`). No se vendoriza código
+  (D-07), pero el binario lo incluye: al distribuir el firmware hay que
+  acompañar el aviso MIT de qrcodegen (pendiente en `THIRD_PARTY.md`). `qr.cpp` es una
+  envoltura delgada: copia los módulos a `Code` y lee del formato la corrección
+  que quedó.
+- **Qué elige solo:** el modo (numérico, alfanumérico o bytes UTF-8), la
+  versión más chica y la máscara. Si en esa versión cabe una corrección mayor
+  que la pedida, la sube (`code.ecc` dice cuál quedó: `abc` con L sale en H).
+- **Capacidad** en modo bytes hasta la v10: 271 B con L y 213 B con M. Una URL
+  en mayúsculas (`HTTPS://BUGCON.MX/A/123`) usa el modo alfanumérico y cabe en
+  menos módulos.
+- **Tamaño:** con el margen de 4 módulos, la versión v mide 4v + 25 módulos por
+  lado. `draw()` usa la escala entera más grande que cabe en el área (o
+  devuelve 0 y no dibuja). En los 122 px de la e-paper caben a 2 px por módulo
+  hasta la v9; entre las barras de título y de teclas (94 px), hasta la v5. En
+  la OLED de 64 px, solo la v1 va a 2 px y la v10 no cabe.
+- **Costo:** codificar bloquea 12 ms (v1) a 96 ms (v10) a 240 MHz, casi todo
+  en elegir la máscara; hacerlo al abrir la pantalla y guardar el `Code`.
+  Dibujar tarda 1–3 ms. Flash: +9 KB.
+- `draw()` pinta los módulos oscuros en `Black` y el margen en `White`: en la
+  e-paper sale tinta sobre blanco. En la OLED, un QR dibujado por la UI (que
+  invierte el framebuffer) saldría en negativo; la consola `qr` dibuja sin
+  invertir.
 
 ## Cómo agregar un módulo
 
