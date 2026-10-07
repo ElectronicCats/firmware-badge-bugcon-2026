@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "../utils/log.h"
+#include "identity.h"
 #include "storage.h"
 
 namespace card {
@@ -45,8 +46,9 @@ void setDefaults() {
   memcpy(current.nickname, nick, strlen(nick));
 }
 
-// Guarda `next`; solo si se guardó pasa a ser la estampa actual.
-bool commit(const Card &next) {
+// Firma y guarda `next`; solo si se guardó pasa a ser la estampa actual.
+bool commit(Card next) {
+  identity::signCard(&next);
   if (!storage::save(FILE_NAME, FILE_VERSION, &next, sizeof(next))) {
     LOG_W(TAG, "no se pudo guardar %s", FILE_NAME);
     return false;
@@ -60,6 +62,7 @@ bool commit(const Card &next) {
 bool init() {
   setDefaults();
   if (!storage::mounted()) {
+    syncIdentity();
     return false;
   }
   Card stored;
@@ -72,6 +75,7 @@ bool init() {
   } else if (storage::exists(FILE_NAME)) {
     LOG_W(TAG, "%s inválido: estampa por omisión", FILE_NAME);
   }
+  syncIdentity();
   return true;
 }
 
@@ -137,9 +141,31 @@ bool setPosition(uint8_t position) {
 }
 
 bool setBadgeNo(uint16_t badgeNo) {
+  const uint16_t previous = current.badgeNo;
+  if (!identity::setDevBadgeNo(badgeNo)) {
+    return false; // Provisionado: el dorsal es el de NVS
+  }
   Card next = current;
   next.badgeNo = badgeNo;
-  return commit(next);
+  if (!commit(next)) {
+    identity::setDevBadgeNo(previous);
+    return false;
+  }
+  return true;
+}
+
+void syncIdentity() {
+  Card next = current;
+  if (identity::provisioned()) {
+    next.badgeNo = identity::badgeNo();
+  } else {
+    identity::setDevBadgeNo(next.badgeNo);
+  }
+  // Solo el dorsal se guarda: la firma se rehace en cada arranque.
+  if (next.badgeNo == current.badgeNo || !storage::mounted() || !commit(next)) {
+    identity::signCard(&next);
+    current = next; // Aunque no se haya guardado
+  }
 }
 
 bool reset() {
@@ -147,6 +173,7 @@ bool reset() {
     return false;
   }
   setDefaults();
+  syncIdentity();
   return true;
 }
 

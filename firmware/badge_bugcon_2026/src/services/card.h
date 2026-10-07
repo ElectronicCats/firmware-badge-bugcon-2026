@@ -4,10 +4,14 @@
  * guardada en el registro "card.bin" de LittleFS (D-15: lo que cambia durante
  * el evento no va en NVS).
  *
- * Primer usuario: el gafete (apps/home, F2.11). F5 agrega la firma
- * (services/identity), el dorsal de la provisión, el avatar, las estadísticas
- * y la edición en el badge; F5.7 el comando USB NICK. Mientras tanto la
- * consola de bring-up la edita (`card ...`).
+ * Primer usuario: el gafete (apps/home, F2.11). F5 agrega el avatar, las
+ * estadísticas y la edición en el badge; F5.7 el comando USB NICK. Mientras
+ * tanto la consola de bring-up la edita (`card ...`).
+ *
+ * Identidad (services/identity, F5.1): la estampa siempre está firmada con
+ * mi clave (sig) y lleva el dorsal de la provisión. Sin provisionar, el
+ * dorsal lo fija la consola (`card no`) y se guarda aquí; identity deriva de
+ * él la clave de desarrollo. Va en MODULES[] después de identity.
  *
  * Quien cambie la estampa pide redibujar (app_manager::invalidate()): este
  * servicio no conoce la UI.
@@ -40,9 +44,10 @@ struct Card {
   uint8_t rarity;
   uint8_t flags;
   char handle[20];
-  uint8_t sig[16]; // HMAC truncado (F5.1)
+  uint8_t sig[16]; // HMAC-SHA256(K_dev, bytes 0..47)[0..15] (identity)
 };
 static_assert(sizeof(Card) == 64, "la estampa v1 mide 64 B");
+static_assert(offsetof(Card, sig) == 48, "la firma cubre los bytes 0..47");
 
 /**
  * Lee card.bin. Sin archivo (o inválido) queda la estampa por omisión:
@@ -66,8 +71,16 @@ bool setNickname(const char *text);
 /** Cambian un campo y guardan; false si el valor no es válido o falla. */
 bool setTeam(uint8_t team);         // < teamCount() o NONE
 bool setPosition(uint8_t position); // < positionCount() o NONE
-// Hasta la provisión de F5.1 (identity), solo la consola fija el dorsal.
+// Dorsal de desarrollo; false si el badge está provisionado (manda NVS).
 bool setBadgeNo(uint16_t badgeNo);
+
+/**
+ * Vuelve a tomar el dorsal de identity (o le da el de desarrollo) y re-firma.
+ * Guarda card.bin solo si cambió el dorsal: la firma se rehace en cada
+ * arranque. Llamarla tras identity::provision() o clear() (sin provisionar
+ * queda como dorsal de desarrollo el que tenía).
+ */
+void syncIdentity();
 
 /** Borra card.bin y vuelve a la estampa por omisión. */
 bool reset();
