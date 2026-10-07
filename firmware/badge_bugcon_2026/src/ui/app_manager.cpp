@@ -40,6 +40,7 @@ size_t stackDepth = 0;
 
 bool paused_ = false;
 bool dirty = false;
+uint32_t lastInputAt = 0; // millis() del último botón (reposo)
 
 // Pantalla. Las apps dibujan negro sobre blanco (e-paper); en la OLED
 // "blanco" es píxel apagado, así que el framebuffer invierte al dibujar.
@@ -131,6 +132,9 @@ void onEvent(const Event &event, void *) {
   if (paused_ || app == nullptr) {
     return;
   }
+  if (event.type != EventType::MotionDetected) {
+    lastInputAt = millis();
+  }
   if (event.type == EventType::ButtonPressed) {
     feedback(event);
   }
@@ -203,6 +207,17 @@ void popToRoot() {
   }
 }
 
+bool showRoot() {
+  popToRoot();
+  if (!oled::isPresent() || top() == nullptr) {
+    return false;
+  }
+  render();
+  dirty = false;
+  sending = false; // writeFrame() cancela el cuadro que iba en camino
+  return oled::writeFrame(pixels);
+}
+
 size_t depth() { return stackDepth; }
 
 const App *at(size_t index) {
@@ -221,6 +236,7 @@ void setPaused(bool value) {
     oled::init();
     sending = false;
     dirty = true;
+    lastInputAt = millis(); // Los botones de la prueba no cuentan
   }
 }
 
@@ -255,6 +271,11 @@ void update() {
   const App *app = top();
   if (paused_ || app == nullptr) {
     return;
+  }
+  if (stackDepth > 1 && millis() - lastInputAt >= cfg::ui::IDLE_ROOT_MS) {
+    LOG_I(TAG, "sin botones: regresa a %s", stack[0]->name);
+    popToRoot();
+    app = top();
   }
   if (app->tick != nullptr) {
     app->tick();

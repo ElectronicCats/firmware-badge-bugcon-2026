@@ -12,6 +12,11 @@
  * onEvent() regresa false, se aplica lo de siempre: B = atrás y B sostenido =
  * regresar a la raíz.
  *
+ * Reposo: tras cfg::ui::IDLE_ROOT_MS sin botones se regresa a la raíz (el
+ * gafete, F2.11), y showRoot() la deja en pantalla antes de dormir. Así la
+ * e-paper siempre se queda con el gafete, aunque se apague con SW1. Cuando
+ * exista services/power (F4.3), una app ocupada (holdAwake) lo impedirá.
+ *
  * Respuesta inmediata (§3.1, < 50 ms): al presionar un botón se enciende su
  * LED con led_fx::tap() antes de pasar el evento a la app y de dibujar. No
  * interrumpe un efecto que ya esté corriendo (el radar de una búsqueda IR, un
@@ -73,6 +78,13 @@ void pop();
 
 /** Regresa a la raíz. */
 void popToRoot();
+
+/**
+ * Regresa a la raíz y la dibuja ya, esperando a que llegue a la pantalla
+ * (aunque la UI esté en pausa): la última imagen antes de dormir o apagar.
+ * false si no hay pantalla.
+ */
+bool showRoot();
 
 /** Apps abiertas; at(0) es la raíz y at(depth() - 1) la de arriba. */
 size_t depth();

@@ -847,7 +847,8 @@ void updatePower() {
   if (led_fx::current() != led_fx::Effect::None) {
     ledsOff(); // Si no, el último cuadro queda encendido durante el sueño
   }
-  epaper::sleep(); // Estado real de reposo; `epd` la reinicializa
+  app_manager::showRoot(); // El gafete es la última imagen (F2.11)
+  epaper::sleep();         // Estado real de reposo; `epd` la reinicializa
   Serial.flush();
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(pwrSeconds) * 1000000ULL);
   if (pwrDeep) {

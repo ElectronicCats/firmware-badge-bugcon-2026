@@ -122,6 +122,9 @@ constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
 constexpr int16_t BAR_HEIGHT = 14;
 // Pantalla de arranque: dos pasadas de la ola de LEDs (o hasta un botón).
 constexpr uint32_t BOOT_MS = 2400;
+// Sin botones durante este tiempo, la UI regresa al gafete (F2.11): si el
+// badge se apaga con SW1, la e-paper se queda con él y no con un menú.
+constexpr uint32_t IDLE_ROOT_MS = 60000;
 } // namespace ui
 
 // ---------------------------------------------------------------------------
