@@ -16,7 +16,8 @@
  *    APPS[] en la pantalla (por ahora la SSD1306 del DevKit). Arranca con la
  *    pantalla de bienvenida encima de la raíz. Agregar una app = agregar una
  *    línea.
- *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano.
+ *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano; las
+ *    apps de apps/ir_share muestran el intercambio de estampas.
  *  - La consola de bring-up por bloques (apps/bringup, F1.1), en paralelo por
  *    el puerto serie: escribir `help`. Pausa la UI mientras corre una prueba.
  */
@@ -24,6 +25,7 @@
 #include "src/apps/boot.h"
 #include "src/apps/bringup.h"
 #include "src/apps/home.h"
+#include "src/apps/ir_share.h"
 #include "src/apps/menu.h"
 #include "src/config/badge_config.h"
 #include "src/core/event_bus.h"
@@ -68,9 +70,8 @@ const Module MODULES[] = {
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
 const app_manager::App *const APPS[] = {
-    &home::APP,
-    &menu::APP,
-    &about::APP,
+    &home::APP,      &menu::APP,         &ir_share::MENU,
+    &ir_share::SEND, &ir_share::RECEIVE, &about::APP,
 };
 
 } // namespace
@@ -101,6 +102,9 @@ void setup() {
   }
   if (!app_manager::init(APPS, sizeof(APPS) / sizeof(APPS[0]))) {
     LOG_E(TAG, "no se pudo suscribir la UI");
+  }
+  if (!ir_share::init()) {
+    LOG_E(TAG, "no se pudo suscribir la app de intercambio IR");
   }
   app_manager::push(boot::APP); // Se cierra sola y deja la raíz
 

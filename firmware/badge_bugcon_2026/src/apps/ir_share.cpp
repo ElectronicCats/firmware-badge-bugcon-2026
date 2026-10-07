@@ -1,0 +1,273 @@
+/**
+ * @file ir_share.cpp
+ * @brief Menú Infrarrojo, búsqueda, recepción y resultado del intercambio.
+ *
+ * Como en el resto del tema, la pantalla no se anima (en la e-paper cada
+ * cambio es un refresco): solo cambia al cambiar de estado. El movimiento lo
+ * ponen los LEDs: radar mientras se busca o intercambia, gol al recibir y
+ * error si falla lo que el usuario pidió.
+ */
+#include "ir_share.h"
+
+#include <Arduino.h>
+#include <string.h>
+
+#include "../core/event_bus.h"
+#include "../peripherals/buttons.h"
+#include "../services/card.h"
+#include "../services/ir_link.h"
+#include "../ui/led_fx.h"
+#include "../ui/theme.h"
+
+namespace ir_share {
+namespace {
+
+using app_manager::Area;
+using buttons::Id;
+using gfx::Color;
+using ir_session::Result;
+using ir_session::State;
+
+bool isPress(const Event &event, Id id) {
+  return event.type == EventType::ButtonPressed &&
+         event.source == static_cast<uint8_t>(id);
+}
+
+bool running() {
+  const State state = ir_link::state();
+  return state == State::Searching || state == State::Exchanging;
+}
+
+const app_manager::App *top() {
+  return app_manager::at(app_manager::depth() - 1);
+}
+
+// Dos renglones centrados en el área.
+void drawLines(gfx::Framebuffer &fb, const Area &area, const char *first,
+               const char *second) {
+  const int16_t line = theme::FONT.lineHeight;
+  const int16_t y = area.y + (area.h - 2 * line) / 2;
+  theme::drawCentered(fb, area, y, first);
+  theme::drawCentered(fb, area, y + line, second);
+}
+
+// --- Menú Infrarrojo ---------------------------------------------------------
+enum Item : uint8_t { ITEM_SEND, ITEM_RECEIVE, ITEM_PORT, ITEM_COUNT };
+uint8_t selected = 0;
+
+const char *itemText(uint8_t item) {
+  switch (item) {
+  case ITEM_SEND:
+    return "Enviar mi estampa";
+  case ITEM_RECEIVE:
+    return "Recibir";
+  default:
+    return ir_link::portActive() ? "Desactivar puerto" : "Activar puerto";
+  }
+}
+
+// Lista a pantalla completa: el título ocupa el lugar de la barra de estado
+// (en la OLED no caben título, barra, tres renglones y teclas).
+void drawMenu(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Infrarrojo");
+  body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
+  const int16_t line = theme::FONT.lineHeight;
+  const int16_t row =
+      constrain(static_cast<int16_t>(body.h / ITEM_COUNT), line, 2 * line);
+  for (uint8_t i = 0; i < ITEM_COUNT; ++i) {
+    const int16_t y = body.y + i * row;
+    Color ink = Color::Black;
+    if (i == selected) {
+      fb.fillRect(body.x, y, body.w, row, Color::Black);
+      ink = Color::White;
+    }
+    fb.drawText(body.x + 2, y + (row - line) / 2, itemText(i), theme::FONT,
+                ink);
+  }
+}
+
+bool onMenuEvent(const Event &event) {
+  if (isPress(event, Id::Up) || isPress(event, Id::Down)) {
+    const int step = isPress(event, Id::Up) ? ITEM_COUNT - 1 : 1;
+    selected = (selected + step) % ITEM_COUNT;
+    app_manager::invalidate();
+  } else if (isPress(event, Id::A)) {
+    if (selected == ITEM_SEND) {
+      app_manager::push(SEND);
+    } else if (selected == ITEM_RECEIVE) {
+      app_manager::push(RECEIVE);
+    } else {
+      ir_link::setPort(!ir_link::portActive());
+    }
+  } else {
+    return false;
+  }
+  return true;
+}
+
+// --- Enviar ------------------------------------------------------------------
+void onSendEnter() { ir_link::startExchange(); }
+
+void onSendExit() {
+  if (running()) {
+    ir_link::cancel();
+  }
+}
+
+void drawSend(gfx::Framebuffer &fb, const Area &area) {
+  const State state = ir_link::state();
+  const bool busy = running();
+  const Area body = theme::drawSoftkeys(fb, area, busy ? nullptr : "Reintentar",
+                                        busy ? "Cancelar" : "Atrás");
+  if (state == State::Searching) {
+    drawLines(fb, body, "Buscando...", "Apunta al otro badge");
+  } else if (state == State::Exchanging) {
+    drawLines(fb, body, "Intercambiando...", "No muevas el badge");
+  } else {
+    switch (ir_link::result()) {
+    case Result::NotFound:
+      drawLines(fb, body, "No se encontró", "otro badge");
+      break;
+    case Result::Timeout:
+      drawLines(fb, body, "Se perdió", "la conexión");
+      break;
+    case Result::Rejected:
+      drawLines(fb, body, "Estampa", "rechazada");
+      break;
+    case Result::Cancelled:
+      drawLines(fb, body, "Cancelado", "");
+      break;
+    default:
+      drawLines(fb, body, "Listo", "");
+      break;
+    }
+  }
+}
+
+bool onSendEvent(const Event &event) {
+  // A y B siguen presionados tras el A+B del gafete: sus pulsaciones largas
+  // no deben regresar a la raíz.
+  if (event.type == EventType::ButtonLongPress) {
+    return true;
+  }
+  if (isPress(event, Id::A) && !running()) {
+    ir_link::startExchange();
+    app_manager::invalidate();
+    return true;
+  }
+  return false; // B: atrás (onSendExit cancela)
+}
+
+// --- Recibir -----------------------------------------------------------------
+void onReceiveEnter() {
+  if (!ir_link::portActive()) {
+    ir_link::setPort(true);
+  }
+}
+
+void drawReceive(gfx::Framebuffer &fb, const Area &area) {
+  const bool active = ir_link::portActive();
+  const Area body =
+      theme::drawSoftkeys(fb, area, active ? "Apagar" : "Activar", "Atrás");
+  if (ir_link::state() == State::Exchanging) {
+    drawLines(fb, body, "Intercambiando...", "No muevas el badge");
+  } else if (active) {
+    drawLines(fb, body, "Puerto IR activo", "Esperando estampa");
+  } else {
+    drawLines(fb, body, "Puerto IR", "inactivo");
+  }
+}
+
+bool onReceiveEvent(const Event &event) {
+  if (!isPress(event, Id::A)) {
+    return false;
+  }
+  if (ir_link::portActive()) {
+    ir_link::setPort(false);
+    app_manager::pop();
+  } else {
+    ir_link::setPort(true);
+  }
+  return true;
+}
+
+// --- Resultado ---------------------------------------------------------------
+void drawResult(gfx::Framebuffer &fb, const Area &area) {
+  const card::Card &theirs = ir_link::peer().card;
+  char nick[card::NICK_BYTES + 1];
+  memcpy(nick, theirs.nickname, card::NICK_BYTES);
+  nick[card::NICK_BYTES] = '\0';
+
+  const Area body = theme::drawSoftkeys(fb, area, nullptr, "OK");
+  const gfx::Font &font = theme::FONT;
+  const char *title = "Estampa recibida";
+  const int16_t titleW =
+      theme::ICON_SIZE + 4 + gfx::Framebuffer::textWidth(title, font);
+  const int16_t x = body.x + (body.w - titleW) / 2;
+  theme::drawIcon(fb, x, body.y, theme::ICON_ENVELOPE, 1, Color::Black);
+  fb.drawText(x + theme::ICON_SIZE + 4,
+              body.y + (theme::ICON_SIZE - font.lineHeight) / 2, title, font,
+              Color::Black);
+
+  // Nickname grande en lo que queda; la selección abajo si cabe.
+  const char *team = card::teamName(theirs.team);
+  int16_t top = body.y + theme::ICON_SIZE + 1;
+  int16_t height = body.y + body.h - top;
+  if (team != nullptr && height >= 16 + font.lineHeight) {
+    height -= font.lineHeight;
+    theme::drawCentered(fb, body, top + height, team);
+  }
+  const gfx::Font &big = theme::fitFont(nick, body.w - 4, height);
+  theme::drawCentered(fb, body, top + (height - big.lineHeight) / 2, nick,
+                      Color::Black, big);
+}
+
+const app_manager::App RESULT = {"irresult", true,       nullptr, nullptr,
+                                 nullptr,    drawResult, nullptr};
+
+// --- Eventos del enlace ------------------------------------------------------
+void onLinkChanged(const Event &event, void *) {
+  app_manager::setIrActive(ir_link::portActive());
+  app_manager::invalidate();
+  if (app_manager::paused()) {
+    return; // La consola está probando; sin LEDs ni pantallas
+  }
+  if (running()) {
+    if (led_fx::current() != led_fx::Effect::Radar) {
+      led_fx::play(led_fx::Effect::Radar);
+    }
+    return;
+  }
+  const auto result = static_cast<Result>(event.value);
+  const app_manager::App *shown = top();
+  if (result == Result::Ok) {
+    led_fx::play(led_fx::Effect::Goal);
+    if (shown == &SEND || shown == &RECEIVE) {
+      app_manager::pop();
+    }
+    if (shown != &RESULT) {
+      app_manager::push(RESULT);
+    }
+  } else if (result != Result::None && result != Result::Cancelled &&
+             shown == &SEND) {
+    led_fx::play(led_fx::Effect::Error); // Falló lo que el usuario pidió
+  } else if (led_fx::current() == led_fx::Effect::Radar) {
+    led_fx::stop(); // Cancelado, o falló en segundo plano: en silencio
+  }
+}
+
+} // namespace
+
+bool init() {
+  return event_bus::subscribe(EventType::IrLinkChanged, onLinkChanged);
+}
+
+const app_manager::App MENU = {"ir",        false,    nullptr, nullptr,
+                               onMenuEvent, drawMenu, nullptr};
+const app_manager::App SEND = {"irxchg",    true,     onSendEnter, onSendExit,
+                               onSendEvent, drawSend, nullptr};
+const app_manager::App RECEIVE = {"irrecv", true,           onReceiveEnter,
+                                  nullptr,  onReceiveEvent, drawReceive,
+                                  nullptr};
+
+} // namespace ir_share
