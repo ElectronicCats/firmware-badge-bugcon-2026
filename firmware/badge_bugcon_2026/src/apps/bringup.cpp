@@ -15,7 +15,6 @@
 #include <esp_random.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
-#include <hal/usb_serial_jtag_ll.h>
 #include <nvs.h>
 #include <stdarg.h>
 
@@ -34,6 +33,7 @@
 #include "../services/card.h"
 #include "../services/ir_link.h"
 #include "../services/storage.h"
+#include "../services/usb_protocol.h"
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
 
@@ -171,7 +171,9 @@ constexpr const char *HELP =
     "  album clear       borra album.bin\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
-    "USB\r\n";
+    "USB\r\n"
+    "Protocolo USB (F2.9, en MAYÚSCULAS; services/usb_protocol.h): INFO,\r\n"
+    "  UPLD <n> + imagen, SHOW <n>, READ <n>, CLR, DBG\r\n";
 
 // Resultados del init() de cada módulo (recordModule).
 struct ModuleStatus {
@@ -1940,7 +1942,7 @@ bool parseNumber(const char *text, long &value) {
 void handleLine(char *line) {
   // `card nick` y `qr` admiten espacios: el texto se toma antes de cortar la
   // línea.
-  char text[bc::COMMAND_MAX] = "";
+  char text[cfg::usb::MAX_LINE] = "";
   for (const char *prefix : {"card nick ", "qr "}) {
     if (strncmp(line, prefix, strlen(prefix)) == 0) {
       strlcpy(text, line + strlen(prefix), sizeof(text));
@@ -2071,77 +2073,6 @@ void handleLine(char *line) {
   }
 }
 
-void pollSerial() {
-  static char line[bc::COMMAND_MAX];
-  static size_t length = 0;
-  static bool overflow = false; // Se descarta hasta el fin de la línea
-  static uint8_t escape = 0;    // 1 = tras ESC, 2 = dentro de "ESC ["
-  static bool hostConnected = false;
-  static uint32_t connectedAt = 0;
-
-  // Eco del log de arranque al abrir el puerto tras reenumerar (reset, deep
-  // sleep, flasheo): llega en fragmentos y se pegaba al primer comando
-  // (`info` -> "init leds ... info"). El host solo pide datos (tokens IN)
-  // mientras tiene el puerto abierto; Serial.isConnected() no sirve porque
-  // ya es true desde el arranque.
-  const bool connectedNow = usb_serial_jtag_ll_get_intraw_mask() &
-                            USB_SERIAL_JTAG_INTR_TOKEN_REC_IN_EP1;
-  usb_serial_jtag_ll_clr_intsts_mask(USB_SERIAL_JTAG_INTR_TOKEN_REC_IN_EP1);
-  if (connectedNow && !hostConnected) {
-    connectedAt = millis();
-    length = 0;
-    overflow = false;
-    escape = 0;
-  }
-  hostConnected = connectedNow;
-  if (millis() - connectedAt < bc::HOST_CONNECT_GUARD_MS) {
-    while (Serial.available() > 0) {
-      Serial.read();
-    }
-    return;
-  }
-
-  while (Serial.available() > 0) {
-    const uint8_t c = static_cast<uint8_t>(Serial.read());
-    // Flechas y otras teclas especiales (ESC [ ... letra) se ignoran.
-    if (escape == 1 && c == '[') {
-      escape = 2;
-      continue;
-    }
-    if (escape == 2 && c >= ' ') {
-      escape = c >= 0x40 && c <= 0x7E ? 0 : 2; // Termina en la letra final
-      continue;
-    }
-    escape = c == 0x1B ? 1 : 0;
-    if (c == '\n' || c == '\r') {
-      const bool ready = length > 0 && !overflow;
-      if (overflow) {
-        Serial.printf("ERR línea de más de %u caracteres\r\n",
-                      static_cast<unsigned>(sizeof(line) - 1));
-      }
-      line[length] = '\0';
-      length = 0;
-      overflow = false;
-      if (ready) {
-        handleLine(line);
-        return; // Un comando por vuelta mantiene el loop ágil
-      }
-    } else if (c == '\b' || c == 0x7F) {
-      // Borrar. arduino-cli monitor edita la línea localmente, pero las
-      // terminales en modo crudo (screen, picocom) envían la tecla.
-      if (length > 0) {
-        --length;
-      }
-    } else if (c < ' ') {
-      // Otros caracteres de control: se ignoran.
-    } else if (length < sizeof(line) - 1) {
-      line[length++] = static_cast<char>(c);
-    } else {
-      overflow = true;
-    }
-  }
-}
-
 // --- Eventos -----------------------------------------------------------------
 void onButtonPressed(const Event &event, void *) {
   const auto id = static_cast<buttons::Id>(event.source);
@@ -2233,13 +2164,13 @@ void recordModule(const char *name, bool ok) {
 
 bool init() {
   ir_link::setObserver(onIrFrameInTest); // ir_link lee las tramas
+  usb_protocol::setConsole(handleLine);  // Las líneas que no son del protocolo
   return event_bus::subscribe(EventType::ButtonPressed, onButtonPressed) &&
          event_bus::subscribe(EventType::MotionDetected, onMotion) &&
          event_bus::subscribe(EventType::DisplayRefreshDone, onDisplayDone);
 }
 
 void update() {
-  pollSerial();
   updateTest();
   // Sin pausa, la UI respondería a los mismos botones y pisaría los LEDs y la
   // pantalla de la prueba.

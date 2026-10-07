@@ -250,18 +250,29 @@ constexpr size_t BYTES = static_cast<size_t>((WIDTH + 7) / 8) * HEIGHT;
 } // namespace slots
 
 // ---------------------------------------------------------------------------
+// USB (services/usb_protocol, F2.9 y F2.10)
+// ---------------------------------------------------------------------------
+namespace usb {
+// D-06: Hardware CDC del ESP32-S3 (USB Serial/JTAG, VID:PID 303A:1001) para
+// el evento; TinyUSB CDC + MSC con la unidad BUGCON26 queda para después.
+constexpr uint32_t POLL_PERIOD_MS = 10;
+// Longitud máxima de una línea (protocolo o consola): `qr` necesita hasta
+// 271 B de texto para llegar a la versión 10 con corrección L (F2.4).
+constexpr size_t MAX_LINE = 320;
+// Al conectarse el host, Linux devuelve en eco lo que el badge tenía
+// pendiente (log de arranque) hasta que pone la terminal en modo crudo: se
+// descarta lo que llegue en este lapso. Los hosts (scripts, configurador)
+// deben esperarlo tras abrir el puerto.
+constexpr uint32_t HOST_CONNECT_GUARD_MS = 200;
+// Payload binario de UPLD: debe llegar completo en este tiempo (keychain).
+constexpr uint32_t PAYLOAD_TIMEOUT_MS = 3000;
+} // namespace usb
+
+// ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
 // ---------------------------------------------------------------------------
 namespace bringup {
 constexpr uint32_t POLL_PERIOD_MS = 10;
-// Longitud máxima de un comando: `qr` necesita hasta 271 B de texto para
-// llegar a la versión 10 con corrección L (F2.4).
-constexpr size_t COMMAND_MAX = 320;
-// Al conectarse el monitor, Linux devuelve en eco lo que el badge tenía
-// pendiente (log de arranque) hasta que pone la terminal en modo crudo: la
-// consola descarta lo que llegue en este lapso. Los scripts deben esperarlo
-// tras abrir el puerto.
-constexpr uint32_t HOST_CONNECT_GUARD_MS = 200;
 constexpr size_t MAX_MODULES = 12; // Resultados de init() que guarda `info`
 constexpr uint32_t BUTTON_TEST_MS = 30000;
 constexpr uint32_t LED_STEP_MS = 400;
@@ -312,10 +323,11 @@ constexpr uint32_t FS_TEST_CYCLES = 100;
 namespace sys {
 constexpr uint32_t SERIAL_BAUD = 115200;
 constexpr size_t SERIAL_TX_BUFFER = 2048; // Cabe el log de arranque completo
-// El HWCDC descarta lo que llega con su cola RX llena (256 B por omisión) y la
-// consola la vacía cada 10 ms: un `qr` largo perdía su fin de línea. Caben
-// varios comandos de bringup::COMMAND_MAX.
-constexpr size_t SERIAL_RX_BUFFER = 1024;
+// El HWCDC descarta lo que llega con su cola RX llena (256 B por omisión) y
+// usb_protocol la vacía cada 10 ms: un `qr` largo perdía su fin de línea. El
+// host manda el payload de UPLD de corrido, así que debe caber completo, más
+// su comando y alguna línea más.
+constexpr size_t SERIAL_RX_BUFFER = slots::BYTES + 2 * usb::MAX_LINE;
 constexpr size_t EVENT_QUEUE_LENGTH = 32;
 constexpr size_t MAX_SUBSCRIBERS = 24;
 constexpr size_t MAX_SCHEDULED_TASKS = 12;

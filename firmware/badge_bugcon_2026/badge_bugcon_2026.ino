@@ -20,8 +20,11 @@
  *    apps de apps/ir_share muestran el intercambio de estampas y
  *    services/album (F5.2) guarda las recibidas. La app apps/album (F5.3) es
  *    el álbum.
- *  - La consola de bring-up por bloques (apps/bringup, F1.1), en paralelo por
- *    el puerto serie: escribir `help`. Pausa la UI mientras corre una prueba.
+ *  - El puerto USB (services/usb_protocol, F2.9; Hardware CDC, D-06) atiende
+ *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...).
+ *    Las demás líneas van a la consola de bring-up por bloques
+ *    (apps/bringup, F1.1): escribir `help`. La consola pausa la UI mientras
+ *    corre una prueba.
  */
 #include "src/apps/about.h"
 #include "src/apps/album.h"
@@ -45,6 +48,7 @@
 #include "src/services/card.h"
 #include "src/services/ir_link.h"
 #include "src/services/storage.h"
+#include "src/services/usb_protocol.h"
 #include "src/ui/app_manager.h"
 #include "src/ui/led_fx.h"
 #include "src/utils/log.h"
@@ -124,6 +128,7 @@ void setup() {
   scheduler::add("led_fx", led_fx::update, cfg::leds::FX_FRAME_MS);
   scheduler::add("ui", app_manager::update, cfg::ui::POLL_PERIOD_MS);
   scheduler::add("oled", oled::update, 0); // Una página por vuelta
+  scheduler::add("usb", usb_protocol::update, cfg::usb::POLL_PERIOD_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);

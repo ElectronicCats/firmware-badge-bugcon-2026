@@ -36,6 +36,11 @@ enum class EventType : uint8_t {
   // E-paper. value = duración del refresco en ms.
   DisplayRefreshDone,
 
+  // El host pidió mostrar una imagen por USB (services/usb_protocol: UPLD,
+  // SHOW, CLR). source = slot, o slots::NONE para la pantalla en blanco;
+  // value = 0. apps/frame la muestra.
+  ImageShowRequested,
+
   Count // Debe quedar al final
 };
 

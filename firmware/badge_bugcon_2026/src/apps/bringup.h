@@ -24,11 +24,13 @@ namespace bringup {
  */
 void recordModule(const char *name, bool ok);
 
-/** Se suscribe a los eventos que usan las pruebas. */
+/**
+ * Se suscribe a los eventos que usan las pruebas y recibe de
+ * services/usb_protocol las líneas que no son del protocolo (minúsculas).
+ */
 bool init();
 
-/** Lee comandos de la consola y avanza la prueba activa. Registrar en el
- * scheduler. */
+/** Avanza la prueba activa. Registrar en el scheduler. */
 void update();
 
 } // namespace bringup
