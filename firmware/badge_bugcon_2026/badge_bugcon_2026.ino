@@ -11,11 +11,16 @@
  *   4. Scheduler: los update() periódicos de cada módulo.
  *   5. loop(): ejecuta el scheduler y despacha eventos. Nada más.
  *
- * Por ahora la única aplicación es la consola de bring-up por bloques
- * (apps/bringup, F1.1): escribir `help` en el monitor serie. La lógica real
- * del badge se agrega como nuevas apps (§3.1 del plan).
+ * Aplicaciones:
+ *  - La UI (ui/app_manager, F2.5): pila de apps de APPS[] en la pantalla
+ *    (por ahora la SSD1306 del DevKit). Agregar una app = agregar una línea.
+ *  - La consola de bring-up por bloques (apps/bringup, F1.1), en paralelo por
+ *    el puerto serie: escribir `help`. Pausa la UI mientras corre una prueba.
  */
+#include "src/apps/about.h"
 #include "src/apps/bringup.h"
+#include "src/apps/home.h"
+#include "src/apps/menu.h"
 #include "src/config/badge_config.h"
 #include "src/core/event_bus.h"
 #include "src/core/scheduler.h"
@@ -25,8 +30,10 @@
 #include "src/peripherals/ir_receiver.h"
 #include "src/peripherals/ir_transmitter.h"
 #include "src/peripherals/leds.h"
+#include "src/peripherals/oled.h"
 #include "src/sensors/accelerometer.h"
 #include "src/services/storage.h"
+#include "src/ui/app_manager.h"
 #include "src/ui/led_fx.h"
 #include "src/utils/log.h"
 
@@ -48,6 +55,14 @@ const Module MODULES[] = {
     {"epaper", epaper::init},
     {"ir_receiver", ir_receiver::init},
     {"ir_transmitter", ir_transmitter::init},
+    {"oled", oled::init}, // Opcional: DevKit o SAO
+};
+
+// Apps de la UI. La primera es la raíz (pantalla de reposo).
+const app_manager::App *const APPS[] = {
+    &home::APP,
+    &menu::APP,
+    &about::APP,
 };
 
 } // namespace
@@ -76,12 +91,17 @@ void setup() {
   if (!bringup::init()) {
     LOG_E(TAG, "no se pudo suscribir la consola de bring-up");
   }
+  if (!app_manager::init(APPS, sizeof(APPS) / sizeof(APPS[0]))) {
+    LOG_E(TAG, "no se pudo suscribir la UI");
+  }
 
   // 4. Tareas periódicas (no bloqueantes).
   scheduler::add("buttons", buttons::update, cfg::buttons::POLL_PERIOD_MS);
   scheduler::add("ir_rx", ir_receiver::update, cfg::ir::POLL_PERIOD_MS);
   scheduler::add("epaper", epaper::update, cfg::epaper::POLL_PERIOD_MS);
   scheduler::add("led_fx", led_fx::update, cfg::leds::FX_FRAME_MS);
+  scheduler::add("ui", app_manager::update, cfg::ui::POLL_PERIOD_MS);
+  scheduler::add("oled", oled::update, 0); // Una página por vuelta
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);

@@ -200,7 +200,7 @@ constexpr size_t COMMAND_MAX = 64; // Longitud máxima de un comando
 // consola descarta lo que llegue en este lapso. Los scripts deben esperarlo
 // tras abrir el puerto.
 constexpr uint32_t HOST_CONNECT_GUARD_MS = 200;
-constexpr size_t MAX_MODULES = 8; // Resultados de init() que guarda `info`
+constexpr size_t MAX_MODULES = 10; // Resultados de init() que guarda `info`
 constexpr uint32_t BUTTON_TEST_MS = 30000;
 constexpr uint32_t LED_STEP_MS = 400;
 constexpr uint32_t FX_DEMO_STEP_MS = 3000; // Duración de cada efecto en bucle
