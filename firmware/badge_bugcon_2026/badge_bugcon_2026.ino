@@ -16,6 +16,7 @@
  *    APPS[] en la pantalla (por ahora la SSD1306 del DevKit). Arranca con la
  *    pantalla de bienvenida encima de la raíz. Agregar una app = agregar una
  *    línea.
+ *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano.
  *  - La consola de bring-up por bloques (apps/bringup, F1.1), en paralelo por
  *    el puerto serie: escribir `help`. Pausa la UI mientras corre una prueba.
  */
@@ -36,6 +37,7 @@
 #include "src/peripherals/oled.h"
 #include "src/sensors/accelerometer.h"
 #include "src/services/card.h"
+#include "src/services/ir_link.h"
 #include "src/services/storage.h"
 #include "src/ui/app_manager.h"
 #include "src/ui/led_fx.h"
@@ -60,7 +62,8 @@ const Module MODULES[] = {
     {"epaper", epaper::init},
     {"ir_receiver", ir_receiver::init},
     {"ir_transmitter", ir_transmitter::init},
-    {"oled", oled::init}, // Opcional: DevKit o SAO
+    {"ir_link", ir_link::init}, // BugBeam; necesita card
+    {"oled", oled::init},       // Opcional: DevKit o SAO
 };
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
@@ -104,6 +107,8 @@ void setup() {
   // 4. Tareas periódicas (no bloqueantes).
   scheduler::add("buttons", buttons::update, cfg::buttons::POLL_PERIOD_MS);
   scheduler::add("ir_rx", ir_receiver::update, cfg::ir::POLL_PERIOD_MS);
+  scheduler::add("ir_tx", ir_transmitter::update, cfg::ir::POLL_PERIOD_MS);
+  scheduler::add("ir_link", ir_link::update, cfg::ir::POLL_PERIOD_MS);
   scheduler::add("epaper", epaper::update, cfg::epaper::POLL_PERIOD_MS);
   scheduler::add("led_fx", led_fx::update, cfg::leds::FX_FRAME_MS);
   scheduler::add("ui", app_manager::update, cfg::ui::POLL_PERIOD_MS);

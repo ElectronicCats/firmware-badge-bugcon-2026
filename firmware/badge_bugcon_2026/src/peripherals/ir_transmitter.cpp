@@ -1,48 +1,112 @@
 /**
  * @file ir_transmitter.cpp
- * @brief Portadora IR con LEDC (core Arduino-ESP32 3.x).
+ * @brief Transmisión IR con RMT y portadora por hardware (core Arduino-ESP32
+ * 3.x, misma API que peripherals/leds).
+ *
+ * Cada símbolo RMT lleva dos mitades (nivel + duración de 15 bits). Con
+ * 1 tick = 1 µs, una mitad dura hasta 32767 µs; las más largas se parten en
+ * varias mitades del mismo nivel. El driver rellena la memoria del canal por
+ * interrupción (ping-pong), así que la secuencia puede ser más larga que los
+ * 48 símbolos del bloque.
  */
 #include "ir_transmitter.h"
 
 #include <Arduino.h>
 
 #include "../config/badge_config.h"
+#include "../core/event_bus.h"
 #include "../utils/log.h"
 
 namespace ir_transmitter {
 namespace {
 
-constexpr uint8_t RESOLUTION_BITS = 8;
+constexpr const char *TAG = "ir_tx";
+
+constexpr uint16_t MAX_HALF_TICKS = 0x7FFF;
+// Una mitad por duración, más las de partir las largas y la de relleno.
+constexpr size_t MAX_SYMBOLS = cfg::ir::MAX_PULSES / 2 + 16;
+
+rmt_data_t symbols[MAX_SYMBOLS];
+size_t halves = 0; // Mitades escritas en `symbols`
 bool ready = false;
+bool sending = false;
+uint32_t carrierHz = cfg::ir::CARRIER_HZ;
+uint32_t startedAt = 0;
+
+bool pushHalf(uint8_t level, uint16_t ticks) {
+  if (halves / 2 >= MAX_SYMBOLS) {
+    return false;
+  }
+  rmt_data_t &symbol = symbols[halves / 2];
+  if (halves % 2 == 0) {
+    symbol.level0 = level;
+    symbol.duration0 = ticks;
+  } else {
+    symbol.level1 = level;
+    symbol.duration1 = ticks;
+  }
+  ++halves;
+  return true;
+}
 
 } // namespace
 
 bool init() {
-  ready = ledcAttach(cfg::pins::IR_TX, cfg::ir::CARRIER_HZ, RESOLUTION_BITS);
+  ready = rmtInit(cfg::pins::IR_TX, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1,
+                  cfg::ir::RMT_RESOLUTION_HZ) &&
+          rmtSetEOT(cfg::pins::IR_TX, LOW) && setCarrier(carrierHz);
   if (!ready) {
-    LOG_E("ir_tx", "ledcAttach falló");
-    return false;
+    LOG_E(TAG, "no se pudo configurar el RMT");
   }
-  setCarrier(false);
-  return true;
+  return ready;
 }
 
-void setCarrier(bool on) {
-  if (ready) {
-    ledcWrite(cfg::pins::IR_TX, on ? cfg::ir::CARRIER_DUTY : 0);
-  }
-}
-
-bool sendRaw(const uint16_t *durationsUs, size_t length) {
-  if (!ready || durationsUs == nullptr) {
+bool setCarrier(uint32_t hz) {
+  if (sending) {
     return false;
   }
+  carrierHz = hz;
+  return rmtSetCarrier(cfg::pins::IR_TX, hz != 0, false, hz,
+                       cfg::ir::CARRIER_DUTY);
+}
+
+uint32_t carrier() { return carrierHz; }
+
+bool send(const uint16_t *durationsUs, size_t length) {
+  if (!ready || sending || durationsUs == nullptr || length == 0) {
+    return false;
+  }
+  halves = 0;
   for (size_t i = 0; i < length; ++i) {
-    setCarrier(i % 2 == 0);
-    delayMicroseconds(durationsUs[i]);
+    const uint8_t level = i % 2 == 0 ? HIGH : LOW;
+    uint32_t remaining = durationsUs[i];
+    while (remaining > 0) {
+      const uint16_t ticks = min<uint32_t>(remaining, MAX_HALF_TICKS);
+      if (!pushHalf(level, ticks)) {
+        return false;
+      }
+      remaining -= ticks;
+    }
   }
-  setCarrier(false);
+  // Símbolo completo: la última mitad, si falta, es 1 µs apagado.
+  if (halves % 2 != 0 && !pushHalf(LOW, 1)) {
+    return false;
+  }
+  if (!rmtWriteAsync(cfg::pins::IR_TX, symbols, halves / 2)) {
+    return false;
+  }
+  sending = true;
+  startedAt = millis();
   return true;
+}
+
+bool busy() { return sending; }
+
+void update() {
+  if (sending && rmtTransmitCompleted(cfg::pins::IR_TX)) {
+    sending = false;
+    event_bus::publish(EventType::IrTxDone, 0, millis() - startedAt);
+  }
 }
 
 } // namespace ir_transmitter

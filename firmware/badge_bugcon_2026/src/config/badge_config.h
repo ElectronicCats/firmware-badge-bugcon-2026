@@ -160,25 +160,54 @@ constexpr uint32_t FX_FRAME_MS = 20; // 50 cuadros/s
 // Infrarrojo
 // ---------------------------------------------------------------------------
 namespace ir {
-constexpr uint32_t CARRIER_HZ = 36000;   // Igual que el TSOP34436
-constexpr uint8_t CARRIER_DUTY = 85;     // ~33 % con resolución de 8 bits
-constexpr size_t MAX_PULSES = 128;       // Duraciones guardadas por trama
+// TX (peripherals/ir_transmitter): RMT con portadora por hardware. La
+// portadora sale del reloj del grupo RMT (80 MHz), no de la resolución del
+// canal, así que 36/38/40/56 kHz salen con < 0.1 % de error (F8).
+constexpr uint32_t CARRIER_HZ = 36000; // Igual que el TSOP34436
+constexpr float CARRIER_DUTY = 0.33f; // Fracción del ciclo con el LED encendido
+constexpr uint32_t RMT_RESOLUTION_HZ = 1000000; // 1 tick = 1 µs
+// RX (peripherals/ir_receiver): duraciones guardadas por trama. Cabe la trama
+// BugBeam más larga (ir_frame::MAX_DURATIONS = 1619) y sobra para los
+// controles comerciales del sniffer (F3.7, F8.4).
+constexpr size_t MAX_PULSES = 1632;
 constexpr uint32_t FRAME_GAP_US = 10000; // Silencio que cierra una trama
 constexpr uint32_t POLL_PERIOD_MS = 5;
+// El TSOP necesita ráfagas de >= 10 ciclos (~280 µs a 36 kHz): un pulso o
+// hueco más corto es ruido y el receptor lo funde con lo que lo rodea (filtro
+// de glitches, H-7: falta C24 en el TSOP).
+constexpr uint16_t GLITCH_MAX_US = 150;
 
-// Símbolos BugBeam (borrador de §3.4 del plan). Valores iniciales: F3.2 los
-// fija tras caracterizar el TSOP en placa. VERIFICAR.
+// Símbolos BugBeam (§3.4 del plan), distancia de pulso: el bit se decide por
+// el periodo marca + espacio, que el TSOP respeta aunque alargue o acorte la
+// marca. Valores iniciales: F3.2 los fija tras caracterizar el TSOP en placa
+// (la consola permite cambiarlos sin reflashear: `ir timing`). VERIFICAR.
 constexpr uint16_t BEAM_LEADER_MARK_US = 2400;
 constexpr uint16_t BEAM_LEADER_SPACE_US = 1200;
 constexpr uint16_t BEAM_BIT_MARK_US = 350;
 constexpr uint16_t BEAM_ZERO_SPACE_US = 400;
 constexpr uint16_t BEAM_ONE_SPACE_US = 1100;
-// Umbrales de decodificación (a medio camino entre los símbolos).
-constexpr uint16_t BEAM_LEADER_MIN_MARK_US = 1800;
-constexpr uint16_t BEAM_ONE_MIN_SPACE_US = 750;
-// El TSOP necesita ráfagas de >= 10 ciclos (~280 µs a 36 kHz): algo mucho
-// más corto es ruido (útil para evaluar la falta de C24, H-7).
-constexpr uint16_t GLITCH_MAX_US = 150;
+constexpr size_t BEAM_MAX_PAYLOAD = 96; // Bytes de datos por trama
+
+// Sesión de intercambio (services/ir_session, §3.4).
+constexpr uint32_t PORT_ACTIVE_MS = 10 * 60 * 1000; // "Puerto IR activo"
+constexpr uint32_t SEARCH_MS = 20000; // "Buscando…" antes de rendirse
+// De la respuesta al HELLO al final. El borrador de §3.4 decía 5 s y 3
+// reintentos; en la simulación de la sesión 13 (canal con 20 % de tramas
+// perdidas) 8 s y 5 reintentos suben el éxito de 98 % a 100 %. Un intercambio
+// sin pérdidas dura ~1.45 s.
+constexpr uint32_t SESSION_MS = 8000;
+// Espera a que EMPIECE la respuesta tras transmitir; mientras llega una
+// trama la espera se alarga, así que no depende del largo de la respuesta.
+constexpr uint32_t REPLY_MS = 150;
+// Quien responde solo contesta (no reintenta por su cuenta): tras su última
+// trama espera esto a que el otro repita; cubre REPLY_MS + BACKOFF_MAX_MS.
+constexpr uint32_t LINGER_MS = 600;
+constexpr uint8_t RETRIES = 5; // Repeticiones de la estampa sin respuesta
+constexpr uint32_t BACKOFF_MIN_MS = 50;
+constexpr uint32_t BACKOFF_MAX_MS = 200;
+// Respuesta a un HELLO tras 0-ANSWER_JITTER_MS al azar: si hay varios puertos
+// activos cerca, contesta el primero y los demás lo oyen y se callan.
+constexpr uint32_t ANSWER_JITTER_MS = 40;
 } // namespace ir
 
 // ---------------------------------------------------------------------------
@@ -206,7 +235,7 @@ constexpr size_t COMMAND_MAX = 64; // Longitud máxima de un comando
 // consola descarta lo que llegue en este lapso. Los scripts deben esperarlo
 // tras abrir el puerto.
 constexpr uint32_t HOST_CONNECT_GUARD_MS = 200;
-constexpr size_t MAX_MODULES = 10; // Resultados de init() que guarda `info`
+constexpr size_t MAX_MODULES = 12; // Resultados de init() que guarda `info`
 constexpr uint32_t BUTTON_TEST_MS = 30000;
 constexpr uint32_t LED_STEP_MS = 400;
 constexpr uint32_t FX_DEMO_STEP_MS = 3000; // Duración de cada efecto en bucle
@@ -225,7 +254,21 @@ constexpr uint32_t EPD_REFRESH_MIN_MS = 300;
 constexpr uint32_t EPD_REFRESH_MAX_MS = 4000;
 constexpr uint32_t IR_RX_TEST_MS = 20000;
 constexpr uint32_t IR_TX_FRAMES = 20;
-constexpr uint32_t IR_TX_PERIOD_MS = 250;
+constexpr uint32_t IR_TX_PERIOD_MS = 250; // Silencio entre tramas de irtx
+constexpr size_t IR_PING_BYTES = 16;      // Payload de las tramas de prueba
+// `irloop`: tramas por el lazo TX -> RX (puente IO18-IO17 en el DevKit o
+// reflejo en la PCB). Error de tiempo tolerado por duración: latencia de la
+// ISR + filtro.
+constexpr uint32_t IR_LOOP_FRAMES = 50;
+constexpr uint32_t IR_LOOP_TIMEOUT_MS = 2000; // Por trama
+constexpr uint16_t IR_TIMING_TOL_US = 40;
+// `irx`: intercambios completos contra el par virtual del lazo. Criterio de
+// F3: < 3 s por intercambio en ambos sentidos.
+constexpr uint32_t IR_XCHG_RUNS = 10;
+constexpr uint32_t IR_XCHG_MAX_MS = 3000;
+// `ircar`: marca continua contada con el PCNT en el pin del LED.
+constexpr uint32_t IR_CARRIER_MARK_US = 30000;
+constexpr uint32_t IR_CARRIER_TOL_PERMIL = 10; // ±1 %
 // `oled`: la SSD1306 de cfg::oled. Pantalla completa antes del tablero.
 constexpr uint32_t OLED_STEP_MS = 1000;
 // Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este

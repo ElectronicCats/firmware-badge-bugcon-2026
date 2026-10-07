@@ -26,6 +26,12 @@ enum class EventType : uint8_t {
 
   // Infrarrojo. value = número de duraciones capturadas en la trama.
   IrFrameReceived,
+  // El transmisor IR terminó de enviar. value = tiempo en el aire en ms.
+  IrTxDone,
+  // services/ir_link cambió de estado (puerto, búsqueda, intercambio).
+  // source = ir_session::State nuevo; value = ir_session::Result si con este
+  // cambio terminó un intercambio, 0 (Result::None) si no.
+  IrLinkChanged,
 
   // E-paper. value = duración del refresco en ms.
   DisplayRefreshDone,

@@ -8,9 +8,11 @@
 #include <SPI.h>
 #include <Wire.h>
 #include <dirent.h>
+#include <driver/pulse_cnt.h>
 #include <esp_mac.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
+#include <esp_random.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
 #include <hal/usb_serial_jtag_ll.h>
@@ -24,11 +26,11 @@
 #include "../peripherals/buttons.h"
 #include "../peripherals/epaper.h"
 #include "../peripherals/ir_receiver.h"
-#include "../peripherals/ir_transmitter.h"
 #include "../peripherals/leds.h"
 #include "../peripherals/oled.h"
 #include "../sensors/accelerometer.h"
 #include "../services/card.h"
+#include "../services/ir_link.h"
 #include "../services/storage.h"
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
@@ -40,7 +42,8 @@ namespace bc = cfg::bringup;
 
 // Bloques en el orden de F1.2; OLED es opcional (SAO o módulo del DevKit).
 // PART revisa la tabla de particiones grabada y FS el almacenamiento (F2.8).
-// FX es la demo de ui/led_fx (F2.7).
+// FX es la demo de ui/led_fx (F2.7). IRLOOP, IRX e IRCAR son del enlace IR
+// (F3): lazo TX -> RX, intercambio completo contra el par virtual y portadora.
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
 enum Test : uint8_t {
   NONE,
@@ -56,23 +59,22 @@ enum Test : uint8_t {
   PART,
   FS,
   FX,
+  IRLOOP,
+  IRX,
+  IRCAR,
   PWR
 };
-constexpr const char *NAMES[] = {"-",    "btn", "led",  "acc",  "i2c",
-                                 "bus",  "epd", "irrx", "irtx", "oled",
-                                 "part", "fs",  "fx",   "pwr"};
+constexpr const char *NAMES[] = {
+    "-",    "btn",  "led", "acc", "i2c",    "bus", "epd",   "irrx", "irtx",
+    "oled", "part", "fs",  "fx",  "irloop", "irx", "ircar", "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
 Result results[PWR] = {};
 
-constexpr size_t MAX_ARGS = 5;
+constexpr size_t MAX_ARGS = 8; // `ir timing` lleva 5 números
 constexpr size_t BUTTON_COUNT = static_cast<size_t>(buttons::Id::Count);
 constexpr uint8_t ALL_BUTTONS = (1u << BUTTON_COUNT) - 1;
-
-// Trama de prueba IR: líder + 16 bits (seq, ~seq) + marca final.
-constexpr size_t BEAM_TEST_BITS = 16;
-constexpr size_t BEAM_TEST_LENGTH = 2 + 2 * BEAM_TEST_BITS + 1;
 
 constexpr leds::Color OFF = {0, 0, 0};
 constexpr leds::Color GREEN = {0, 255, 0};
@@ -104,10 +106,32 @@ constexpr const char *HELP =
     "                    verificar con el ACK de otro dispositivo (sin "
     "LIS2DH)\r\n"
     "  epd               BUSY/RST, test pattern y duración del refresco\r\n"
-    "  irrx [s]          escucha IR s segundos (20): tramas, ruido, "
-    "pérdidas\r\n"
-    "  irtx [n]          envía n tramas de prueba (20) para 'irrx' en otro "
-    "badge\r\n"
+    "  irrx [s]          escucha IR s segundos (20): tramas BugBeam, CRC, "
+    "pérdidas,\r\n"
+    "                    glitches y otros controles\r\n"
+    "  sniff [s]         como irrx, con el volcado crudo de cada trama (us)\r\n"
+    "  irtx [n] [B]      envía n tramas PING (20) de B bytes (16) para 'irrx' "
+    "en\r\n"
+    "                    otro badge\r\n"
+    "  irloop [n] [B]    n tramas (50) por el lazo TX->RX: contenido y "
+    "tiempos.\r\n"
+    "                    DevKit: puente IO18-IO17 y 'ir carrier 0'\r\n"
+    "  irx [n]           n intercambios completos (10) contra el par virtual "
+    "'Eco'\r\n"
+    "                    por el lazo, alternando quién busca; mide la "
+    "duración\r\n"
+    "  ircar [hz]        mide la portadora (36000) en el pin del LED con el "
+    "PCNT\r\n"
+    "  ir                estado del enlace IR y contadores\r\n"
+    "  ir port <0|1>     puerto IR activo (10 min)\r\n"
+    "  ir send|cancel    busca otro badge e intercambia / cancela\r\n"
+    "  ir loop <0|1>     lazo con el par virtual 'Eco' (probar la UI con un\r\n"
+    "                    solo badge: A+B en el gafete intercambia con Eco)\r\n"
+    "  ir echo           con 'ir loop 1': Eco busca (probar el puerto "
+    "activo)\r\n"
+    "  ir carrier <hz>   portadora (0 = sin portadora, para el puente)\r\n"
+    "  ir timing [lm ls m s0 s1] tiempos de símbolo en us (F3.2); sin\r\n"
+    "                    números vuelve a los de badge_config.h\r\n"
     "  part              tabla de particiones, uso de NVS y de LittleFS\r\n"
     "  fs                archivos de LittleFS\r\n"
     "  fs test [n]       n ciclos (100) de guardar/leer/verificar + NVS\r\n"
@@ -126,7 +150,7 @@ constexpr const char *HELP =
     "  ui time <h> <m>   hora de la barra de estado\r\n"
     "  ui shot           captura de la pantalla en hex (tools/ui_shot.py)\r\n"
     "  key <botón> [ms]  simula up|down|left|right|a|b|boot; ms >= 800 =\r\n"
-    "                    pulsación larga\r\n"
+    "                    pulsación larga; 'key a+b' = A y B juntos\r\n"
     "  card              mi estampa (gafete) y el catálogo de selecciones y\r\n"
     "                    posiciones\r\n"
     "  card nick <texto> nickname (hasta 16 B de UTF-8, admite espacios)\r\n"
@@ -182,15 +206,31 @@ uint8_t busProbeAddr = 0; // 0 = verificar registros del LIS2DH
 uint8_t epdFrame[epaper::frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT)];
 int32_t refreshMs = -1;
 
-// irrx / irtx
+// irrx / irtx / sniff / irloop / irx / ircar
 uint32_t irFrames = 0;
-uint32_t irValid = 0;
+uint32_t irBeam = 0; // Tramas BugBeam válidas (irrx, irloop) o intercambios ok
+uint32_t irBadCrc = 0;
 uint32_t irLost = 0;
-uint32_t irGlitches = 0;
+uint32_t irGlitchesAtStart = 0;
 int16_t irLastSeq = -1;
+bool irSniff = false;
 uint32_t irTarget = 0;
 uint32_t irSent = 0;
 uint32_t irSentAt = 0;
+size_t irBytes = 0;
+bool irWaiting = false; // irloop: trama en el lazo; irx: intercambio en curso
+ir_frame::Frame irExpected = {};
+uint16_t irExpectedDurations[ir_frame::MAX_DURATIONS];
+uint16_t irMaxMarkErr = 0;
+uint16_t irMaxSpaceErr = 0;
+uint32_t irMaxMs = 0;
+uint32_t irSumMs = 0;
+uint32_t irSessionsBefore = 0;
+bool irPreviousPort = false;
+uint32_t irCarrierHz = 0;
+uint32_t irPreviousCarrier = 0;
+pcnt_unit_handle_t pcntUnit = nullptr;
+pcnt_channel_handle_t pcntChannel = nullptr;
 
 // pwr
 bool pwrDeep = false;
@@ -211,7 +251,7 @@ void start(Test test, uint32_t timeout) {
 bool expired() { return millis() - startedAt >= timeoutMs; }
 
 void finish(bool pass, const char *fmt, ...) {
-  char detail[96];
+  char detail[128];
   va_list args;
   va_start(args, fmt);
   vsnprintf(detail, sizeof(detail), fmt, args);
@@ -724,95 +764,427 @@ void updateEpaper() {
   }
 }
 
-// --- irrx / irtx -------------------------------------------------------------
-size_t buildBeamTest(uint8_t seq, uint16_t *out) {
-  const uint16_t value = (seq << 8) | static_cast<uint8_t>(~seq);
-  size_t n = 0;
-  out[n++] = cfg::ir::BEAM_LEADER_MARK_US;
-  out[n++] = cfg::ir::BEAM_LEADER_SPACE_US;
-  for (int bit = BEAM_TEST_BITS - 1; bit >= 0; --bit) {
-    out[n++] = cfg::ir::BEAM_BIT_MARK_US;
-    out[n++] = (value >> bit) & 1 ? cfg::ir::BEAM_ONE_SPACE_US
-                                  : cfg::ir::BEAM_ZERO_SPACE_US;
+// --- IR: irrx / irtx / sniff / irloop / irx / ircar / ir --------------------
+// Todo pasa por services/ir_link (sin eco propio, escucha antes de hablar).
+// Las tramas de prueba son BugBeam de tipo PING: irrx en otro badge verifica
+// el CRC y cuenta las perdidas por el seq.
+ir_frame::Frame pingFrame(uint8_t seq, size_t bytes, bool randomData) {
+  ir_frame::Frame frame = {};
+  frame.type = ir_frame::Type::Ping;
+  frame.seq = seq;
+  frame.length = static_cast<uint8_t>(bytes);
+  for (size_t i = 0; i < bytes; ++i) {
+    frame.payload[i] = randomData ? static_cast<uint8_t>(esp_random())
+                                  : static_cast<uint8_t>(seq * 31 + i * 7);
   }
-  out[n++] = cfg::ir::BEAM_BIT_MARK_US;
-  return n;
+  return frame;
 }
 
-// Número de secuencia de una trama de prueba válida, o -1.
-int decodeBeamTest(const uint16_t *d, size_t n) {
-  if (n != BEAM_TEST_LENGTH || d[0] < cfg::ir::BEAM_LEADER_MIN_MARK_US) {
-    return -1;
+void printDurations(const uint16_t *d, size_t n, size_t limit) {
+  for (size_t i = 0; i < n && i < limit; ++i) {
+    Serial.printf("%s%u", i % 16 == 0 && i > 0 ? "\r\n   " : " ", d[i]);
   }
-  uint16_t value = 0;
-  for (size_t bit = 0; bit < BEAM_TEST_BITS; ++bit) {
-    value = (value << 1) | (d[3 + 2 * bit] >= cfg::ir::BEAM_ONE_MIN_SPACE_US);
-  }
-  const uint8_t seq = value >> 8;
-  return static_cast<uint8_t>(value) == static_cast<uint8_t>(~seq) ? seq : -1;
+  Serial.println(n > limit ? " ..." : "");
 }
 
-void startIrRx(uint32_t seconds) {
-  irFrames = irValid = irLost = irGlitches = 0;
+void startIrRx(uint32_t seconds, bool sniff) {
+  irFrames = irBeam = irBadCrc = irLost = 0;
   irLastSeq = -1;
-  Serial.printf(
-      "Escuchando IR %lu s (control remoto o 'irtx' en otro badge)\r\n",
-      static_cast<unsigned long>(seconds));
+  irSniff = sniff;
+  irGlitchesAtStart = ir_receiver::stats().glitches;
+  Serial.printf("Escuchando IR %lu s (control remoto o 'irtx' en otro badge)"
+                "%s\r\n",
+                static_cast<unsigned long>(seconds),
+                sniff ? "; volcado crudo en us (marca espacio ...)" : "");
   start(IRRX, seconds * 1000);
 }
 
 void finishIrRx() {
-  finish(irFrames > 0, "tramas=%lu validas=%lu perdidas=%lu ruido=%lu",
-         static_cast<unsigned long>(irFrames),
-         static_cast<unsigned long>(irValid),
-         static_cast<unsigned long>(irLost),
-         static_cast<unsigned long>(irGlitches));
+  finish(
+      irFrames > 0,
+      "tramas=%lu beam=%lu crc=%lu perdidas=%lu otras=%lu glitches=%lu",
+      static_cast<unsigned long>(irFrames), static_cast<unsigned long>(irBeam),
+      static_cast<unsigned long>(irBadCrc), static_cast<unsigned long>(irLost),
+      static_cast<unsigned long>(irFrames - irBeam - irBadCrc),
+      static_cast<unsigned long>(ir_receiver::stats().glitches -
+                                 irGlitchesAtStart));
 }
 
-void onIrFrameInTest(const uint16_t *d, size_t n) {
+void onIrFrameInRx(const uint16_t *d, size_t n, ir_frame::Status status,
+                   const ir_frame::Frame &frame) {
   ++irFrames;
-  for (size_t i = 0; i < n; ++i) {
-    irGlitches += d[i] < cfg::ir::GLITCH_MAX_US;
+  if (status == ir_frame::Status::Ok) {
+    ++irBeam;
+    if (frame.type == ir_frame::Type::Ping) {
+      // irtx empieza en 0: las secuencias saltadas son tramas perdidas.
+      irLost += static_cast<uint8_t>(frame.seq - irLastSeq - 1);
+      irLastSeq = frame.seq;
+    }
+    Serial.printf("  BEAM %s seq=%u len=%u lider=%u/%u us\r\n",
+                  ir_frame::typeName(frame.type), frame.seq, frame.length, d[0],
+                  d[1]);
+  } else {
+    irBadCrc += status == ir_frame::Status::BadCrc;
+    Serial.printf("  %s n=%u:", ir_frame::statusName(status),
+                  static_cast<unsigned>(n));
+    printDurations(d, n, 16);
   }
-  const int seq = decodeBeamTest(d, n);
-  if (seq >= 0) {
-    // irtx empieza en 0: las secuencias saltadas son tramas perdidas.
-    irLost += static_cast<uint8_t>(seq - irLastSeq - 1);
-    irLastSeq = seq;
-    ++irValid;
-    Serial.printf("  BEAM seq=%d lider=%u/%u us\r\n", seq, d[0], d[1]);
-    return;
+  if (irSniff) {
+    Serial.printf("RAW %u", static_cast<unsigned>(n));
+    printDurations(d, n, cfg::ir::MAX_PULSES);
   }
-  Serial.printf("  trama n=%u:", static_cast<unsigned>(n));
-  for (size_t i = 0; i < n && i < 16; ++i) {
-    Serial.printf(" %u", d[i]);
-  }
-  Serial.println(n > 16 ? " ..." : "");
 }
 
-void startIrTx(uint32_t frames) {
+void startIrTx(uint32_t frames, size_t bytes) {
   irTarget = frames;
+  irBytes = bytes;
   irSent = 0;
   irSentAt = millis() - bc::IR_TX_PERIOD_MS; // Primera trama de inmediato
   start(IRTX, 0);
 }
 
 void updateIrTx() {
+  if (ir_link::transmitting()) {
+    irSentAt = millis(); // El silencio entre tramas cuenta desde el final
+    return;
+  }
   if (millis() - irSentAt < bc::IR_TX_PERIOD_MS) {
     return;
   }
-  irSentAt = millis();
-  uint16_t frame[BEAM_TEST_LENGTH];
-  const size_t length = buildBeamTest(static_cast<uint8_t>(irSent), frame);
-  ir_receiver::setEnabled(false); // Sin eco propio
-  const bool ok = ir_transmitter::sendRaw(frame, length);
-  ir_receiver::setEnabled(true);
-  if (!ok) {
-    finish(false, "LEDC no inicializado");
-  } else if (++irSent >= irTarget) {
-    finish(true, "enviadas=%lu (compara con 'irrx' del receptor)",
-           static_cast<unsigned long>(irSent));
+  if (irSent >= irTarget) {
+    const ir_link::Stats s = ir_link::stats();
+    finish(true,
+           "enviadas=%lu aire=%lums envio_max=%luus (compara con "
+           "'irrx' del receptor)",
+           static_cast<unsigned long>(irSent),
+           static_cast<unsigned long>(s.lastAirtimeMs),
+           static_cast<unsigned long>(s.maxSendUs));
+    return;
   }
+  if (!ir_link::sendFrame(pingFrame(irSent, irBytes, false))) {
+    finish(false, "el transmisor no aceptó la trama %lu",
+           static_cast<unsigned long>(irSent));
+    return;
+  }
+  ++irSent;
+}
+
+// irloop: cada trama sale por el LED y vuelve por el RX (puente IO18 -> IO17
+// en el DevKit con 'ir carrier 0'; reflejo con portadora en la PCB). Se
+// compara contenido y tiempos contra lo enviado.
+void startIrLoop(uint32_t frames, size_t bytes) {
+  irTarget = frames;
+  irBytes = bytes;
+  irSent = irBeam = irBadCrc = 0;
+  irMaxMarkErr = irMaxSpaceErr = 0;
+  irWaiting = false;
+  ir_link::setLoopback(true, false);
+  Serial.printf("Lazo IR: %lu tramas de %u B, portadora %lu Hz\r\n",
+                static_cast<unsigned long>(frames),
+                static_cast<unsigned>(bytes),
+                static_cast<unsigned long>(ir_link::carrier()));
+  start(IRLOOP, 0);
+}
+
+void finishIrLoop(bool cancelled) {
+  ir_link::setLoopback(false, false);
+  const ir_link::Stats s = ir_link::stats();
+  const bool pass = !cancelled && irBeam == irTarget &&
+                    irMaxMarkErr <= bc::IR_TIMING_TOL_US &&
+                    irMaxSpaceErr <= bc::IR_TIMING_TOL_US;
+  finish(pass,
+         "ok=%lu/%lu crc=%lu err_marca=%uus err_espacio=%uus aire=%lums "
+         "envio_max=%luus%s",
+         static_cast<unsigned long>(irBeam),
+         static_cast<unsigned long>(irTarget),
+         static_cast<unsigned long>(irBadCrc), irMaxMarkErr, irMaxSpaceErr,
+         static_cast<unsigned long>(s.lastAirtimeMs),
+         static_cast<unsigned long>(s.maxSendUs),
+         irBeam == 0 && ir_link::carrier() != 0
+             ? " (en el DevKit con puente: 'ir carrier 0')"
+             : "");
+}
+
+void onIrFrameInLoop(const uint16_t *d, size_t n, ir_frame::Status status,
+                     const ir_frame::Frame &frame) {
+  if (!irWaiting) {
+    return;
+  }
+  irWaiting = false;
+  const size_t expected =
+      ir_frame::encode(irExpected, ir_link::timing(), irExpectedDurations,
+                       ir_frame::MAX_DURATIONS);
+  if (status == ir_frame::Status::Ok && frame.seq == irExpected.seq &&
+      frame.length == irExpected.length &&
+      memcmp(frame.payload, irExpected.payload, frame.length) == 0) {
+    ++irBeam;
+  } else {
+    irBadCrc += 1;
+    Serial.printf("  trama %u: %s n=%u (esperadas %u)\r\n", irExpected.seq,
+                  ir_frame::statusName(status), static_cast<unsigned>(n),
+                  static_cast<unsigned>(expected));
+  }
+  for (size_t i = 0; i < n && i < expected; ++i) {
+    const uint16_t err = abs(static_cast<int>(d[i]) - irExpectedDurations[i]);
+    uint16_t &worst = i % 2 == 0 ? irMaxMarkErr : irMaxSpaceErr;
+    worst = max(worst, err);
+  }
+}
+
+void updateIrLoop() {
+  if (irWaiting) {
+    if (millis() - irSentAt > bc::IR_LOOP_TIMEOUT_MS) {
+      irWaiting = false;
+      ++irBadCrc;
+      Serial.printf("  trama %u: no regresó\r\n", irExpected.seq);
+    }
+    return;
+  }
+  if (ir_link::transmitting()) {
+    return;
+  }
+  if (irSent >= irTarget) {
+    finishIrLoop(false);
+    return;
+  }
+  irExpected = pingFrame(irSent, irBytes, true);
+  if (!ir_link::sendFrame(irExpected)) {
+    return; // Canal ocupado: se reintenta en la siguiente vuelta
+  }
+  ++irSent;
+  irSentAt = millis();
+  irWaiting = true;
+}
+
+// irx: intercambios completos contra el par virtual "Eco" por el lazo. Los
+// papeles se alternan: en los pares busco yo; en los nones busca "Eco" y yo
+// contesto con el puerto activo.
+uint32_t sessionsDone() {
+  const ir_link::Stats s = ir_link::stats();
+  return s.sessionsOk + s.sessionsFailed;
+}
+
+void startIrExchange(uint32_t runs) {
+  irTarget = runs;
+  irSent = irBeam = 0;
+  irMaxMs = 0;
+  irSumMs = 0;
+  irWaiting = false;
+  irSentAt = millis() - cfg::ir::LINGER_MS - bc::IR_TX_PERIOD_MS;
+  irPreviousPort = ir_link::portActive();
+  ir_link::setLoopback(true, true);
+  Serial.printf("Intercambio por el lazo contra 'Eco': %lu veces\r\n",
+                static_cast<unsigned long>(runs));
+  start(IRX, 0);
+}
+
+void finishIrExchange(bool cancelled) {
+  ir_link::cancel();
+  ir_link::setLoopback(false, false);
+  ir_link::setPort(irPreviousPort);
+  const bool pass =
+      !cancelled && irBeam == irTarget && irMaxMs < bc::IR_XCHG_MAX_MS;
+  finish(pass, "ok=%lu/%lu prom=%lums max=%lums (meta < %lu ms)",
+         static_cast<unsigned long>(irBeam),
+         static_cast<unsigned long>(irTarget),
+         static_cast<unsigned long>(irBeam ? irSumMs / irBeam : 0),
+         static_cast<unsigned long>(irMaxMs),
+         static_cast<unsigned long>(bc::IR_XCHG_MAX_MS));
+}
+
+void updateIrExchange() {
+  if (irWaiting) {
+    const uint32_t limit =
+        cfg::ir::SEARCH_MS + cfg::ir::SESSION_MS + bc::IR_LOOP_TIMEOUT_MS;
+    if (sessionsDone() == irSessionsBefore && millis() - irSentAt < limit) {
+      return; // Sigue (las canceladas no cuentan: no hay)
+    }
+    irWaiting = false;
+    irSentAt = millis();
+    const ir_session::Result result = ir_link::result();
+    const ir_session::Peer &peer = ir_link::peer();
+    const uint32_t ms = ir_link::lastExchangeMs();
+    const bool ok = result == ir_session::Result::Ok &&
+                    strncmp(peer.card.nickname, "Eco", 3) == 0 &&
+                    peer.confirmed;
+    if (ok) {
+      ++irBeam;
+      irSumMs += ms;
+      irMaxMs = max(irMaxMs, ms);
+    }
+    Serial.printf("  %lu %s: %s %lu ms par=\"%.16s\" no=%u confirmado=%d\r\n",
+                  static_cast<unsigned long>(irSent),
+                  irSent % 2 == 1 ? "busco" : "contesto",
+                  ir_session::resultName(result),
+                  static_cast<unsigned long>(ms), peer.card.nickname,
+                  peer.card.badgeNo, peer.confirmed);
+    return;
+  }
+  if (irSent >= irTarget) {
+    finishIrExchange(false);
+    return;
+  }
+  // Una pausa entre intercambios para que el que contestó termine de esperar.
+  if (millis() - irSentAt < cfg::ir::LINGER_MS + bc::IR_TX_PERIOD_MS) {
+    return;
+  }
+  irSessionsBefore = sessionsDone();
+  const bool iSearch = irSent % 2 == 0;
+  ir_link::setPort(!iSearch);
+  if (!(iSearch ? ir_link::startExchange() : ir_link::echoSearch())) {
+    finishIrExchange(true);
+    return;
+  }
+  ++irSent;
+  irSentAt = millis();
+  irWaiting = true;
+}
+
+// ircar: el PCNT cuenta los flancos de subida en el pin del LED (entrada del
+// pad, sirve también en la PCB) durante una marca larga.
+void pcntRelease() {
+  if (pcntUnit != nullptr) {
+    pcnt_unit_stop(pcntUnit);
+    pcnt_unit_disable(pcntUnit);
+  }
+  if (pcntChannel != nullptr) {
+    pcnt_del_channel(pcntChannel);
+  }
+  if (pcntUnit != nullptr) {
+    pcnt_del_unit(pcntUnit);
+  }
+  pcntChannel = nullptr;
+  pcntUnit = nullptr;
+}
+
+void startIrCarrier(uint32_t hz) {
+  irPreviousCarrier = ir_link::carrier();
+  irCarrierHz = hz;
+  pcnt_unit_config_t unitConfig = {};
+  unitConfig.low_limit = -1;
+  unitConfig.high_limit = INT16_MAX;
+  pcnt_chan_config_t channelConfig = {};
+  channelConfig.edge_gpio_num = cfg::pins::IR_TX;
+  channelConfig.level_gpio_num = -1;
+  const uint16_t mark[] = {static_cast<uint16_t>(bc::IR_CARRIER_MARK_US)};
+  start(IRCAR, 1000);
+  if (pcnt_new_unit(&unitConfig, &pcntUnit) != ESP_OK ||
+      pcnt_new_channel(pcntUnit, &channelConfig, &pcntChannel) != ESP_OK ||
+      pcnt_channel_set_edge_action(pcntChannel,
+                                   PCNT_CHANNEL_EDGE_ACTION_INCREASE,
+                                   PCNT_CHANNEL_EDGE_ACTION_HOLD) != ESP_OK ||
+      pcnt_unit_enable(pcntUnit) != ESP_OK ||
+      pcnt_unit_clear_count(pcntUnit) != ESP_OK ||
+      pcnt_unit_start(pcntUnit) != ESP_OK) {
+    pcntRelease();
+    finish(false, "no se pudo configurar el PCNT");
+    return;
+  }
+  if (!ir_link::setCarrier(hz) || !ir_link::sendRaw(mark, 1)) {
+    pcntRelease();
+    ir_link::setCarrier(irPreviousCarrier);
+    finish(false, "el transmisor está ocupado");
+  }
+}
+
+void updateIrCarrier() {
+  if (ir_link::transmitting() && !expired()) {
+    return;
+  }
+  int edges = 0;
+  pcnt_unit_get_count(pcntUnit, &edges);
+  pcntRelease();
+  ir_link::setCarrier(irPreviousCarrier);
+  const uint32_t expected =
+      static_cast<uint64_t>(irCarrierHz) * bc::IR_CARRIER_MARK_US / 1000000;
+  const uint32_t measured =
+      static_cast<uint64_t>(edges) * 1000000 / bc::IR_CARRIER_MARK_US;
+  const uint32_t errPermil =
+      expected ? abs(edges - static_cast<int>(expected)) * 1000 / expected : 0;
+  finish(expected > 0 && errPermil <= bc::IR_CARRIER_TOL_PERMIL,
+         "pedida=%luHz medida=%luHz flancos=%d/%lu error=%lu.%lu%%",
+         static_cast<unsigned long>(irCarrierHz),
+         static_cast<unsigned long>(measured), edges,
+         static_cast<unsigned long>(expected),
+         static_cast<unsigned long>(errPermil / 10),
+         static_cast<unsigned long>(errPermil % 10));
+}
+
+void onIrFrameInTest(const uint16_t *d, size_t n, ir_frame::Status status,
+                     const ir_frame::Frame &frame) {
+  if (active == IRRX) {
+    onIrFrameInRx(d, n, status, frame);
+  } else if (active == IRLOOP) {
+    onIrFrameInLoop(d, n, status, frame);
+  }
+}
+
+// `ir`: estado y ajustes del enlace (F3).
+void printIrStatus() {
+  const ir_link::Stats s = ir_link::stats();
+  const ir_frame::Timing &t = ir_link::timing();
+  const ir_session::Peer &peer = ir_link::peer();
+  Serial.printf(
+      "IR estado=%s puerto=%d (%lus) lazo=%d portadora=%luHz "
+      "tiempos=%u/%u/%u/%u/%u ultimo=%s %lums par=\"%.16s\" no=%u\r\n",
+      ir_session::stateName(ir_link::state()), ir_link::portActive(),
+      static_cast<unsigned long>(ir_link::portRemainingMs() / 1000),
+      ir_link::loopback(), static_cast<unsigned long>(ir_link::carrier()),
+      t.leaderMark, t.leaderSpace, t.mark, t.zeroSpace, t.oneSpace,
+      ir_session::resultName(ir_link::result()),
+      static_cast<unsigned long>(ir_link::lastExchangeMs()), peer.card.nickname,
+      peer.card.badgeNo);
+  Serial.printf("IRSTAT tx=%lu rx=%lu ok=%lu crc=%lu len=%lu otras=%lu "
+                "glitches=%lu desbordes=%lu sesiones_ok=%lu fallidas=%lu "
+                "envio_max=%luus\r\n",
+                static_cast<unsigned long>(s.framesTx),
+                static_cast<unsigned long>(s.framesRx),
+                static_cast<unsigned long>(s.framesOk),
+                static_cast<unsigned long>(s.badCrc),
+                static_cast<unsigned long>(s.badLength),
+                static_cast<unsigned long>(s.notBeam),
+                static_cast<unsigned long>(ir_receiver::stats().glitches),
+                static_cast<unsigned long>(ir_receiver::stats().overflows),
+                static_cast<unsigned long>(s.sessionsOk),
+                static_cast<unsigned long>(s.sessionsFailed),
+                static_cast<unsigned long>(s.maxSendUs));
+}
+
+void runIr(const char *mode, size_t argc, const long *numbers) {
+  bool ok = true;
+  if (argc == 1) {
+    printIrStatus();
+    return;
+  } else if (strcmp(mode, "port") == 0 && argc == 3) {
+    ir_link::setPort(numbers[2] != 0);
+  } else if (strcmp(mode, "send") == 0 && argc == 2) {
+    ok = ir_link::startExchange();
+  } else if (strcmp(mode, "cancel") == 0 && argc == 2) {
+    ir_link::cancel();
+  } else if (strcmp(mode, "loop") == 0 && argc == 3) {
+    ir_link::setLoopback(numbers[2] != 0, numbers[2] != 0);
+  } else if (strcmp(mode, "echo") == 0 && argc == 2) {
+    ok = ir_link::echoSearch();
+  } else if (strcmp(mode, "carrier") == 0 && argc == 3) {
+    ok = numbers[2] >= 0 && numbers[2] <= 100000 &&
+         ir_link::setCarrier(numbers[2]);
+  } else if (strcmp(mode, "timing") == 0 && argc == 7) {
+    ir_frame::Timing t = {};
+    uint16_t *fields[] = {&t.leaderMark, &t.leaderSpace, &t.mark, &t.zeroSpace,
+                          &t.oneSpace};
+    for (size_t i = 0; i < 5; ++i) {
+      ok = ok && numbers[2 + i] > 0 && numbers[2 + i] <= 20000;
+      *fields[i] = static_cast<uint16_t>(numbers[2 + i]);
+    }
+    ok = ok && ir_link::setTiming(t);
+  } else if (strcmp(mode, "timing") == 0 && argc == 2) {
+    ok = ir_link::setTiming(ir_frame::DEFAULT_TIMING);
+  } else {
+    Serial.println("ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
+                   "echo | carrier <hz> | timing [lm ls m s0 s1]]");
+    return;
+  }
+  Serial.println(ok ? "OK" : "ERR ocupado o valor no válido");
 }
 
 // --- pwr ---------------------------------------------------------------------
@@ -1234,6 +1606,17 @@ void runUi(const char *mode, size_t argc, long a, long b) {
 // Simula un botón: el evento sigue el mismo camino que uno real (bus de
 // eventos -> destello del LED -> app), así se prueba la UI por serie.
 void injectKey(const char *name, long ms) {
+  if (strcasecmp(name, "a+b") == 0) {
+    // A y B presionados a la vez (modo rápido IR del gafete).
+    const uint8_t a = static_cast<uint8_t>(buttons::Id::A);
+    const uint8_t b = static_cast<uint8_t>(buttons::Id::B);
+    event_bus::publish(EventType::ButtonPressed, a, 0);
+    event_bus::publish(EventType::ButtonPressed, b, 0);
+    event_bus::publish(EventType::ButtonReleased, b, ms);
+    event_bus::publish(EventType::ButtonReleased, a, ms);
+    Serial.println("OK");
+    return;
+  }
   for (size_t i = 0; i < BUTTON_COUNT; ++i) {
     if (strcasecmp(name, buttons::name(static_cast<buttons::Id>(i))) != 0) {
       continue;
@@ -1246,7 +1629,7 @@ void injectKey(const char *name, long ms) {
     Serial.println("OK");
     return;
   }
-  Serial.println("ERR uso: key up|down|left|right|a|b|boot [ms]");
+  Serial.println("ERR uso: key up|down|left|right|a|b|boot|a+b [ms]");
 }
 
 // --- card --------------------------------------------------------------------
@@ -1318,6 +1701,10 @@ void stop() {
     Serial.println("OK sin prueba en curso");
   } else if (active == IRRX) {
     finishIrRx(); // Las estadísticas parciales sí sirven
+  } else if (active == IRLOOP) {
+    finishIrLoop(true);
+  } else if (active == IRX) {
+    finishIrExchange(true);
   } else if (active == PWR) {
     active = NONE;
     Serial.println("OK sueño cancelado");
@@ -1375,8 +1762,8 @@ void handleLine(char *line) {
     return;
   }
 
-  // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`
-  // y `card`, el botón de `key`, `led off` y el texto de `card nick`.
+  // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
+  // `card` e `ir`, el botón de `key`, `led off` y el texto de `card nick`.
   long numbers[MAX_ARGS] = {};
   const bool isCardNick =
       strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0;
@@ -1385,6 +1772,7 @@ void handleLine(char *line) {
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
               strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
+              strcmp(cmd, "ir") == 0 ||
               (strcmp(cmd, "led") == 0 && argc == 2 &&
                strcmp(argv[1], "off") == 0)
           ? 2
@@ -1430,10 +1818,22 @@ void handleLine(char *line) {
              constrain(arg(2, 0), 0L, 0x7FL));
   } else if (strcmp(cmd, "epd") == 0) {
     startEpaper();
-  } else if (strcmp(cmd, "irrx") == 0) {
-    startIrRx(max(arg(1, bc::IR_RX_TEST_MS / 1000), 1L));
+  } else if (strcmp(cmd, "irrx") == 0 || strcmp(cmd, "sniff") == 0) {
+    startIrRx(max(arg(1, bc::IR_RX_TEST_MS / 1000), 1L), cmd[0] == 's');
   } else if (strcmp(cmd, "irtx") == 0) {
-    startIrTx(max(arg(1, bc::IR_TX_FRAMES), 1L));
+    startIrTx(max(arg(1, bc::IR_TX_FRAMES), 1L),
+              constrain(arg(2, bc::IR_PING_BYTES), 0L,
+                        static_cast<long>(ir_frame::MAX_PAYLOAD)));
+  } else if (strcmp(cmd, "irloop") == 0) {
+    startIrLoop(max(arg(1, bc::IR_LOOP_FRAMES), 1L),
+                constrain(arg(2, bc::IR_PING_BYTES), 0L,
+                          static_cast<long>(ir_frame::MAX_PAYLOAD)));
+  } else if (strcmp(cmd, "irx") == 0) {
+    startIrExchange(max(arg(1, bc::IR_XCHG_RUNS), 1L));
+  } else if (strcmp(cmd, "ircar") == 0) {
+    startIrCarrier(constrain(arg(1, cfg::ir::CARRIER_HZ), 1000L, 100000L));
+  } else if (strcmp(cmd, "ir") == 0) {
+    runIr(argc > 1 ? argv[1] : "", argc, numbers);
   } else if (strcmp(cmd, "part") == 0) {
     runPartitions();
   } else if (strcmp(cmd, "fs") == 0) {
@@ -1543,15 +1943,6 @@ void onMotion(const Event &, void *) {
   }
 }
 
-void onIrFrame(const Event &, void *) {
-  uint16_t durations[cfg::ir::MAX_PULSES];
-  // Siempre se lee: así el receptor libera su búfer para la siguiente trama.
-  const size_t length = ir_receiver::readFrame(durations, cfg::ir::MAX_PULSES);
-  if (active == IRRX && length > 0) {
-    onIrFrameInTest(durations, length);
-  }
-}
-
 void onDisplayDone(const Event &event, void *) {
   if (active == EPD) {
     refreshMs = event.value;
@@ -1590,6 +1981,15 @@ void updateTest() {
   case IRTX:
     updateIrTx();
     break;
+  case IRLOOP:
+    updateIrLoop();
+    break;
+  case IRX:
+    updateIrExchange();
+    break;
+  case IRCAR:
+    updateIrCarrier();
+    break;
   case OLED:
     updateOled();
     break;
@@ -1616,9 +2016,9 @@ void recordModule(const char *name, bool ok) {
 }
 
 bool init() {
+  ir_link::setObserver(onIrFrameInTest); // ir_link lee las tramas
   return event_bus::subscribe(EventType::ButtonPressed, onButtonPressed) &&
          event_bus::subscribe(EventType::MotionDetected, onMotion) &&
-         event_bus::subscribe(EventType::IrFrameReceived, onIrFrame) &&
          event_bus::subscribe(EventType::DisplayRefreshDone, onDisplayDone);
 }
 

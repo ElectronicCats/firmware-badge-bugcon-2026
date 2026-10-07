@@ -1,0 +1,107 @@
+/**
+ * @file ir_link.h
+ * @brief Enlace infrarrojo BugBeam (F3.3): une el transmisor, el receptor,
+ * las tramas (ir_frame) y la sesión de intercambio (ir_session).
+ *
+ * - Único dueño del IR: todo lo que se transmite pasa por aquí (también las
+ *   pruebas de la consola y, en F8, los códigos de TV).
+ * - Sin eco propio: el RX se apaga mientras se transmite y vuelve con
+ *   IrTxDone.
+ * - Escucha antes de hablar: no transmite mientras llega una trama
+ *   (ir_receiver::busy()); con el backoff al azar de ir_session reduce los
+ *   choques cuando hay varios badges intercambiando en la misma mesa.
+ * - Publica EventType::IrLinkChanged cuando cambia el estado (puerto,
+ *   búsqueda, intercambio) o termina un intercambio. No conoce la UI: la app
+ *   ir_share decide qué mostrar.
+ *
+ * Lazo (setLoopback): el RX sigue encendido mientras se transmite, así el
+ * badge recibe lo que manda (puente IO18 -> IO17 en el DevKit, o el reflejo
+ * del LED en la PCB). Con `echo`, un par virtual ("Eco") vive en el mismo
+ * badge: escucha (contesta a mis búsquedas) o busca (echoSearch) y cada
+ * trama que vuelve por el lazo le llega al que no la mandó. Sirve para medir
+ * intercambios completos y probar la UI con un solo badge (consola `irx`,
+ * `ir loop 1`).
+ *
+ * Energía (F4): el TSOP siempre está alimentado (sin gating, H-4); escuchar
+ * no cuesta más. Cuando exista services/power, una búsqueda o un intercambio
+ * en curso deben impedir el sueño (holdAwake).
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "ir_frame.h"
+#include "ir_session.h"
+
+namespace ir_link {
+
+/** Prepara la sesión con mi estampa y se suscribe a los eventos IR. */
+bool init();
+
+/** Puerto, esperas y transmisión. Registrar en el scheduler. */
+void update();
+
+// --- Intercambio de estampas ------------------------------------------------
+/** "Puerto IR activo" por cfg::ir::PORT_ACTIVE_MS (o lo apaga). */
+void setPort(bool active);
+bool portActive();
+uint32_t portRemainingMs();
+
+/** Empieza a buscar otro badge ("Enviar mi estampa"); false si ya hay una
+ * búsqueda o un intercambio en curso. */
+bool startExchange();
+void cancel();
+
+ir_session::State state();
+ir_session::Result result();
+/** La estampa (y el token) del otro en el último intercambio. */
+const ir_session::Peer &peer();
+uint32_t lastExchangeMs();
+
+// --- Diagnóstico (consola) --------------------------------------------------
+/**
+ * Recibe cada trama cruda con el resultado de decodificarla como BugBeam
+ * (`frame` solo es válida con Status::Ok). Base del sniffer (F3.7).
+ */
+using Observer = void (*)(const uint16_t *durations, size_t length,
+                          ir_frame::Status status,
+                          const ir_frame::Frame &frame);
+void setObserver(Observer observer);
+
+/** Transmite una trama suelta (PING); false si el IR está ocupado. */
+bool sendFrame(const ir_frame::Frame &frame);
+/** Transmite tiempos crudos (marca, espacio...); false si está ocupado. */
+bool sendRaw(const uint16_t *durationsUs, size_t length);
+/** Hay una transmisión en curso. */
+bool transmitting();
+
+void setLoopback(bool on, bool echo);
+bool loopback();
+/** Con el lazo y el par virtual: "Eco" busca (yo debo tener el puerto
+ * activo para contestar). */
+bool echoSearch();
+
+/** Portadora en Hz (0 = envolvente, para el puente del DevKit). */
+bool setCarrier(uint32_t hz);
+uint32_t carrier();
+
+/** Tiempos de los símbolos (F3.2); false si no son coherentes. */
+bool setTiming(const ir_frame::Timing &timing);
+const ir_frame::Timing &timing();
+
+struct Stats {
+  uint32_t framesTx;
+  uint32_t framesRx;  // Tramas crudas recibidas
+  uint32_t framesOk;  // Decodificadas como BugBeam con CRC correcto
+  uint32_t badCrc;    // Forma de BugBeam con bits corruptos
+  uint32_t badLength; // Forma de BugBeam cortada
+  uint32_t notBeam;   // Otros controles o ruido
+  uint32_t sessionsOk;
+  uint32_t sessionsFailed; // Sin contar las canceladas
+  uint32_t maxSendUs;      // Peor tiempo de ir_transmitter::send()
+  uint32_t lastAirtimeMs;  // De la última transmisión
+};
+Stats stats();
+
+} // namespace ir_link
