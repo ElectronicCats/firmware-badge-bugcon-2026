@@ -27,8 +27,9 @@ firmware/
     └── src/                          arduino-cli compila src/ de forma recursiva
         ├── apps/
         │   ├── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
+        │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: pantalla de reposo (provisional hasta F2.11)
-        │   ├── menu.h/.cpp           Menú principal en lista (provisional hasta F2.6)
+        │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
         ├── config/
         │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
@@ -48,6 +49,8 @@ firmware/
         │   └── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
+        │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
+        │   ├── icons.cpp             Arte de los iconos de 16×16 (editable a mano)
         │   └── led_fx.h/.cpp         Animaciones no bloqueantes de los LEDs con límite de brillo y corriente
         ├── peripherals/
         │   ├── buttons.h/.cpp        6 botones con antirrebote y pulsación larga
@@ -202,7 +205,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx` o
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
-| `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado |
+| `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo |
 
@@ -337,13 +340,50 @@ Todas las funciones son opcionales.
   `services/power`, `ir_link` y `clock`, se fija con `ui bat|ir|time`.
 - **Pantalla:** la SSD1306 de `cfg::oled` (DevKit o SAO). Si no hay, la UI
   sigue sin pantalla (botones y LEDs). La e-paper se conecta aquí en F2.1.
+- **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
+  del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
+  (`cfg::ui::BOOT_MS`) o con cualquier botón.
+
+### Tema (`src/ui/theme`)
+
+Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper
+aunque hoy se vea en la OLED:
+
+- **Tinta negra sobre blanco y sin animaciones en pantalla:** en la e-paper
+  cada cuadro es un refresco parcial de cientos de ms. El movimiento lo ponen
+  los LEDs. La selección es una celda en negativo del tamaño del icono, no
+  zonas negras grandes que cambien (dejan fantasma).
+- **Tamaños desde el área de la app:** el mismo código sirve en 128×64 y en el
+  panel de D-03. Probado en la PC a 250×122 y 122×250: los iconos se dibujan a
+  ×2 cuando la celda lo permite.
+- `theme::FONT` (la 6x10 hasta F2.3), `drawCentered()`, `drawTitle()` (título
+  con línea, del alto de la barra de estado) y `drawSoftkeys()` (lo que hacen
+  A y B, al pie). Las tres barras miden `cfg::ui::BAR_HEIGHT`.
+- **Iconos** de 16×16 en `icons.cpp`: un `uint16_t` por fila (bit 15 =
+  izquierda, 1 = tinta), así el arte se lee y se edita en el código.
+  `drawIcon(fb, x, y, icono, escala, color)`.
+- **Menú:** cuadrícula 3×3 a pantalla completa (el título de la sección
+  elegida ocupa el lugar de la barra de estado: en la OLED no caben las dos).
+  Izquierda/derecha avanzan en orden, arriba/abajo cambian de fila; todo da la
+  vuelta. La selección se conserva al regresar.
+
+Capturas: `ui shot` imprime el último cuadro (1 = tinta, ya sin la inversión
+de la OLED) y `tools/ui_shot.py` (raíz del repo, pyserial) lo guarda como PNG,
+opcionalmente tras presionar botones:
+
+```bash
+./tools/ui_shot.py -o menu.png --keys "a right"
+```
 
 ### Cómo agregar una app
 
 1. `src/apps/<app>.h/.cpp` con `extern const app_manager::App APP;`.
 2. Una línea en `APPS[]` del `.ino`.
 3. Si va en el menú, su `name` en `ENTRIES[]` de `apps/menu.cpp` (mientras no
-   está en la tabla, el menú muestra "Próximamente").
+   está en la tabla, el menú muestra "Próximamente"); el icono de la sección
+   ya está en `ui/icons.cpp`.
+4. Para que se vea como las demás: `theme::drawTitle()` arriba,
+   `theme::drawSoftkeys()` al pie y `theme::FONT`.
 
 ## Gráficos (`src/gfx`)
 
