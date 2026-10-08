@@ -48,6 +48,7 @@ namespace bc = cfg::bringup;
 // PART revisa la tabla de particiones grabada y FS el almacenamiento (F2.8).
 // FX es la demo de ui/led_fx (F2.7). IRLOOP, IRX e IRCAR son del enlace IR
 // (F3): lazo TX -> RX, intercambio completo contra el par virtual y portadora.
+// ALBUM es `album stress`/`album check` (cortes durante el alta, F5.8).
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
 enum Test : uint8_t {
   NONE,
@@ -66,11 +67,12 @@ enum Test : uint8_t {
   IRLOOP,
   IRX,
   IRCAR,
+  ALBUM,
   PWR
 };
 constexpr const char *NAMES[] = {
-    "-",    "btn",  "led", "acc", "i2c",    "bus", "epd",   "irrx", "irtx",
-    "oled", "part", "fs",  "fx",  "irloop", "irx", "ircar", "pwr"};
+    "-",    "btn",  "led", "acc", "i2c",    "bus", "epd",   "irrx",  "irtx",
+    "oled", "part", "fs",  "fx",  "irloop", "irx", "ircar", "album", "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
@@ -170,7 +172,13 @@ constexpr const char *HELP =
     "  album list        una línea por estampa, en orden de llegada\r\n"
     "  album add <no> [team] [rar]  estampa de asistente de prueba\r\n"
     "  album special <id> [rar]     estampa especial de prueba\r\n"
-    "  album fill <n>    dorsales 1..n de prueba con un solo guardado\r\n"
+    "  album forge <no>  estampa con firma inválida (rareza alterada)\r\n"
+    "  album fill <n> [s] dorsales 1..n y especiales 1..s de prueba con un\r\n"
+    "                    solo guardado\r\n"
+    "  album stress      agrega estampas sin parar hasta 'stop', lleno o un\r\n"
+    "                    corte de energía\r\n"
+    "  album check       verifica lo que dejaron 'fill' y 'stress' tras el "
+    "corte\r\n"
     "  album clear       borra album.bin\r\n"
     "  id                identidad (F5.1): provisión, dorsal, id de la clave, "
     "MAC\r\n"
@@ -265,6 +273,9 @@ uint32_t pwrSeconds = 0;
 uint8_t fsData[bc::FS_TEST_BYTES];
 uint8_t fsRead[bc::FS_TEST_BYTES];
 uint32_t fsSeq = 0;
+
+// album
+uint16_t albumNext = 0; // Siguiente dorsal de `album stress`
 
 // --- Utilidades --------------------------------------------------------------
 void start(Test test, uint32_t timeout) {
@@ -1825,8 +1836,11 @@ void runCard(const char *mode, size_t argc, long value, const char *nick) {
 }
 
 // --- album -------------------------------------------------------------------
-// Estampas de prueba para el álbum (F5.2/F5.3) hasta que haya intercambios
-// reales entre badges. Datos fijos por número para poder repetirlas.
+// Estampas de prueba para el álbum (F5.2/F5.3/F5.8) hasta que haya
+// intercambios reales entre badges. Datos fijos por número para poder
+// repetirlas. Las de asistente van firmadas como las de otro badge: con la
+// clave de desarrollo que tendría este badge con ese dorsal (como Eco) y con
+// su token hacia mí, así tools/verify_album.py --self-mac las verifica.
 card::Card testCard(uint8_t type, uint16_t number, uint8_t team,
                     uint8_t rarity) {
   card::Card c = {};
@@ -1850,6 +1864,26 @@ uint8_t testRarity(uint16_t number) {
   return number % 20 == 0  ? card::GOLD
          : number % 5 == 0 ? card::SILVER
                            : card::COMMON;
+}
+
+// Estampa de asistente firmada y su token hacia mí con `nonce`.
+card::Card testAttendee(uint16_t number, uint8_t team, uint8_t rarity,
+                        uint32_t nonce, uint8_t *token) {
+  card::Card c = testCard(card::ATTENDEE, number, team, rarity);
+  uint8_t key[identity::KEY_BYTES];
+  identity::devKey(number, key);
+  identity::cardSig(key, &c, c.sig);
+  identity::tokenWith(key, number, card::get().badgeNo, nonce, token);
+  return c;
+}
+
+// `fill` y `stress` usan un nonce fijo por dorsal: así `album check` rehace
+// cada entrada y la compara con la guardada.
+uint32_t testNonce(uint16_t number) { return number * 0x9E3779B9u; }
+
+card::Card fillCard(uint16_t number, uint8_t *token) {
+  return testAttendee(number, number % card::teamCount(), testRarity(number),
+                      testNonce(number), token);
 }
 
 void printAlbum() {
@@ -1887,11 +1921,123 @@ void listAlbum() {
   Serial.printf("OK %u estampas\r\n", static_cast<unsigned>(album::count()));
 }
 
+// Tras `album fill`/`album stress` y un corte: album.bin cargó (si no, el
+// álbum queda vacío y tools/fs_powercut.py --album lo ve como pérdida), cada
+// entrada es la que generan fill/stress, en orden de llegada, sin repetidas
+// y sin la mía. Las de `album add`/`forge` no pasan (nonce al azar).
+void runAlbumCheck() {
+  start(ALBUM, 0);
+  const uint32_t begin = millis();
+  const uint16_t mine = card::get().badgeNo;
+  uint16_t lastOrder = 0;
+  uint16_t maxNo = 0;
+  for (size_t i = 0; i < album::count(); ++i) {
+    const album::Entry &e = *album::at(i);
+    const card::Card &c = e.card;
+    album::Entry expected = {};
+    if (c.type == card::ATTENDEE) {
+      expected.card = fillCard(c.badgeNo, expected.token);
+      const uint32_t nonce = testNonce(c.badgeNo);
+      memcpy(expected.nonce, &nonce, sizeof(expected.nonce));
+      maxNo = max(maxNo, c.badgeNo);
+    } else {
+      expected.card = testCard(c.type, c.badgeNo, card::NONE, card::GOLD);
+    }
+    expected.order = e.order;
+    const char *problem =
+        e.order <= lastOrder                   ? "orden fuera de secuencia"
+        : album::find(c.type, c.badgeNo) != &e ? "repetida"
+        : c.type == card::ATTENDEE && c.badgeNo == mine ? "es la mía"
+        : memcmp(&expected, &e, sizeof(e)) != 0         ? "contenido distinto"
+                                                        : nullptr;
+    if (problem != nullptr) {
+      finish(false, "entrada %u (tipo %u #%u): %s", static_cast<unsigned>(i),
+             c.type, c.badgeNo, problem);
+      return;
+    }
+    lastOrder = e.order;
+  }
+  // tmp=1: el corte dejó el temporal de storage::save(); el siguiente
+  // guardado lo reemplaza.
+  finish(true, "count=%u cap=%u collected=%u max_no=%u tmp=%d check=%lums",
+         static_cast<unsigned>(album::count()),
+         static_cast<unsigned>(cfg::album::CAPACITY), album::collected(), maxNo,
+         storage::exists("album.bin.tmp"),
+         static_cast<unsigned long>(millis() - begin));
+}
+
+// Agrega las estampas de fill una a una (cada una reescribe album.bin, como
+// un intercambio IR) para cortar la energía a media escritura. "saved=" sale
+// después de cada guardado completo: tras el corte esa estampa debe seguir.
+void startAlbumStress() {
+  uint16_t maxNo = 0;
+  for (size_t i = 0; i < album::count(); ++i) {
+    const card::Card &c = album::at(i)->card;
+    if (c.type == card::ATTENDEE) {
+      maxNo = max(maxNo, c.badgeNo);
+    }
+  }
+  albumNext = maxNo + 1;
+  Serial.printf("OK guardando desde #%u con %u estampas ('stop', lleno o "
+                "corta la energía)\r\n",
+                albumNext, static_cast<unsigned>(album::count()));
+  start(ALBUM, 0);
+}
+
+void updateAlbumStress() {
+  if (albumNext == card::get().badgeNo) {
+    ++albumNext; // La mía no se pega
+  }
+  uint8_t token[album::TOKEN_BYTES];
+  const card::Card c = fillCard(albumNext, token);
+  const album::Result result = album::add(c, token, testNonce(albumNext));
+  app_manager::invalidate();
+  if (result == album::Result::Full) {
+    finish(true, "álbum lleno con %u estampas",
+           static_cast<unsigned>(album::count()));
+  } else if (result != album::Result::Added) {
+    finish(false, "#%u: %s", albumNext, album::resultName(result));
+  } else {
+    Serial.printf("saved=%u #%u %lums\r\n",
+                  static_cast<unsigned>(album::count()), albumNext,
+                  static_cast<unsigned long>(album::stats().lastSaveMs));
+    ++albumNext;
+  }
+}
+
+void fillAlbum(long attendees, long specials) {
+  const uint32_t begin = millis();
+  uint16_t added = 0;
+  uint16_t full = 0;
+  auto tally = [&](album::Result result) {
+    added += result == album::Result::Added;
+    full += result == album::Result::Full;
+  };
+  for (long no = 1; no <= attendees; ++no) {
+    uint8_t token[album::TOKEN_BYTES];
+    const card::Card c = fillCard(no, token);
+    tally(album::add(c, token, testNonce(no), false));
+  }
+  for (long id = 1; id <= specials; ++id) {
+    tally(album::add(testCard(card::SPECIAL, id, card::NONE, card::GOLD),
+                     nullptr, 0, false));
+  }
+  const uint32_t addMs = millis() - begin;
+  const bool ok = album::save();
+  app_manager::invalidate();
+  Serial.printf("%s added=%u full=%u count=%u add=%lums save=%lums\r\n",
+                ok ? "OK" : "ERR no se pudo guardar", added, full,
+                static_cast<unsigned>(album::count()),
+                static_cast<unsigned long>(addMs),
+                static_cast<unsigned long>(album::stats().lastSaveMs));
+}
+
 void runAlbum(const char *mode, size_t argc, const long *numbers) {
   auto arg = [&](size_t i, long fallback) {
     return i < argc ? numbers[i] : fallback;
   };
   const long number = arg(2, -1);
+  constexpr long CAPACITY = cfg::album::CAPACITY;
   album::Result result = album::Result::None;
   if (mode[0] == '\0') {
     printAlbum();
@@ -1899,45 +2045,45 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
   } else if (strcmp(mode, "list") == 0) {
     listAlbum();
     return;
+  } else if (strcmp(mode, "check") == 0) {
+    runAlbumCheck();
+    return;
+  } else if (strcmp(mode, "stress") == 0) {
+    startAlbumStress();
+    return;
   } else if (strcmp(mode, "clear") == 0) {
     const bool ok = album::clear();
     app_manager::invalidate();
     Serial.println(ok ? "OK" : "ERR no se pudo borrar album.bin");
     return;
-  } else if (strcmp(mode, "fill") == 0 && number >= 1 &&
-             number <= static_cast<long>(cfg::album::CAPACITY)) {
-    const uint32_t begin = millis();
-    uint16_t added = 0;
-    for (long no = 1; no <= number; ++no) {
-      const card::Card c =
-          testCard(card::ATTENDEE, no, no % card::teamCount(), testRarity(no));
-      added += album::add(c, nullptr, 0, false) == album::Result::Added;
-    }
-    const uint32_t addMs = millis() - begin;
-    const bool ok = album::save();
-    app_manager::invalidate();
-    Serial.printf("%s added=%u add=%lums save=%lums\r\n",
-                  ok ? "OK" : "ERR no se pudo guardar", added,
-                  static_cast<unsigned long>(addMs),
-                  static_cast<unsigned long>(album::stats().lastSaveMs));
+  } else if (strcmp(mode, "fill") == 0 && number >= 0 && number <= CAPACITY &&
+             arg(3, 0) >= 0 && arg(3, 0) <= CAPACITY) {
+    fillAlbum(number, arg(3, 0));
     return;
-  } else if (strcmp(mode, "add") == 0 && number >= 0 && number <= 0xFFFF) {
-    const long team = arg(3, number % card::teamCount());
+  } else if ((strcmp(mode, "add") == 0 || strcmp(mode, "forge") == 0) &&
+             number >= 0 && number <= 0xFFFF) {
+    const bool forge = mode[0] == 'f';
+    const long team =
+        forge ? number % card::teamCount() : arg(3, number % card::teamCount());
+    const uint32_t nonce = esp_random();
     uint8_t token[album::TOKEN_BYTES];
-    for (uint8_t &b : token) {
-      b = esp_random();
+    card::Card c = testAttendee(
+        number, team < 0 ? card::NONE : team,
+        forge ? testRarity(number) : arg(4, testRarity(number)), nonce, token);
+    if (forge) {
+      // "Me subí a oro" después de firmar: el badge la guarda (no puede
+      // verificar firmas ajenas, §3.3) y tools/verify_album.py la rechaza.
+      c.rarity = c.rarity == card::GOLD ? card::SILVER : card::GOLD;
     }
-    result = album::add(testCard(card::ATTENDEE, number,
-                                 team < 0 ? card::NONE : team,
-                                 arg(4, testRarity(number))),
-                        token, esp_random());
+    result = album::add(c, token, nonce);
   } else if (strcmp(mode, "special") == 0 && number >= 0 && number <= 0xFFFF) {
     result = album::add(
         testCard(card::SPECIAL, number, card::NONE, arg(3, card::GOLD)),
         nullptr, 0);
   } else {
     Serial.println("ERR uso: album [list | add <no> [team] [rar] | special "
-                   "<id> [rar] | fill <n> | clear]");
+                   "<id> [rar] | forge <no> | fill <n> [s] | stress | check "
+                   "| clear]");
     return;
   }
   app_manager::invalidate();
@@ -2053,6 +2199,11 @@ void stop() {
     active = NONE;
     Serial.printf("OK stress detenido en seq=%lu\r\n",
                   static_cast<unsigned long>(fsSeq));
+  } else if (active == ALBUM) {
+    active = NONE;
+    app_manager::invalidate();
+    Serial.printf("OK stress detenido con %u estampas\r\n",
+                  static_cast<unsigned>(album::count()));
   } else {
     ledsOff();
     if (active == OLED) {
@@ -2276,6 +2427,9 @@ void updateTest() {
     break;
   case FS:
     updateFsStress();
+    break;
+  case ALBUM:
+    updateAlbumStress();
     break;
   case FX:
     updateFxDemo();
