@@ -180,6 +180,8 @@ constexpr const char *HELP =
     "  album check       verifica lo que dejaron 'fill' y 'stress' tras el "
     "corte\r\n"
     "  album clear       borra album.bin\r\n"
+    "  album qr          texto del QR del álbum (F5.6), versión y "
+    "corrección\r\n"
     "  id                identidad (F5.1): provisión, dorsal, id de la clave, "
     "MAC\r\n"
     "                    y mi estampa firmada en hex\r\n"
@@ -2051,6 +2053,14 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
   } else if (strcmp(mode, "stress") == 0) {
     startAlbumStress();
     return;
+  } else if (strcmp(mode, "qr") == 0) {
+    char text[album::QR_TEXT_MAX];
+    album::qrText(text);
+    const bool ok = gfx::qr::encode(text, gfx::qr::Ecc::Medium, qrCode);
+    Serial.printf("%s %s v%u ecc=%c %u/%u\r\n", ok ? "OK" : "ERR", text,
+                  qrCode.version(), gfx::qr::eccName(qrCode.ecc),
+                  album::collected(), cfg::album::ATTENDEES);
+    return;
   } else if (strcmp(mode, "clear") == 0) {
     const bool ok = album::clear();
     app_manager::invalidate();
@@ -2083,7 +2093,7 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
   } else {
     Serial.println("ERR uso: album [list | add <no> [team] [rar] | special "
                    "<id> [rar] | forge <no> | fill <n> [s] | stress | check "
-                   "| clear]");
+                   "| clear | qr]");
     return;
   }
   app_manager::invalidate();
