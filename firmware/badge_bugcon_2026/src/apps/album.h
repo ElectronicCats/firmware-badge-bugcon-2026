@@ -5,6 +5,8 @@
  *  - Portada ("album"): "Álbum x/N" y las secciones: Todas (un hueco por
  *    dorsal, 1..N), una por selección con cuántas tengo y Especiales (retos y
  *    logros, F5.5). "Sin selección" aparece solo si hay estampas sin ella.
+ *    La última fila, "Código QR", abre el QR del álbum (F5.6): la vista
+ *    rápida web en un teléfono (album::qrText()).
  *  - Página: cuadrícula de huecos. En Todas, los vacíos muestran su número
  *    con borde punteado y los llenos, borde completo (mi estampa ya viene
  *    pegada: "Tú"). En una selección o en Especiales solo están las que
