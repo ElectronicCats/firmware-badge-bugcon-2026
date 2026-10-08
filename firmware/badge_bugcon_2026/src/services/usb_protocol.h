@@ -11,11 +11,11 @@
  * pide USBMode=default en sketch.yaml y reemplazar hostConnected().
  *
  * Contrato (igual que el keychain): líneas ASCII terminadas en "\n" (se acepta
- * y se responde "\r\n"), **una respuesta por comando**, "OK ..." o
- * "ERR <motivo>"; payloads binarios de longitud fija. El host ignora las
- * líneas que no empiezan con OK/ERR (logs) y no manda otro comando hasta
- * recibir la respuesta. Tras abrir el puerto espera cfg::usb::
- * HOST_CONNECT_GUARD_MS (≥ 0.3 s): lo que llegue antes se descarta.
+ * "\r\n" y se responde "\r\n"), **una respuesta por comando**, "OK ..." o
+ * "ERR <motivo>"; payloads binarios de longitud fija justo después de la
+ * línea. El host ignora las líneas que no empiezan con OK/ERR (logs) y no
+ * manda otro comando hasta recibir la respuesta. Tras abrir el puerto espera
+ * cfg::usb::HOST_CONNECT_GUARD_MS (≥ 0.3 s): lo que llegue antes se descarta.
  *
  *   INFO             -> OK BB26 <fw> no=<dorsal> panel=<W>x<H> album=<k>/<N>
  *                       slots=<n> current=<slot|-1> used=<bits, slot 0 primero>
@@ -24,20 +24,49 @@
  *   READ <n>         -> OK <B>\r\n + B bytes
  *   CLR              -> OK          pantalla en blanco (los slots no cambian)
  *   DBG              -> OK busy=<0|1> float=<0|1> postrst=<0|1> panel=<0|1>
+ *   NICK <texto>     -> OK          nickname (UTF-8; se recortan los espacios
+ *                                   de los extremos y lo que pase de 16 B)
+ *   CARD + 48 B      -> OK          campos editables de mi estampa (F5.7)
+ *   AVTR + A B       -> OK          avatar (F5.7)
+ *   ALBM             -> OK <bytes>\r\n + bytes   álbum con tokens (F5.7)
  *
- *   Errores: ERR badcmd | badslot | empty | timeout | flash
+ *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
+ *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle
  *
  * B = cfg::slots::BYTES (1 bpp, filas completas, MSB primero, 1 = blanco, del
- * tamaño de `panel`); el payload de UPLD debe llegar completo en
+ * tamaño de `panel`); el payload de UPLD, CARD y AVTR debe llegar completo en
  * cfg::usb::PAYLOAD_TIMEOUT_MS. La imagen se muestra sin bloquear (apps/frame,
  * evento ImageShowRequested): el OK no espera al refresco y todavía no lleva
  * el "slow=<ms>" del keychain (TODO(panel), F2.1).
  *
+ * CARD: los bytes 0..47 de la estampa v1 (card::Card, §3.2). Se toman
+ * nickname (no vacío), team, position (índice o 0xFF = ninguna), stats (cada
+ * una <= cfg::card::STAT_MAX, suma <= STAT_BUDGET) y handle (puede ir vacío);
+ * version debe ser 1 y type, badge_no, rarity y flags se ignoran (los pone el
+ * badge). Los textos van rellenos con NUL. El badge firma la estampa; con un
+ * error no cambia nada.
+ *
+ * AVTR: A = cfg::card::AVATAR_BYTES, imagen de AVATAR_WIDTH x AVATAR_HEIGHT
+ * en el formato de los slots.
+ *
+ * ALBM: cabecera de 80 B y luego una entrada de 80 B (album::Entry: estampa
+ * firmada, token, orden, nonce) por estampa, en orden de llegada; todo en
+ * little endian. Con K_master (o DEV_MASTER si provisioned = 0) se verifican
+ * firmas y tokens: tools/verify_album.py. Sale de una vez (~40 ms lleno); si
+ * el host deja de leer, se corta tras cfg::usb::SEND_STALL_MS.
+ *
+ *   0   "ALBM"        4 B
+ *   4   formato       u8 = 1
+ *   5   provisioned   u8 (0 = claves de desarrollo)
+ *   6   mac           6 B, la MAC base con la que se derivó mi K_dev
+ *   12  count         u16, entradas que siguen
+ *   14  reservado     2 B en ceros
+ *   16  mi estampa    64 B firmada; su badge_no es el receptor de los tokens
+ *
  * Las líneas cuya primera palabra va toda en MAYÚSCULAS son del protocolo (las
  * que no existen responden ERR badcmd); las demás van a la consola de
- * bring-up (setConsole), que usa minúsculas. NICK, CARD, AVTR y ALBM llegan con
- * F5.7; TIME, FLAG y QA con sus fases: agregar un comando = una línea en
- * COMMANDS[].
+ * bring-up (setConsole), que usa minúsculas. TIME, FLAG y QA llegan con sus
+ * fases: agregar un comando = una línea en COMMANDS[].
  */
 #pragma once
 

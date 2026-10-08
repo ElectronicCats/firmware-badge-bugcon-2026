@@ -14,6 +14,7 @@
 #include "../utils/log.h"
 #include "album.h"
 #include "card.h"
+#include "identity.h"
 #include "slots.h"
 
 // D-06 / F2.10: el protocolo y hostConnected() suponen el Hardware CDC con
@@ -31,23 +32,87 @@ LineHandler console = nullptr;
 bool connected = false;
 uint32_t connectedAt = 0;
 
-// Imagen de UPLD (en camino) y de READ.
-uint8_t image[cfg::slots::BYTES];
-bool receiving = false;
-uint8_t receivingSlot = 0;
+// Payload binario en camino (UPLD, CARD, AVTR) y la imagen de READ/SHOW.
+uint8_t buffer[cfg::slots::BYTES];
+static_assert(cfg::card::AVATAR_BYTES <= sizeof(buffer) &&
+                  sizeof(card::Card) <= sizeof(buffer),
+              "los payloads caben en el búfer");
+const char *receiving = nullptr; // Comando que espera payload
+size_t expected = 0;
 size_t received = 0;
 uint32_t receiveStartedAt = 0;
+void (*onPayload)() = nullptr; // Se llama con el payload completo
+// La última línea terminó en "\r": su "\n" no es el primer byte del payload.
+bool skipLf = false;
+uint8_t uploadSlot = 0;
+
+// Cabecera de ALBM (80 B, little endian), seguida de las entradas del álbum.
+struct AlbumHeader {
+  char magic[4];  // "ALBM"
+  uint8_t format; // ALBUM_FORMAT
+  uint8_t provisioned;
+  uint8_t mac[identity::MAC_BYTES]; // Con el dorsal, re-deriva K_dev
+  uint16_t count;                   // Entradas que siguen
+  uint8_t reserved[2];
+  card::Card mine; // Firmada; su dorsal es el receptor de los tokens
+};
+static_assert(sizeof(AlbumHeader) == sizeof(album::Entry),
+              "la cabecera de ALBM mide lo que una entrada");
+constexpr uint8_t ALBUM_FORMAT = 1;
+
+// Motivo de ERR de cada card::Edit (Ok no responde ERR).
+const char *const EDIT_ERRORS[] = {nullptr,  "badver",   "badnick",   "badteam",
+                                   "badpos", "badstats", "badhandle", "flash"};
+static_assert(sizeof(EDIT_ERRORS) / sizeof(EDIT_ERRORS[0]) ==
+                  static_cast<size_t>(card::Edit::Flash) + 1,
+              "un motivo por cada card::Edit");
 
 void replyOk() { Serial.print("OK\r\n"); }
 
 void replyErr(const char *reason) { Serial.printf("ERR %s\r\n", reason); }
 
+void replyEdit(card::Edit result) {
+  if (result == card::Edit::Ok) {
+    replyOk();
+  } else {
+    replyErr(EDIT_ERRORS[static_cast<uint8_t>(result)]);
+  }
+}
+
 void requestShow(uint8_t slot) {
   event_bus::publish(EventType::ImageShowRequested, slot, 0);
 }
 
+// Lee `size` B de payload en las siguientes vueltas y luego llama a `done`.
+void expectPayload(const char *command, size_t size, void (*done)()) {
+  receiving = command;
+  expected = size;
+  received = 0;
+  receiveStartedAt = millis();
+  onPayload = done;
+}
+
+uint8_t slotOf(const char *arg) { return arg[0] - '0'; }
+
+// Escribe `size` B cuando caben en la cola TX. Con la cola llena,
+// Serial.write() del HWCDC espera hasta 2 s por llamada: un host que deja de
+// leer a media exportación congelaba el loop una vez por entrada. false si no
+// hubo lugar en cfg::usb::SEND_STALL_MS (el host recibe menos bytes de los
+// anunciados y descarta la respuesta por timeout). Sin log: tampoco cabría.
+bool writeAll(const void *data, size_t size) {
+  const uint32_t startedAt = millis();
+  while (static_cast<size_t>(Serial.availableForWrite()) < size) {
+    if (millis() - startedAt >= cfg::usb::SEND_STALL_MS) {
+      return false;
+    }
+    delay(1);
+  }
+  Serial.write(static_cast<const uint8_t *>(data), size);
+  return true;
+}
+
 // --- Comandos ----------------------------------------------------------------
-void runInfo(uint8_t) {
+void runInfo(const char *) {
   char used[cfg::slots::COUNT + 1] = {};
   for (uint8_t n = 0; n < cfg::slots::COUNT; ++n) {
     used[n] = slots::exists(n) ? '1' : '0';
@@ -60,17 +125,25 @@ void runInfo(uint8_t) {
                 cfg::slots::COUNT, shown == slots::NONE ? -1 : shown, used);
 }
 
-void runUpload(uint8_t slot) {
-  receiving = true;
-  receivingSlot = slot;
-  received = 0;
-  receiveStartedAt = millis();
+void uploadDone() {
+  if (!slots::save(uploadSlot, buffer)) {
+    replyErr("flash");
+    return;
+  }
+  requestShow(uploadSlot);
+  replyOk();
 }
 
-void runShow(uint8_t slot) {
+void runUpload(const char *arg) {
+  uploadSlot = slotOf(arg);
+  expectPayload("UPLD", cfg::slots::BYTES, uploadDone);
+}
+
+void runShow(const char *arg) {
+  const uint8_t slot = slotOf(arg);
   if (!slots::exists(slot)) {
     replyErr("empty");
-  } else if (!slots::load(slot, image)) {
+  } else if (!slots::load(slot, buffer)) {
     replyErr("flash");
   } else {
     requestShow(slot);
@@ -78,18 +151,19 @@ void runShow(uint8_t slot) {
   }
 }
 
-void runRead(uint8_t slot) {
+void runRead(const char *arg) {
+  const uint8_t slot = slotOf(arg);
   if (!slots::exists(slot)) {
     replyErr("empty");
-  } else if (!slots::load(slot, image)) {
+  } else if (!slots::load(slot, buffer)) {
     replyErr("flash");
   } else {
-    Serial.printf("OK %u\r\n", static_cast<unsigned>(sizeof(image)));
-    Serial.write(image, sizeof(image));
+    Serial.printf("OK %u\r\n", static_cast<unsigned>(cfg::slots::BYTES));
+    Serial.write(buffer, cfg::slots::BYTES);
   }
 }
 
-void runClear(uint8_t) {
+void runClear(const char *) {
   requestShow(slots::NONE);
   replyOk();
 }
@@ -98,23 +172,78 @@ void runClear(uint8_t) {
 // con el panel en deep sleep; es falla si sigue activo tras el reset. El
 // diagnóstico resetea el panel, así que se vuelve a inicializar (panel=0: no
 // hay panel o no respondió).
-void runDebug(uint8_t) {
+void runDebug(const char *) {
   const epaper::BusyDiag diag = epaper::diagnoseBusy();
   const bool panel = epaper::init();
   Serial.printf("OK busy=%d float=%d postrst=%d panel=%d\r\n", diag.idle,
                 diag.floating, diag.afterReset, panel);
 }
 
+void runNick(const char *arg) { replyEdit(card::setNickname(arg)); }
+
+void cardDone() { replyEdit(card::setFields(buffer)); }
+
+void runCard(const char *) {
+  expectPayload("CARD", identity::SIGNED_BYTES, cardDone);
+}
+
+void avatarDone() {
+  if (card::setAvatar(buffer)) {
+    replyOk();
+  } else {
+    replyErr("flash");
+  }
+}
+
+void runAvatar(const char *) {
+  expectPayload("AVTR", cfg::card::AVATAR_BYTES, avatarDone);
+}
+
+// Álbum con tokens para el backend y tools/verify_album.py (§3.3): mi
+// estampa y mi MAC en la cabecera y luego las entradas tal como están en
+// album.bin. Bloquea mientras el host lee (~40 ms con el álbum lleno), así
+// ningún log se mete entre los bytes.
+void runAlbum(const char *) {
+  AlbumHeader header = {};
+  memcpy(header.magic, "ALBM", sizeof(header.magic));
+  header.format = ALBUM_FORMAT;
+  header.provisioned = identity::provisioned();
+  memcpy(header.mac, identity::mac(), sizeof(header.mac));
+  header.count = album::count();
+  header.mine = card::get();
+  char reply[16];
+  const int length =
+      snprintf(reply, sizeof(reply), "OK %u\r\n",
+               static_cast<unsigned>(sizeof(header) +
+                                     header.count * sizeof(album::Entry)));
+  if (!writeAll(reply, length) || !writeAll(&header, sizeof(header))) {
+    return;
+  }
+  for (size_t i = 0; i < header.count; ++i) {
+    if (!writeAll(album::at(i), sizeof(album::Entry))) {
+      return;
+    }
+  }
+}
+
+enum class Arg : uint8_t {
+  None, // Sin argumentos
+  Slot, // Un número de slot (validado antes de run)
+  Text, // El resto de la línea, tal cual (puede ir vacío)
+};
+
 struct Command {
   const char *name;
-  bool slot; // Lleva el número de slot como único argumento
-  void (*run)(uint8_t slot);
+  Arg arg;
+  void (*run)(const char *arg);
 };
 
 const Command COMMANDS[] = {
-    {"INFO", false, runInfo}, {"UPLD", true, runUpload},
-    {"SHOW", true, runShow},  {"READ", true, runRead},
-    {"CLR", false, runClear}, {"DBG", false, runDebug},
+    {"INFO", Arg::None, runInfo},   {"UPLD", Arg::Slot, runUpload},
+    {"SHOW", Arg::Slot, runShow},   {"READ", Arg::Slot, runRead},
+    {"CLR", Arg::None, runClear},   {"DBG", Arg::None, runDebug},
+    {"NICK", Arg::Text, runNick},   {"CARD", Arg::None, runCard},
+    {"AVTR", Arg::None, runAvatar}, {"ALBM", Arg::None, runAlbum},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.
@@ -135,47 +264,45 @@ void handleCommand(const char *line) {
         strncmp(line, command.name, length) != 0) {
       continue;
     }
-    if (!command.slot) {
-      if (arg[0] != '\0') {
-        break; // "CLR 1": como el keychain, comando desconocido
-      }
-      command.run(slots::NONE);
-    } else if (strlen(arg) == 1 && arg[0] >= '0' &&
-               arg[0] < '0' + cfg::slots::COUNT) {
-      command.run(arg[0] - '0');
-    } else {
+    if (command.arg == Arg::None && arg[0] != '\0') {
+      break; // "CLR 1": como el keychain, comando desconocido
+    }
+    if (command.arg == Arg::Slot && (strlen(arg) != 1 || arg[0] < '0' ||
+                                     arg[0] >= '0' + cfg::slots::COUNT)) {
       replyErr("badslot");
+    } else {
+      command.run(arg);
     }
     return;
   }
   replyErr("badcmd");
 }
 
-// --- Payload de UPLD ---------------------------------------------------------
-void updateUpload() {
+// --- Payload (UPLD, CARD, AVTR) ----------------------------------------------
+void updatePayload() {
+  if (skipLf && Serial.available() > 0) {
+    skipLf = false;
+    if (Serial.peek() == '\n') {
+      Serial.read();
+    }
+  }
   const int available = Serial.available();
   if (available > 0) {
     received +=
-        Serial.read(image + received, min(static_cast<size_t>(available),
-                                          sizeof(image) - received));
+        Serial.read(buffer + received,
+                    min(static_cast<size_t>(available), expected - received));
   }
-  if (received < sizeof(image)) {
+  if (received < expected) {
     if (millis() - receiveStartedAt >= cfg::usb::PAYLOAD_TIMEOUT_MS) {
-      receiving = false;
-      LOG_W(TAG, "UPLD %u: llegaron %u de %u B", receivingSlot,
-            static_cast<unsigned>(received),
-            static_cast<unsigned>(sizeof(image)));
+      LOG_W(TAG, "%s: llegaron %u de %u B", receiving,
+            static_cast<unsigned>(received), static_cast<unsigned>(expected));
+      receiving = nullptr;
       replyErr("timeout");
     }
     return;
   }
-  receiving = false;
-  if (!slots::save(receivingSlot, image)) {
-    replyErr("flash");
-    return;
-  }
-  requestShow(receivingSlot);
-  replyOk();
+  receiving = nullptr;
+  onPayload();
 }
 
 // --- Líneas ------------------------------------------------------------------
@@ -223,6 +350,7 @@ void pollLines() {
       line[length] = '\0';
       length = 0;
       overflow = false;
+      skipLf = c == '\r';
       if (!ready) {
         continue;
       }
@@ -259,13 +387,14 @@ bool hostConnected() { return connected; }
 void update() {
   if (pollHost()) {
     // Lo que mandaba el host anterior ya no se atiende.
-    if (receiving) {
-      receiving = false;
-      LOG_W(TAG, "UPLD cancelado: se conectó otro host");
+    if (receiving != nullptr) {
+      LOG_W(TAG, "%s cancelado: se conectó otro host", receiving);
+      receiving = nullptr;
     }
     length = 0;
     overflow = false;
     escape = 0;
+    skipLf = false;
   }
   if (millis() - connectedAt < cfg::usb::HOST_CONNECT_GUARD_MS) {
     while (Serial.available() > 0) {
@@ -273,8 +402,8 @@ void update() {
     }
     return;
   }
-  if (receiving) {
-    updateUpload();
+  if (receiving != nullptr) {
+    updatePayload();
   } else {
     pollLines();
   }

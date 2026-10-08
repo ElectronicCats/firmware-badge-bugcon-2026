@@ -290,8 +290,13 @@ constexpr size_t MAX_LINE = 320;
 // descarta lo que llegue en este lapso. Los hosts (scripts, configurador)
 // deben esperarlo tras abrir el puerto.
 constexpr uint32_t HOST_CONNECT_GUARD_MS = 200;
-// Payload binario de UPLD: debe llegar completo en este tiempo (keychain).
+// Payload binario (UPLD, CARD, AVTR): debe llegar completo en este tiempo
+// (keychain).
 constexpr uint32_t PAYLOAD_TIMEOUT_MS = 3000;
+// Respuesta larga (ALBM): si el host deja de leer y la cola TX no tiene lugar
+// en este lapso, el badge la corta y sigue (no espera los 2 s por escritura
+// del HWCDC).
+constexpr uint32_t SEND_STALL_MS = 250;
 } // namespace usb
 
 // ---------------------------------------------------------------------------
