@@ -346,6 +346,21 @@ si hay servidor, pide `GET /api/album/<dorsal>/<bitmap>/<tag>` (el backend
 verifica el tag y responde el último `.json` sincronizado, con
 `"avatars": {"<dorsal>": "<base64 de 1152 B>"}` opcional; 403 = tag inválido,
 404 = sin sincronizar). No verifica firmas ni tokens: eso es del backend.
+
+El backend (F6.4, [`backend/server.py`](../backend/server.py), D-08: Python
+con la biblioteca estándar, WSGI + SQLite) verifica con `tools/identity.py` y
+`tools/verify_album.py`: la sync (`POST /api/album`, con el avatar si se
+marcó "Publicar mi avatar"), el álbum por QR, el ranking (`GET /api/ranking`:
+intercambios verificados, flags y premios), las flags (`POST /api/flag`,
+contra el SHA-256 de `--flags`) y el panel de staff en `/staff` (token
+`BB26_STAFF_TOKEN`). El álbum de un badge solo crece: una sync con menos
+intercambios verificados que la anterior se rechaza (409) y el staff la
+destraba con "reset". También sirve las páginas (`/`, `/album/`, `/A/*`).
+Para probar con el DevKit (sin provisionar):
+`BB26_STAFF_TOKEN=x ./backend/server.py --dev` y
+`http://localhost:8000/?api=http://localhost:8000/api/album`; en producción,
+`BB26_MASTER` y `--macs` (provisión) detrás de HTTPS (F6.9). Pruebas:
+`python3 -m unittest backend/test_server.py`.
 `usb_protocol::hostConnected()` dice si hay un host con el puerto abierto
 (la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
 unidad `BUGCON26` (configurador embebido, patrón `html_data.h` del keychain)
