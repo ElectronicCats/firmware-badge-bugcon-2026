@@ -228,7 +228,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
-| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album forge <no>` · `album fill <n> [s]` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba (sin firma, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal) · borrar `album.bin` |
+| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba (sin firma, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal) · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` (F5.6) |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
@@ -335,11 +335,14 @@ que dice `panel`. `tools/verify_album.py` verifica una exportación
 (`--mac NO=MAC` o `--macs` con el CSV de la provisión; `--self-mac` usa la del
 badge que exporta para los dorsales sin MAC: Eco y las estampas de prueba del
 DevKit). Una estampa repetida en la exportación (mismo tipo y número) o la del
-propio badge no cuentan. Sale con 0 solo si todo se verificó.
+propio badge no cuentan. Sale con 0 solo si todo se verificó. Con
+`--qr "<texto>" --mac NO=MAC` verifica el texto del QR del álbum (F5.6): el
+tag y las estampas del bitmap.
 `tools/test_verify_album.py` (`python3 -m unittest tools/test_verify_album.py`)
 prueba esos rechazos sin badge: firma alterada o de otro badge, token
 falsificado, de otro receptor o con otro nonce, repetidas, la propia, otra
-`K_master`, exportaciones truncadas y el álbum lleno.
+`K_master`, exportaciones truncadas, el álbum lleno y el QR del álbum
+(bitmap o dorsal alterados, otra maestra o MAC, texto mal formado).
 
 ## Particiones (`partitions.csv`)
 
@@ -513,6 +516,19 @@ Va en `MODULES[]` después de `ir_link`.
   puede mostrar la última estampa válida de ese dorsal. Las entradas guardadas
   antes de F5.1 tienen el nonce en ceros (eran bytes reservados); un
   intercambio repetido completa el token y el nonce si estaban en ceros.
+- **QR del álbum (F5.6, §3.6):** `qrText()` arma la URL de la vista rápida
+  web: `cfg::album::QR_URL` + `<dorsal>/<bitmap>/<tag>`. El bitmap
+  (`bitmap()`, 50 B) son los huecos de `collected()` (el dorsal n en el bit
+  n − 1, MSB primero, con la mía) y el tag es
+  `HMAC-SHA256(K_dev, "ALBQ" || dorsal u16 LE || bitmap)[0..7]`
+  (`identity::albumTag()`), ambos en base32 de RFC 4648 sin relleno. Todo en
+  mayúsculas para que el QR use el modo alfanumérico: 116–120 caracteres =
+  **versión 5 con corrección M** (45 módulos con el margen), también con el
+  álbum lleno. El tag solo dice que el bitmap salió de ese badge (la web lo
+  verifica re-derivando `K_dev`, como `tools/verify_album.py --qr`); no lleva
+  tokens, así que no cuenta para el ranking. Las especiales no van (F5.5).
+  `web/album` (F6.3) debe aceptar la ruta en mayúsculas; el dominio es
+  provisional (F6.9).
 
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
@@ -593,7 +609,8 @@ Todas las funciones son opcionales.
   `app_manager::isHeld()` dice qué botones están presionados.
 - **Álbum** (`apps/album`, "Álbum" en el menú):
   - *Portada:* "Álbum x/400" y una lista con Todas, cada selección con cuántas
-    tengo, "Sin selección" (solo si hay) y Especiales.
+    tengo, "Sin selección" (solo si hay), Especiales y al final "Código QR"
+    (arriba desde la primera fila da la vuelta hasta ella).
   - *Página:* cuadrícula a pantalla completa con el título "<sección>
     página/total". En Todas hay un hueco por dorsal: los vacíos llevan su
     número chico con borde punteado; los llenos, el número con borde completo
@@ -610,6 +627,12 @@ Todas las funciones son opcionales.
     (solo el número): 4×3 en la OLED, 5×4 a 250×122, 2×9 a 122×250 (probado
     en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
     dibuja con `ui/card_face`, igual que en Mi Estampa.
+  - *Código QR* (F5.6): título "Álbum x/400" y el QR de `album::qrText()`
+    centrado a la escala entera más grande (OLED: 1 px por módulo, 45 px,
+    sin teclas; 200×200: 3 px, 135 px, con "Atrás" al pie; 250×122: 2 px).
+    Se codifica al abrir y solo de nuevo si el texto cambia (llega una
+    estampa o cambia mi dorsal con la pantalla abierta): ~43 ms en DevKit,
+    no en cada cuadro.
 - **Mi Estampa** (`apps/card`, "Mi Estampa" en el menú, F5.4):
   - *Vista:* título "#dorsal · selección", la cara de la estampa
     (`ui/card_face`, la misma del detalle del álbum) con el avatar de `AVTR` a
@@ -809,8 +832,9 @@ if (gfx::qr::encode(url, gfx::qr::Ecc::Medium, code)) {
   en elegir la máscara; hacerlo al abrir la pantalla y guardar el `Code`.
   Dibujar tarda 1–3 ms. Flash: +9 KB.
 - `draw()` pinta los módulos oscuros en `Black` y el margen en `White`: en la
-  e-paper sale tinta sobre blanco. En la OLED, un QR dibujado por la UI (que
-  invierte el framebuffer) saldría en negativo; la consola `qr` dibuja sin
+  e-paper sale tinta sobre blanco. En la OLED, el QR de la UI (pantalla QR
+  del álbum) sale en negativo porque el framebuffer se invierte; `ui shot`
+  da los colores lógicos y se decodifica. La consola `qr` dibuja sin
   invertir.
 
 ## Cómo agregar un módulo
