@@ -41,6 +41,10 @@ enum class EventType : uint8_t {
   // value = 0. apps/frame la muestra.
   ImageShowRequested,
 
+  // services/card guardó un cambio de mi estampa (consola, USB NICK/CARD/
+  // AVTR, F5.4). source = 0, value = 0. La UI la redibuja (gafete).
+  CardChanged,
+
   Count // Debe quedar al final
 };
 

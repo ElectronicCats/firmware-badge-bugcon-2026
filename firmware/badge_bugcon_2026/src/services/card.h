@@ -4,17 +4,21 @@
  * guardada en el registro "card.bin" de LittleFS (D-15: lo que cambia durante
  * el evento no va en NVS).
  *
- * Primer usuario: el gafete (apps/home, F2.11). F5 agrega el avatar, las
- * estadísticas y la edición en el badge; F5.7 el comando USB NICK. Mientras
- * tanto la consola de bring-up la edita (`card ...`).
+ * Primer usuario: el gafete (apps/home, F2.11). La editan los comandos USB
+ * NICK, CARD y AVTR (F5.7, configurador web), la consola de bring-up
+ * (`card ...`) y, con F5.4, la app Mi Estampa.
  *
  * Identidad (services/identity, F5.1): la estampa siempre está firmada con
  * mi clave (sig) y lleva el dorsal de la provisión. Sin provisionar, el
  * dorsal lo fija la consola (`card no`) y se guarda aquí; identity deriva de
  * él la clave de desarrollo. Va en MODULES[] después de identity.
  *
- * Quien cambie la estampa pide redibujar (app_manager::invalidate()): este
- * servicio no conoce la UI.
+ * Avatar: imagen de cfg::card::AVATAR_BYTES en "avatar.bin" (formato de los
+ * slots); FLAG_AVATAR dice si hay. No viaja por IR (la estampa mide 64 B):
+ * lo sube el configurador al backend (F6.4).
+ *
+ * Cada cambio guardado publica EventType::CardChanged para que la UI
+ * redibuje: este servicio no conoce la UI.
  */
 #pragma once
 
@@ -23,9 +27,14 @@
 
 namespace card {
 
-constexpr uint8_t VERSION = 1;    // Versión de la estampa (campo version)
-constexpr size_t NICK_BYTES = 16; // UTF-8, sin NUL obligatorio
-constexpr uint8_t NONE = 0xFF;    // Sin selección o sin posición
+constexpr uint8_t VERSION = 1;      // Versión de la estampa (campo version)
+constexpr size_t NICK_BYTES = 16;   // UTF-8, sin NUL obligatorio
+constexpr size_t HANDLE_BYTES = 20; // UTF-8, sin NUL obligatorio; opcional
+constexpr uint8_t NONE = 0xFF;      // Sin selección o sin posición
+
+// Campo flags: los pone el badge según lo que tiene la estampa.
+constexpr uint8_t FLAG_AVATAR = 0x01; // Hay avatar (avatar.bin)
+constexpr uint8_t FLAG_HANDLE = 0x02; // El handle no está vacío
 
 enum Type : uint8_t { ATTENDEE = 0, CHALLENGE = 1, SPECIAL = 2 };
 enum Rarity : uint8_t { COMMON = 0, SILVER = 1, GOLD = 2, RARITY_COUNT };
@@ -42,8 +51,8 @@ struct Card {
   uint8_t position;          // Índice de positionName(); NONE = sin posición
   uint8_t stats[STAT_COUNT]; // ATK, DEF, HAX, SUERTE (F5.4)
   uint8_t rarity;
-  uint8_t flags;
-  char handle[20];
+  uint8_t flags; // FLAG_*
+  char handle[HANDLE_BYTES];
   uint8_t sig[16]; // HMAC-SHA256(K_dev, bytes 0..47)[0..15] (identity)
 };
 static_assert(sizeof(Card) == 64, "la estampa v1 mide 64 B");
@@ -61,12 +70,36 @@ const Card &get();
 /** Nickname terminado en NUL; `size` >= NICK_BYTES + 1 para no recortarlo. */
 void nickname(char *out, size_t size);
 
+/** Resultado de una edición; con cualquier error no cambia nada. */
+enum class Edit : uint8_t {
+  Ok,
+  Version,  // La estampa no es de VERSION
+  Nickname, // Vacío, con caracteres de control o UTF-8 mal formado
+  Team,     // Fuera del catálogo
+  Position, // Fuera del catálogo
+  Stats,    // Una > cfg::card::STAT_MAX o la suma > STAT_BUDGET
+  Handle,   // Con caracteres de control o UTF-8 mal formado
+  Flash,    // No se pudo guardar
+};
+
 /**
  * Cambia el nickname y guarda. Quita los espacios de los extremos y recorta a
- * NICK_BYTES sin partir un carácter UTF-8. false si queda vacío, trae
- * caracteres de control o no se pudo guardar (no cambia nada).
+ * NICK_BYTES sin partir un carácter UTF-8.
  */
-bool setNickname(const char *text);
+Edit setNickname(const char *text);
+
+/**
+ * Escribe los campos editables desde los bytes 0..47 de una estampa (comando
+ * USB CARD): nickname (no vacío), team, position, stats y handle, con los
+ * textos normalizados como setNickname(). version debe ser VERSION; type,
+ * badge_no, rarity y flags los pone el badge (se ignoran). Firma y guarda.
+ */
+Edit setFields(const void *fields);
+
+/** Guarda el avatar (cfg::card::AVATAR_BYTES) y marca FLAG_AVATAR. */
+bool setAvatar(const uint8_t *image);
+/** Lee el avatar en `image`; false si no hay o está dañado. */
+bool avatar(uint8_t *image);
 
 /** Cambian un campo y guardan; false si el valor no es válido o falla. */
 bool setTeam(uint8_t team);         // < teamCount() o NONE
@@ -82,7 +115,7 @@ bool setBadgeNo(uint16_t badgeNo);
  */
 void syncIdentity();
 
-/** Borra card.bin y vuelve a la estampa por omisión. */
+/** Borra card.bin y avatar.bin y vuelve a la estampa por omisión. */
 bool reset();
 
 // Catálogo (PROVISIONAL hasta F0.8). nullptr si el índice no existe.

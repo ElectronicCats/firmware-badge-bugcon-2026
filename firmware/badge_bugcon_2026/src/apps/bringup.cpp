@@ -163,7 +163,8 @@ constexpr const char *HELP =
     "  card nick <texto> nickname (hasta 16 B de UTF-8, admite espacios)\r\n"
     "  card team|pos <n> selección o posición del catálogo (-1 = ninguna)\r\n"
     "  card no <n>       dorsal (0 = sin dorsal; lo fijará la provisión)\r\n"
-    "  card reset        borra card.bin y vuelve a la estampa por omisión\r\n"
+    "  card avatar       el avatar que subió AVTR, en hex\r\n"
+    "  card reset        borra card.bin y avatar.bin (estampa por omisión)\r\n"
     "  album             contador x/N, estampas por tipo, rareza y "
     "selección\r\n"
     "  album list        una línea por estampa, en orden de llegada\r\n"
@@ -1746,19 +1747,24 @@ void injectKey(const char *name, long ms) {
 }
 
 // --- card --------------------------------------------------------------------
-// Edita la estampa que muestra el gafete (F2.11) hasta que existan NICK (F5.7)
-// y la app Mi Estampa (F5.4).
+// Edita la estampa que muestra el gafete (F2.11) hasta que exista la app Mi
+// Estampa (F5.4); el configurador usa NICK, CARD y AVTR (F5.7).
 void printCard() {
   const card::Card &mine = card::get();
   char nick[card::NICK_BYTES + 1];
   card::nickname(nick, sizeof(nick));
+  char handle[card::HANDLE_BYTES + 1] = {};
+  memcpy(handle, mine.handle, card::HANDLE_BYTES);
   const char *team = card::teamName(mine.team);
   const char *position = card::positionName(mine.position);
-  Serial.printf("CARD nick=\"%s\" team=%d (%s) pos=%d (%s) no=%u sig=", nick,
-                mine.team == card::NONE ? -1 : mine.team,
+  Serial.printf("CARD nick=\"%s\" team=%d (%s) pos=%d (%s) no=%u stats=%u,%u,"
+                "%u,%u handle=\"%s\" flags=0x%02X sig=",
+                nick, mine.team == card::NONE ? -1 : mine.team,
                 team != nullptr ? team : "ninguna",
                 mine.position == card::NONE ? -1 : mine.position,
-                position != nullptr ? position : "ninguna", mine.badgeNo);
+                position != nullptr ? position : "ninguna", mine.badgeNo,
+                mine.stats[0], mine.stats[1], mine.stats[2], mine.stats[3],
+                handle, mine.flags);
   printHex(mine.sig, sizeof(mine.sig));
   Serial.print("\r\n");
   Serial.print("TEAMS");
@@ -1783,8 +1789,19 @@ void runCard(const char *mode, size_t argc, long value, const char *nick) {
     return;
   }
   bool ok = false;
+  if (strcmp(mode, "avatar") == 0 && argc == 2) {
+    uint8_t image[cfg::card::AVATAR_BYTES]; // En la pila: solo la consola
+    if (!card::avatar(image)) {
+      Serial.println("ERR sin avatar");
+      return;
+    }
+    Serial.print("AVATAR ");
+    printHex(image, sizeof(image));
+    Serial.print("\r\n");
+    return;
+  }
   if (strcmp(mode, "nick") == 0 && argc >= 3) {
-    ok = card::setNickname(nick);
+    ok = card::setNickname(nick) == card::Edit::Ok;
   } else if (strcmp(mode, "team") == 0 && argc == 3) {
     ok = card::setTeam(catalogIndex(value));
   } else if (strcmp(mode, "pos") == 0 && argc == 3) {
@@ -1796,7 +1813,7 @@ void runCard(const char *mode, size_t argc, long value, const char *nick) {
     ok = card::reset();
   } else {
     Serial.println("ERR uso: card [nick <texto> | team <n> | pos <n> | no <n> "
-                   "| reset]");
+                   "| avatar | reset]");
     return;
   }
   if (!ok) {

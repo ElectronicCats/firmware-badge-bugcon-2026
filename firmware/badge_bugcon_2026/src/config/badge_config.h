@@ -234,6 +234,23 @@ constexpr const char *NVS_KEY = "identity";
 } // namespace identity
 
 // ---------------------------------------------------------------------------
+// Mi estampa (services/card; F5.4 y comandos USB CARD/AVTR, F5.7)
+// ---------------------------------------------------------------------------
+namespace card {
+// Estadísticas (ATK, DEF, HAX, SUERTE): cada una 0..STAT_MAX y entre todas
+// a lo más STAT_BUDGET. PROVISIONAL hasta definir el reparto con F5.4/F7; la
+// web (F6.1) usa los mismos valores.
+constexpr uint8_t STAT_MAX = 99;
+constexpr uint16_t STAT_BUDGET = 200;
+// Avatar 1 bpp en el formato de los slots (filas completas, MSB primero,
+// 1 = blanco). Cabe en el panel acostado o de pie (D-03).
+constexpr uint16_t AVATAR_WIDTH = 96;
+constexpr uint16_t AVATAR_HEIGHT = 96;
+constexpr size_t AVATAR_BYTES =
+    static_cast<size_t>((AVATAR_WIDTH + 7) / 8) * AVATAR_HEIGHT;
+} // namespace card
+
+// ---------------------------------------------------------------------------
 // Álbum de estampas (services/album, F5.2)
 // ---------------------------------------------------------------------------
 namespace album {
