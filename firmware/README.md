@@ -318,9 +318,14 @@ estampa no cambia.
 **Modo USB (F2.10, D-06):** para el evento se queda el **Hardware CDC** del
 ESP32-S3 (USB Serial/JTAG, `303A:1001`, sin controlador en Windows 10+, macOS ni
 Linux; `USBMode=hwcdc,CDCOnBoot=cdc` en `sketch.yaml`, y `usb_protocol.cpp` no
-compila con otro modo). El configurador (F6.1) se hospeda en la web y usa Web
-Serial. `usb_protocol::hostConnected()` dice si hay un host con el puerto
-abierto (la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
+compila con otro modo). El configurador (F6.1,
+[`web/configurator/index.html`](../web/configurator/index.html): un solo HTML
+sin dependencias, abre desde `file://` o hospedado) usa Web Serial: imagen a
+slot o avatar con la vista previa exacta, estampa (`CARD`), plantilla "Copa
+BugCon" y descarga de `ALBM`. Su catálogo y sus límites son los del firmware:
+`python3 -m unittest tools/test_configurator.py` lo revisa.
+`usb_protocol::hostConnected()` dice si hay un host con el puerto abierto
+(la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
 unidad `BUGCON26` (configurador embebido, patrón `html_data.h` del keychain)
 queda para la actualización post-evento.
 
