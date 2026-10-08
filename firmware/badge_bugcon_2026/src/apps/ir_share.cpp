@@ -210,6 +210,10 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
     snprintf(title, sizeof(title), "%s %u/%u",
              added == album::Result::Added ? "¡Nueva!" : "Repetida",
              album::collected(), cfg::album::ATTENDEES);
+  } else if (added == album::Result::Full) {
+    strlcpy(title, "Álbum lleno", sizeof(title));
+  } else if (added != album::Result::None) {
+    strlcpy(title, "No se guardó", sizeof(title)); // Inválida o sin flash
   }
   const int16_t titleW =
       theme::ICON_SIZE + 4 + gfx::Framebuffer::textWidth(title, font);
