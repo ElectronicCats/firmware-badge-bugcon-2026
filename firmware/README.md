@@ -322,7 +322,15 @@ compila con otro modo). El configurador (F6.1,
 [`web/configurator/index.html`](../web/configurator/index.html): un solo HTML
 sin dependencias, abre desde `file://` o hospedado) usa Web Serial: imagen a
 slot o avatar con la vista previa exacta, estampa (`CARD`), plantilla "Copa
-BugCon" y descarga de `ALBM`. Su catálogo y sus límites son los del firmware:
+BugCon" y sincronización del álbum (F6.2): "Sincronizar álbum" lee `ALBM` y
+lo sube como `.json` a `/api/album` del servidor que hospeda la página (el
+backend, F6.4); sin servidor (abierta desde `file://`), sin red o si la subida
+falla, guarda `album_<dorsal>.json` para subirlo después con "Subir .json
+guardado" (que antes revisa el archivo). El `.json` lleva la exportación
+completa en base64 (`albm`) y un resumen (dorsal, MAC, `provisioned`, `count`,
+`fw`, fecha); el backend solo confía en `albm` y rechaza un resumen que no
+coincida. Para probar con un backend local: `index.html?api=http://localhost:<puerto>/…`
+(solo acepta localhost). Su catálogo y sus límites son los del firmware:
 `python3 -m unittest tools/test_configurator.py` lo revisa.
 `usb_protocol::hostConnected()` dice si hay un host con el puerto abierto
 (la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
@@ -333,9 +341,9 @@ queda para la actualización post-evento.
 `upload <n> <imagen.pbm|.bin>`, `show <n>`, `read <n> -o <archivo>`, `clr`,
 `dbg`, `nick "<texto>"`, `card [--nick --team --pos --stats a,b,c,d
 --handle]` (cambia solo los campos indicados), `avatar <96x96.pbm|.bin>`,
-`album -o <archivo>` y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo
+`album -o <archivo>` (`.json` = el de la sincronización) y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo
 que dice `panel`. `tools/verify_album.py` verifica una exportación
-(`album.bin` o `-p <puerto>`) con `K_master` (`--master`; sin él,
+(`album.bin`, el `.json` de la sincronización o `-p <puerto>`) con `K_master` (`--master`; sin él,
 `DEV_MASTER` si el badge no está provisionado) y la MAC de cada dorsal
 (`--mac NO=MAC` o `--macs` con el CSV de la provisión; `--self-mac` usa la del
 badge que exporta para los dorsales sin MAC: Eco y las estampas de prueba del
@@ -347,7 +355,9 @@ tag y las estampas del bitmap.
 prueba esos rechazos sin badge: firma alterada o de otro badge, token
 falsificado, de otro receptor o con otro nonce, repetidas, la propia, otra
 `K_master`, exportaciones truncadas, el álbum lleno y el QR del álbum
-(bitmap o dorsal alterados, otra maestra o MAC, texto mal formado).
+(bitmap o dorsal alterados, otra maestra o MAC, texto mal formado), y el
+`.json` de la sincronización (ida y vuelta, resumen que no coincide, mal
+formado).
 
 ## Particiones (`partitions.csv`)
 
