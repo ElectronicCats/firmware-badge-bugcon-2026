@@ -226,7 +226,8 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7); la consola queda hasta Mi Estampa (F5.4) |
-| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album fill <n>` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba (token y nonce al azar; `team` -1 = sin selección) · estampa especial de prueba · dorsales 1..n de prueba con un solo guardado · borrar `album.bin` |
+| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album forge <no>` · `album fill <n> [s]` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba (sin firma, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal) · borrar `album.bin` |
+| `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
@@ -328,8 +329,14 @@ queda para la actualización post-evento.
 que dice `panel`. `tools/verify_album.py` verifica una exportación
 (`album.bin` o `-p <puerto>`) con `K_master` (`--master`; sin él,
 `DEV_MASTER` si el badge no está provisionado) y la MAC de cada dorsal
-(`--mac NO=MAC` o `--macs` con el CSV de la provisión); sale con 0 solo si todo
-se verificó.
+(`--mac NO=MAC` o `--macs` con el CSV de la provisión; `--self-mac` usa la del
+badge que exporta para los dorsales sin MAC: Eco y las estampas de prueba del
+DevKit). Una estampa repetida en la exportación (mismo tipo y número) o la del
+propio badge no cuentan. Sale con 0 solo si todo se verificó.
+`tools/test_verify_album.py` (`python3 -m unittest tools/test_verify_album.py`)
+prueba esos rechazos sin badge: firma alterada o de otro badge, token
+falsificado, de otro receptor o con otro nonce, repetidas, la propia, otra
+`K_master`, exportaciones truncadas y el álbum lleno.
 
 ## Particiones (`partitions.csv`)
 
@@ -388,7 +395,13 @@ repo; requiere pyserial): reinicia el badge por RTS en momentos aleatorios de
 
 ```bash
 ./tools/fs_powercut.py -n 200 -p /dev/ttyACM0
+./tools/fs_powercut.py --album -n 200   # cortes durante el alta del álbum
 ```
+
+Con `--album` corta durante `album stress` (álbum de 300–475 estampas, cada
+alta reescribe 24–38 KB en 0.5–0.8 s) y tras cada reinicio exige
+`album check` PASS y que sigan todas las estampas del último `saved=` que llegó
+al host: un alta confirmada no se pierde.
 
 ### Identidad (`src/services/identity`, F5.1)
 
@@ -482,12 +495,19 @@ Va en `MODULES[]` después de `ir_link`.
   no se guarda (ya viene pegada en su hueco).
 - **Costo medido en DevKit:** guardar 1–4 estampas, 11–150 ms; el álbum lleno
   (400 + 20 especiales, 33.6 KB), 536–800 ms, que bloquean el loop al terminar
-  un intercambio. Abrir y dibujar cualquier pantalla del álbum lleno, ≤ 1.3 ms.
+  un intercambio; a la capacidad (399 + 81 especiales, 38.4 KB), 679–774 ms.
+  Abrir y dibujar cualquier pantalla del álbum lleno, ≤ 1.3 ms.
+- **Álbum lleno (F5.8):** una estampa nueva da `Full` (no se escribe); una
+  repetida sigue dando `Duplicate`/`Updated`. La pantalla del intercambio dice
+  "Álbum lleno" (o "No se guardó" si fue inválida o falló el flash).
 - **Firma y token:** se guardan tal como llegan, con el nonce. El badge no los
   puede verificar (son de la clave del otro): los verifica el backend al
-  sincronizar (`ALBM`, F5.7). Las entradas guardadas antes de F5.1 tienen el
-  nonce en ceros (eran bytes reservados); un intercambio repetido completa el
-  token y el nonce si estaban en ceros.
+  sincronizar (`ALBM`, F5.7). Por lo mismo, una repetida con firma inválida
+  (alterada o de otro badge que dice ser ese dorsal) reemplaza los datos de la
+  buena en el álbum, aunque conserva su primer token: el backend la rechaza y
+  puede mostrar la última estampa válida de ese dorsal. Las entradas guardadas
+  antes de F5.1 tienen el nonce en ceros (eran bytes reservados); un
+  intercambio repetido completa el token y el nonce si estaban en ceros.
 
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
@@ -666,7 +686,8 @@ Capas, de abajo arriba:
   Activar/Desactivar puerto), "Buscando…" con el radar de LEDs, "Puerto IR
   activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
   recibida" con el sobre, el nickname y la selección, más el gol en los LEDs.
-  El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`.
+  El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`
+  ("Álbum lleno" o "No se guardó" si no se pegó).
   Desde el gafete, A+B inicia la búsqueda.
 
 `ir_frame` e `ir_session` no dependen de Arduino: se probaron en la PC con un
