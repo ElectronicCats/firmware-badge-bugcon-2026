@@ -1758,7 +1758,7 @@ void injectKey(const char *name, long ms) {
 }
 
 // --- card --------------------------------------------------------------------
-// Edita la estampa que muestra el gafete (F2.11) hasta que exista la app Mi
+// Edita la estampa que muestra el gafete (F2.11) sin pasar por la app Mi
 // Estampa (F5.4); el configurador usa NICK, CARD y AVTR (F5.7).
 void printCard() {
   const card::Card &mine = card::get();
