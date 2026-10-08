@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de staff · Copa BugCon 2026</title>
+<!--
+  Panel de staff (F6.4). Lo sirve backend/server.py en /staff y habla con
+  /api/staff/ del mismo origen con el token BB26_STAFF_TOKEN (se guarda solo
+  en esta pestaña). Ver progreso, otorgar y quitar premios, anular
+  intercambios en el ranking, quitar un avatar y borrar una sync.
+-->
+<style>
+:root {
+  --bg: #14161a; --card: #1e2128; --card2: #262a33; --text: #e8eaf0;
+  --muted: #9aa1ae; --accent: #4da3ff; --ok: #4ec97a; --err: #ff6b6b;
+  --border: #333845;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; padding: 16px; }
+h1 { font-size: 18px; font-weight: 600; margin-bottom: 12px; }
+h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 0 8px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 16px; max-width: 1100px; overflow-x: auto; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+button, input { background: var(--card2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: inherit; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #10131a; font-weight: 600; }
+button.danger { border-color: var(--err); color: var(--err); }
+input[type=number] { width: 90px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { color: var(--muted); font-weight: 600; }
+tbody tr.pick { cursor: pointer; }
+tbody tr.pick:hover { background: var(--card2); }
+.bad { color: var(--err); }
+.muted { color: var(--muted); }
+#status { padding: 8px 10px; background: var(--card2); border-radius: 6px; color: var(--muted); margin-bottom: 16px; max-width: 1100px; }
+#status.ok { color: var(--ok); }
+#status.err { color: var(--err); }
+</style>
+</head>
+<body>
+<h1>Copa BugCon 2026 · Panel de staff</h1>
+<div id="status">Escribe el token de staff.</div>
+
+<section class="card">
+  <div class="row">
+    <input type="password" id="token" placeholder="Token de staff" autocomplete="off">
+    <button id="loadBtn" class="primary">Ver progreso</button>
+    <span id="total" class="muted"></span>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Nickname</th><th>Verificadas</th><th>Anuladas</th>
+      <th>Estampas</th><th>Flags</th><th>Premios</th><th>Avatar</th><th>Última sync</th></tr></thead>
+    <tbody id="badges"></tbody>
+  </table>
+</section>
+
+<section class="card">
+  <div class="row">
+    <label for="no">Dorsal</label>
+    <input type="number" id="no" min="1" max="65535">
+    <button id="showBtn">Ver badge</button>
+  </div>
+  <div id="detail" hidden>
+    <p id="summary"></p>
+    <h2>Premios</h2>
+    <div class="row">
+      <input type="text" id="award" placeholder="p. ej. Balón de Oro" maxlength="32">
+      <button id="grantBtn" class="primary">Otorgar</button>
+    </div>
+    <div id="awards" class="row"></div>
+    <h2>Flags</h2>
+    <p id="flags" class="muted"></p>
+    <h2>Estampas del álbum</h2>
+    <table>
+      <thead><tr><th>Orden</th><th>De</th><th>Nickname</th><th>Estado</th><th>Ranking</th></tr></thead>
+      <tbody id="entries"></tbody>
+    </table>
+    <h2>Sync</h2>
+    <div class="row">
+      <button id="dropAvatarBtn" class="danger">Quitar avatar</button>
+      <button id="resetBtn" class="danger">Borrar sync e intercambios</button>
+    </div>
+    <p class="muted">Borrar la sync es para un badge que perdió su álbum (la siguiente sync tendría menos estampas
+    y se rechaza) o para una solicitud de borrado. Los premios y las flags se quedan.</p>
+  </div>
+</section>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const API = "/api/staff/";
+let current = null;   // dorsal en el detalle
+
+try { $("token").value = sessionStorage.getItem("bb26staff") || ""; } catch (e) { /* sin storage */ }
+
+function setStatus(msg, cls) {
+  $("status").textContent = msg;
+  $("status").className = cls || "";
+}
+
+async function api(path, body) {
+  const token = $("token").value.trim();
+  try { sessionStorage.setItem("bb26staff", token); } catch (e) { /* sin storage */ }
+  const res = await fetch(API + path, {
+    method: body ? "POST" : "GET",
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const reply = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(reply.error || "el servidor respondió " + res.status);
+  return reply;
+}
+
+function cell(tr, text, cls) {
+  const td = tr.insertCell();
+  td.textContent = text ?? "";   // los nicknames vienen de los badges: siempre texto
+  if (cls) td.className = cls;
+  return td;
+}
+
+async function loadBadges() {
+  try {
+    const { badges } = await api("badges");
+    const body = $("badges");
+    body.replaceChildren();
+    for (const b of badges) {
+      const tr = body.insertRow();
+      tr.className = "pick";
+      tr.addEventListener("click", () => { $("no").value = b.badge_no; showBadge(b.badge_no); });
+      cell(tr, "#" + b.badge_no);
+      cell(tr, b.nickname);
+      cell(tr, b.verified);
+      cell(tr, b.voided || "", b.voided ? "bad" : "");
+      cell(tr, b.count);
+      cell(tr, b.flags || "");
+      cell(tr, b.awards || "");
+      cell(tr, b.avatar ? "sí" : "");
+      cell(tr, b.synced_at);
+    }
+    $("total").textContent = badges.length + " badges sincronizados";
+    setStatus("Progreso actualizado.", "ok");
+  } catch (e) {
+    setStatus("No se pudo leer el progreso: " + e.message + ".", "err");
+  }
+}
+
+async function showBadge(no) {
+  try {
+    const d = await api("badge/" + no);
+    current = no;
+    $("detail").hidden = false;
+    $("summary").textContent = d.synced ?
+      "#" + no + " · " + d.nickname + " · " + d.mac + (d.provisioned ? "" : " (sin provisionar)") +
+      " · sync " + d.synced_at + (d.avatar ? " · con avatar" : "") :
+      "#" + no + " nunca ha sincronizado.";
+    $("awards").replaceChildren(...d.awards.map(a => {
+      const b = document.createElement("button");
+      b.textContent = "✕ " + a.award;
+      b.title = "Quitar (otorgado " + a.at + ")";
+      b.addEventListener("click", () => act("revoke", { award: a.award }));
+      return b;
+    }));
+    $("flags").textContent = d.flags.length ?
+      d.flags.map(f => f.challenge + " (" + f.points + " pts, " + f.at + ")").join(" · ") : "Ninguna.";
+    const body = $("entries");
+    body.replaceChildren();
+    for (const e of d.entries || []) {
+      const tr = body.insertRow();
+      cell(tr, e.order);
+      cell(tr, (e.type ? "tipo " + e.type + " " : "") + "#" + e.from);
+      cell(tr, e.nickname);
+      cell(tr, e.status, e.ok ? "" : "bad");
+      const td = cell(tr, e.ok ? "" : "no cuenta", "muted");
+      if (e.ok) {
+        const b = document.createElement("button");
+        b.textContent = e.voided ? "Devolver" : "Anular";
+        b.className = e.voided ? "" : "danger";
+        b.addEventListener("click", () => act(e.voided ? "restore" : "void", { from: e.from }));
+        td.append(b);
+      }
+    }
+    $("dropAvatarBtn").disabled = !d.avatar;
+    $("resetBtn").disabled = !d.synced;
+    setStatus("Badge #" + no + ".", "ok");
+  } catch (e) {
+    setStatus("No se pudo leer #" + no + ": " + e.message + ".", "err");
+  }
+}
+
+async function act(action, extra) {
+  try {
+    const r = await api(action, { badge_no: current, ...extra });
+    setStatus(action + " #" + current + ": " + (r.changed ? "hecho." : "sin cambios."), "ok");
+  } catch (e) {
+    setStatus(action + " #" + current + ": " + e.message + ".", "err");
+    return;
+  }
+  await showBadge(current);
+  await loadBadges();
+}
+
+$("loadBtn").addEventListener("click", loadBadges);
+$("showBtn").addEventListener("click", () => {
+  const no = parseInt($("no").value, 10);
+  if (no > 0) showBadge(no); else setStatus("Escribe un dorsal.", "err");
+});
+$("grantBtn").addEventListener("click", () => {
+  const award = $("award").value.trim();
+  if (award) act("grant", { award }); else setStatus("Escribe el premio.", "err");
+});
+$("dropAvatarBtn").addEventListener("click", () => act("drop-avatar", {}));
+$("resetBtn").addEventListener("click", () => {
+  if (confirm("¿Borrar la sync y los intercambios de #" + current + "?")) act("reset", {});
+});
+</script>
+</body>
+</html>
