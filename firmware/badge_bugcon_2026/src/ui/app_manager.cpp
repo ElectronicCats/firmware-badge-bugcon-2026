@@ -40,8 +40,10 @@ size_t stackDepth = 0;
 
 bool paused_ = false;
 bool dirty = false;
-uint8_t heldMask = 0;     // Botones presionados (bit = buttons::Id)
-uint32_t lastInputAt = 0; // millis() del último botón (reposo)
+uint8_t heldMask = 0; // Botones presionados (bit = buttons::Id)
+// millis() del último botón o de la última app abierta (reposo): una app que
+// abre un evento (el marco por USB, el resultado IR) también tiene su tiempo.
+uint32_t lastInputAt = 0;
 
 // Pantalla. Las apps dibujan negro sobre blanco (e-paper); en la OLED
 // "blanco" es píxel apagado, así que el framebuffer invierte al dibujar.
@@ -196,6 +198,7 @@ bool push(const App &app) {
     return false;
   }
   stack[stackDepth++] = &app;
+  lastInputAt = millis();
   LOG_D(TAG, "abre %s (%u)", app.name, static_cast<unsigned>(stackDepth));
   if (app.onEnter != nullptr) {
     app.onEnter();

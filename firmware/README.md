@@ -585,6 +585,9 @@ Todas las funciones son opcionales.
   regresa a la raíz.
 - **Reposo:** tras `cfg::ui::IDLE_ROOT_MS` (60 s) sin botones se regresa a la
   raíz, el gafete, para que la e-paper se quede con él si se apaga con SW1.
+  El tiempo cuenta desde el último botón o desde la última app abierta: una
+  app que abre un evento (el marco por `SHOW`/`UPLD`, el resultado IR) tiene
+  sus 60 s aunque nadie haya tocado un botón.
   `app_manager::showRoot()` regresa a la raíz y la envía a la pantalla
   esperando a que llegue: lo usará `services/power` (F4) antes de dormir; hoy
   lo usa `pwr light|deep`.
