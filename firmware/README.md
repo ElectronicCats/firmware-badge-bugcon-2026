@@ -30,6 +30,7 @@ firmware/
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
+        │   ├── card.h/.cpp           Mi Estampa: vista con avatar, teclado en pantalla, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados y detalle de estampa
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
@@ -62,6 +63,7 @@ firmware/
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
+        │   ├── card_face.h/.cpp      Cara de una estampa (nickname, avatar, posición, rareza, stats): álbum y Mi Estampa
         │   ├── icons.cpp             Arte de los iconos de 16×16 (editable a mano)
         │   └── led_fx.h/.cpp         Animaciones no bloqueantes de los LEDs con límite de brillo y corriente
         ├── peripherals/
@@ -225,7 +227,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
-| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7); la consola queda hasta Mi Estampa (F5.4) |
+| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album forge <no>` · `album fill <n> [s]` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba (sin firma, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal) · borrar `album.bin` |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
@@ -286,7 +288,8 @@ estampa no cambia.
   (`card::Card`, §3.2 del plan) con los textos rellenos de NUL. Se toman
   `nickname` (no vacío), `team` y `position` (índice del catálogo o `0xFF` =
   ninguna), `stats` (cada una ≤ `cfg::card::STAT_MAX` = 99 y la suma ≤
-  `STAT_BUDGET` = 200, provisionales hasta F5.4/F7) y `handle` (puede ir
+  `STAT_BUDGET` = 200, los mismos que aplica la app Mi Estampa; el reparto
+  final lo fija F7) y `handle` (puede ir
   vacío); `version` debe ser 1, y `type`, `badge_no`, `rarity` y `flags` los
   pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle). Cada cambio se
   firma (`identity::signCard`), se guarda en `card.bin` y publica
@@ -456,7 +459,7 @@ posición ni dorsal.
   (`cfg::card::AVATAR_*`) en `avatar.bin` y marca `FLAG_AVATAR`; `avatar()`
   lo lee. Al arrancar, la marca se alinea con la existencia del archivo (un
   corte entre los dos guardados no la deja desfasada). `FLAG_HANDLE` se pone
-  solo según el handle. El gafete todavía no dibuja el avatar (F5.4).
+  solo según el handle. Lo dibuja la app Mi Estampa (F5.4); el gafete no.
 - Cada cambio se guarda de inmediato (atómico), solo se aplica si se guardó y
   publica `CardChanged`; `app_manager` redibuja (el servicio no conoce la UI).
 - **Firma y dorsal** (F5.1): cada guardado firma la estampa con
@@ -464,7 +467,9 @@ posición ni dorsal.
   y toma el dorsal de la provisión. Sin provisionar, el dorsal lo fija
   `card no` (se guarda aquí) y de él sale la clave de desarrollo; provisionado,
   `setBadgeNo()` falla.
-- Pendiente (F5.4): editar stats y posición en el badge y dibujar el avatar.
+- En el badge la edita la app Mi Estampa (F5.4) con estas mismas funciones:
+  las reglas (texto, catálogo, presupuesto) son las mismas por USB y en el
+  badge.
 - `rarityName()` y `statName()` dan los nombres de la rareza (Común, Plata,
   Oro) y de las estadísticas (ATK, DEF, HAX, SUE).
 
@@ -603,7 +608,39 @@ Todas las funciones son opcionales.
     anterior/siguiente que tengo.
   - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
     (solo el número): 4×3 en la OLED, 5×4 a 250×122, 2×9 a 122×250 (probado
-    en la PC). El avatar no se dibuja porque no viaja por IR.
+    en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
+    dibuja con `ui/card_face`, igual que en Mi Estampa.
+- **Mi Estampa** (`apps/card`, "Mi Estampa" en el menú, F5.4):
+  - *Vista:* título "#dorsal · selección", la cara de la estampa
+    (`ui/card_face`, la misma del detalle del álbum) con el avatar de `AVTR` a
+    la izquierda del nickname (1:1 si cabe, si no reducido; cede espacio para
+    que el nickname quepa al menos con `theme::FONT`). A = Editar. El avatar
+    se lee de `avatar.bin` (≈ 9 ms en LittleFS) al abrir la vista y con cada
+    `CardChanged` (`card_app::init()` se suscribe), así un `AVTR` con la
+    vista abierta se ve de inmediato sin leer el flash en cada dibujo.
+  - *Editar:* Nickname, Selección, Posición y Estadísticas. En todas, B
+    regresa sin guardar y lo que no se puede lo dicen los LEDs (`led_fx`
+    Error).
+  - *Nickname:* teclado en pantalla con el D-pad; el texto va en el título
+    con `_` de cursor. Tres renglones de 10 caracteres (`abc…ñ…z.-_` o
+    `123…`, `áéíóúü¿?¡!`, `@#$%&*+=()`) y uno de acciones: `Aa`
+    (mayúsculas, también de las vocales con acento y la ñ), `123`/`abc`
+    (página), espacio, `«` (borrar; sostener A sobre ella borra todo) y `OK`
+    (`card::setNickname()`). Las flechas dan la vuelta. No deja pasar de
+    16 B de UTF-8 (cada acento cuenta 2); `OK` con el texto vacío se rechaza.
+  - *Selección / Posición:* el catálogo y "Ninguna"; `*` marca la actual y A
+    guarda (`setTeam()` / `setPosition()`).
+  - *Estadísticas:* ATK, DEF, HAX y SUE con su barra y "Puntos libres" en el
+    título. Arriba/abajo eligen; izquierda/derecha -/+1 y sostenidas -/+10.
+    Cada una de 0 a `cfg::card::STAT_MAX` (99) y entre todas a lo más
+    `STAT_BUDGET` (200): el mismo presupuesto que valida `CARD`. A guarda con
+    `setFields()`.
+  - Sin cambios, `OK`/Guardar no escriben el flash. Cada guardado firma la
+    estampa (`services/card`).
+  - Las teclas A/B al pie solo se dibujan si dejan lugar al contenido: en la
+    OLED (128×64) se omiten en la vista, el teclado y las estadísticas; en el
+    panel de 200×200 (D-03), no. Probado en la PC a 128×64, 200×200 y
+    250×122.
 - **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
   del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
   (`cfg::ui::BOOT_MS`) o con cualquier botón.
