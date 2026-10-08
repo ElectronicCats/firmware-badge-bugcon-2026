@@ -11,6 +11,7 @@
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
 #include "../services/card.h"
+#include "../ui/card_face.h"
 #include "../ui/theme.h"
 
 namespace album_app {
@@ -339,38 +340,8 @@ bool onPageEvent(const Event &event) {
 }
 
 // --- Estampa -----------------------------------------------------------------
-void formatStats(const uint8_t *stats, const char *sep, char *out,
-                 size_t size) {
-  size_t n = 0;
-  for (uint8_t s = 0; s < card::STAT_COUNT && n < size; ++s) {
-    n += snprintf(out + n, size - n, "%s%s%s%u", s > 0 ? " " : "",
-                  card::statName(s), sep, stats[s]);
-  }
-}
-
-// Estadísticas en un renglón: la primera combinación de fuente y formato
-// ("ATK 50 DEF 40 HAX 70 SUE 30" o compacto "ATK50 DEF40...") en la que caben
-// con dos cifras, así todas las estampas se ven igual.
-const gfx::Font &statsLine(const card::Card &c, int16_t maxW, char *out,
-                           size_t size) {
-  const gfx::Font *const fonts[] = {&theme::FONT, &gfx::FONT_5X8};
-  const char *const separators[] = {" ", ""};
-  const uint8_t widest[card::STAT_COUNT] = {99, 99, 99, 99};
-  for (const gfx::Font *font : fonts) {
-    for (const char *sep : separators) {
-      formatStats(widest, sep, out, size);
-      if (gfx::Framebuffer::textWidth(out, *font) <= maxW) {
-        formatStats(c.stats, sep, out, size);
-        return *font;
-      }
-    }
-  }
-  formatStats(c.stats, "", out, size);
-  return gfx::FONT_5X8;
-}
-
-// Título con el número (y la selección), el nickname grande en medio y al pie
-// la posición con la rareza y las estadísticas.
+// Título con el número (y la selección) y la cara de la estampa (ui/card_face):
+// nickname grande, posición con la rareza y estadísticas.
 void drawDetail(gfx::Framebuffer &fb, const Area &area) {
   const Item item = itemAt(section, cursor);
   if (item.card == nullptr) {
@@ -389,32 +360,7 @@ void drawDetail(gfx::Framebuffer &fb, const Area &area) {
   } else {
     snprintf(title, sizeof(title), "#%u", item.number);
   }
-  const Area body = theme::drawTitle(fb, area, title);
-
-  char stats[40];
-  const gfx::Font &statsFont = statsLine(c, body.w - 2, stats, sizeof(stats));
-  int16_t bottom = body.y + body.h - statsFont.lineHeight;
-  theme::drawCentered(fb, body, bottom, stats, Color::Black, statsFont);
-
-  char info[40];
-  const char *position = card::positionName(c.position);
-  const char *rarity = card::rarityName(c.rarity);
-  rarity = rarity != nullptr ? rarity : "";
-  if (position != nullptr) {
-    snprintf(info, sizeof(info), "%s · %s", position, rarity);
-  } else {
-    snprintf(info, sizeof(info), "%s", rarity);
-  }
-  bottom -= theme::FONT.lineHeight;
-  theme::drawCentered(fb, body, bottom, info);
-
-  char nick[card::NICK_BYTES + 1];
-  nickname(c, nick, sizeof(nick));
-  theme::drawBigText(fb,
-                     {static_cast<int16_t>(body.x + 2), body.y,
-                      static_cast<int16_t>(body.w - 4),
-                      static_cast<int16_t>(bottom - body.y)},
-                     nick);
+  card_face::draw(fb, theme::drawTitle(fb, area, title), c);
 }
 
 // Izquierda/derecha: la anterior/siguiente estampa que tengo en la sección.
