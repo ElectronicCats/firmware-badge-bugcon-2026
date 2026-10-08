@@ -331,7 +331,21 @@ completa en base64 (`albm`) y un resumen (dorsal, MAC, `provisioned`, `count`,
 `fw`, fecha); el backend solo confía en `albm` y rechaza un resumen que no
 coincida. Para probar con un backend local: `index.html?api=http://localhost:<puerto>/…`
 (solo acepta localhost). Su catálogo y sus límites son los del firmware:
-`python3 -m unittest tools/test_configurator.py` lo revisa.
+`python3 -m unittest tools/test_configurator.py` lo revisa (también los del
+álbum web).
+
+El álbum web (F6.3, [`web/album/index.html`](../web/album/index.html), un solo
+HTML sin dependencias) muestra el álbum como la app del badge: "Todas" con un
+hueco por dorsal, una página por selección, "Sin selección" y Especiales, con
+el detalle de cada estampa (avatar si el backend lo tiene) y la descarga de
+los contactos que compartieron su handle como `.vcf` (vCard 3.0). Lee el
+`.json` de la sincronización o el `.bin` de `ALBM` ("Abrir .json" o arrastrar)
+y el QR del badge: el hosting sirve la página en `/A/*` (en `file://`,
+`index.html#/A/<dorsal>/<bitmap>/<tag>`); del bitmap salen los dorsales y,
+si hay servidor, pide `GET /api/album/<dorsal>/<bitmap>/<tag>` (el backend
+verifica el tag y responde el último `.json` sincronizado, con
+`"avatars": {"<dorsal>": "<base64 de 1152 B>"}` opcional; 403 = tag inválido,
+404 = sin sincronizar). No verifica firmas ni tokens: eso es del backend.
 `usb_protocol::hostConnected()` dice si hay un host con el puerto abierto
 (la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
 unidad `BUGCON26` (configurador embebido, patrón `html_data.h` del keychain)
@@ -539,11 +553,11 @@ Va en `MODULES[]` después de `ir_link`.
   (`identity::albumTag()`), ambos en base32 de RFC 4648 sin relleno. Todo en
   mayúsculas para que el QR use el modo alfanumérico: 116–120 caracteres =
   **versión 5 con corrección M** (45 módulos con el margen), también con el
-  álbum lleno. El tag solo dice que el bitmap salió de ese badge (la web lo
-  verifica re-derivando `K_dev`, como `tools/verify_album.py --qr`); no lleva
+  álbum lleno. El tag solo dice que el bitmap salió de ese badge (el backend
+  lo verifica re-derivando `K_dev`, como `tools/verify_album.py --qr`); no lleva
   tokens, así que no cuenta para el ranking. Las especiales no van (F5.5).
-  `web/album` (F6.3) debe aceptar la ruta en mayúsculas; el dominio es
-  provisional (F6.9).
+  `web/album` (F6.3) acepta la ruta en mayúsculas (o minúsculas) y deja la
+  verificación del tag al backend; el dominio es provisional (F6.9).
 
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
