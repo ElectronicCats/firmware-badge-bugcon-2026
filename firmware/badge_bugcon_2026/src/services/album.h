@@ -33,6 +33,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../config/badge_config.h"
 #include "card.h"
 
 namespace album {
@@ -107,6 +108,24 @@ const Entry *specialAt(size_t index);
  * en ese rango, más la mía si tengo dorsal. Es la "x" de "x/N".
  */
 uint16_t collected();
+
+/**
+ * Los huecos de collected() como bitmap (cfg::album::BITMAP_BYTES): el
+ * dorsal n en el bit n - 1, MSB primero (como los módulos del QR).
+ */
+void bitmap(uint8_t *out);
+
+/**
+ * Texto del QR del álbum (F5.6, §3.6): la vista rápida web en un teléfono.
+ * cfg::album::QR_URL + "<dorsal>/<bitmap>/<tag>": el dorsal en decimal, el
+ * bitmap (80 caracteres) y el tag de identity::albumTag() (13) en base32 de
+ * RFC 4648 sin relleno, todo en el alfabeto alfanumérico del QR. Las
+ * especiales no van (F5.5). Referencia: tools/verify_album.py --qr.
+ */
+constexpr size_t QR_TEXT_MAX = sizeof(cfg::album::QR_URL) + 5 + 1 +
+                               (cfg::album::BITMAP_BYTES * 8 + 4) / 5 + 1 +
+                               (TOKEN_BYTES * 8 + 4) / 5; // Con el '\0'
+void qrText(char *out);
 
 struct Stats {
   uint16_t total;

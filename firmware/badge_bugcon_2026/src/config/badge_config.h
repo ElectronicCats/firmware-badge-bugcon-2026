@@ -260,6 +260,13 @@ constexpr uint16_t ATTENDEES = 400;
 // Estampas guardadas como máximo: las 400 de asistentes, las especiales (F5.5)
 // y margen para dorsales de repuesto. 80 B cada una en RAM y en album.bin.
 constexpr size_t CAPACITY = 480;
+// QR de la vista rápida web (F5.6, §3.6): QR_URL + "<dorsal>/<bitmap>/<tag>".
+// Todo en mayúsculas para que el QR use el modo alfanumérico (5.5 bits por
+// carácter): ~120 caracteres = versión 5 con corrección M. VERIFICAR el
+// dominio con F6.9; web/album (F6.3) debe aceptar la ruta en mayúsculas.
+constexpr char QR_URL[] = "HTTPS://BUGCON.MX/A/";
+// Huecos 1..ATTENDEES, un bit por dorsal.
+constexpr size_t BITMAP_BYTES = (ATTENDEES + 7) / 8;
 } // namespace album
 
 // ---------------------------------------------------------------------------

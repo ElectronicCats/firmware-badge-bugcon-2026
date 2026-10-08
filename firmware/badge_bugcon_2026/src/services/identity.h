@@ -17,6 +17,10 @@
  *   tok = HMAC-SHA256(K_A, "XCHG" || A.no || B.no || nonce_B)[0..7], con los
  *   números en u16 y el nonce en u32 little endian (como la estampa). nonce_B
  *   es el del HELLO de B: B lo guarda junto al token (album::Entry).
+ * - Tag del QR del álbum (F5.6):
+ *   tag = HMAC-SHA256(K_dev, "ALBQ" || badge_no || bitmap)[0..7], con el
+ *   bitmap de album::bitmap() (cfg::album::BITMAP_BYTES). Solo dice que el
+ *   bitmap salió de ese badge: no es un token, no cuenta para el ranking.
  *
  * Verificación: las claves son simétricas y por badge, así que un badge NO
  * puede verificar la firma ni el token de otro (no tiene K_A). Eso lo hace el
@@ -96,6 +100,10 @@ void devKey(uint16_t badgeNo, uint8_t *out);
 void cardSig(const uint8_t *key, const void *card, uint8_t *sig);
 void tokenWith(const uint8_t *key, uint16_t from, uint16_t to, uint32_t nonce,
                uint8_t *out);
+/** Tag del QR del álbum: `bitmap` de cfg::album::BITMAP_BYTES, `out` de
+ * TOKEN_BYTES. */
+void albumTag(const uint8_t *key, uint16_t badgeNo, const uint8_t *bitmap,
+              uint8_t *out);
 /** Comparan en tiempo constante. */
 bool verifyCard(const uint8_t *key, const void *card);
 bool verifyToken(const uint8_t *key, uint16_t from, uint16_t to, uint32_t nonce,

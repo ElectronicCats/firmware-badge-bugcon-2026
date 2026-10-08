@@ -11,6 +11,7 @@
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
 #include "../utils/log.h"
+#include "identity.h"
 #include "ir_link.h"
 #include "storage.h"
 
@@ -109,6 +110,26 @@ bool valid(const card::Card &c) {
          c.nickname[0] != '\0' &&
          // La mía no se pega: ya está en su hueco (collected()).
          !(c.type == card::ATTENDEE && c.badgeNo == card::get().badgeNo);
+}
+
+// Base32 de RFC 4648 sin relleno: letras y 2-7, todo alfanumérico del QR.
+// Escribe el '\0' y devuelve los caracteres.
+size_t base32(const uint8_t *data, size_t length, char *out) {
+  static const char ALPHABET[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  size_t n = 0;
+  uint32_t buffer = 0;
+  int bits = 0;
+  for (size_t i = 0; i < length; ++i) {
+    buffer = buffer << 8 | data[i];
+    for (bits += 8; bits >= 5; bits -= 5) {
+      out[n++] = ALPHABET[(buffer >> (bits - 5)) & 31];
+    }
+  }
+  if (bits > 0) {
+    out[n++] = ALPHABET[(buffer << (5 - bits)) & 31];
+  }
+  out[n] = '\0';
+  return n;
 }
 
 bool isZero(const uint8_t *data, size_t length) {
@@ -322,6 +343,33 @@ uint16_t collected() {
     ++filled;
   }
   return filled;
+}
+
+void bitmap(uint8_t *out) {
+  memset(out, 0, cfg::album::BITMAP_BYTES);
+  auto set = [out](uint16_t no) {
+    if (no >= 1 && no <= cfg::album::ATTENDEES) {
+      out[(no - 1) / 8] |= 0x80 >> ((no - 1) % 8);
+    }
+  };
+  for (size_t i = 0; i < entryCount; ++i) {
+    if (entries[i].card.type == card::ATTENDEE) {
+      set(entries[i].card.badgeNo);
+    }
+  }
+  set(card::get().badgeNo);
+}
+
+void qrText(char *out) {
+  uint8_t bits[cfg::album::BITMAP_BYTES];
+  bitmap(bits);
+  uint8_t tag[TOKEN_BYTES];
+  const uint16_t no = card::get().badgeNo;
+  identity::albumTag(identity::key(), no, bits, tag);
+  char *p = out + sprintf(out, "%s%u/", cfg::album::QR_URL, no);
+  p += base32(bits, sizeof(bits), p);
+  *p++ = '/';
+  base32(tag, sizeof(tag), p);
 }
 
 Stats stats() {

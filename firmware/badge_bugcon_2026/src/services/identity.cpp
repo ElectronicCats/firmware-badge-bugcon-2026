@@ -21,6 +21,7 @@ namespace {
 
 constexpr const char *TAG = "identity";
 constexpr uint8_t XCHG[] = {'X', 'C', 'H', 'G'};
+constexpr uint8_t ALBQ[] = {'A', 'L', 'B', 'Q'};
 
 uint8_t mac_[MAC_BYTES] = {};
 uint8_t key_[KEY_BYTES] = {};
@@ -180,6 +181,17 @@ void tokenWith(const uint8_t *key, uint16_t from, uint16_t to, uint32_t nonce,
   put16(data + 4, from);
   put16(data + 6, to);
   put32(data + 8, nonce);
+  uint8_t digest[32];
+  hmac(key, KEY_BYTES, data, sizeof(data), digest);
+  memcpy(out, digest, TOKEN_BYTES);
+}
+
+void albumTag(const uint8_t *key, uint16_t badgeNo, const uint8_t *bitmap,
+              uint8_t *out) {
+  uint8_t data[sizeof(ALBQ) + 2 + cfg::album::BITMAP_BYTES];
+  memcpy(data, ALBQ, sizeof(ALBQ));
+  put16(data + 4, badgeNo);
+  memcpy(data + 6, bitmap, cfg::album::BITMAP_BYTES);
   uint8_t digest[32];
   hmac(key, KEY_BYTES, data, sizeof(data), digest);
   memcpy(out, digest, TOKEN_BYTES);
