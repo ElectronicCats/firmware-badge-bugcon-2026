@@ -58,7 +58,7 @@ firmware/
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   └── usb_protocol.h/.cpp   Protocolo USB del keychain (INFO, UPLD...) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -225,7 +225,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
-| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card reset` | Estampa del gafete (con su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · borrar `card.bin`. Provisional hasta `NICK` (F5.7) y Mi Estampa (F5.4) |
+| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7); la consola queda hasta Mi Estampa (F5.4) |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album fill <n>` · `album clear` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba (token y nonce al azar; `team` -1 = sin selección) · estampa especial de prueba · dorsales 1..n de prueba con un solo guardado · borrar `album.bin` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
@@ -239,16 +239,17 @@ que no sean números completos (`ERR argumento inválido`) y líneas de más de
 llegue en los primeros 200 ms tras abrir el puerto (el eco que Linux devuelve del
 log de arranque). Un script que abra el puerto debe esperar ≥ 0.3 s antes de
 escribir. Las líneas las lee `services/usb_protocol`: las que empiezan con una
-palabra en MAYÚSCULAS son del [protocolo USB](#protocolo-usb-f29-y-f210) y las
+palabra en MAYÚSCULAS son del [protocolo USB](#protocolo-usb-f29-f210-y-f57) y las
 demás llegan a la consola.
 
-## Protocolo USB (F2.9 y F2.10)
+## Protocolo USB (F2.9, F2.10 y F5.7)
 
 `src/services/usb_protocol` porta los comandos del e-ink-Keychain con su mismo
-contrato: líneas ASCII terminadas en `\n` (se acepta y se responde `\r\n`),
-**una respuesta por comando** (`OK …` o `ERR <motivo>`), payloads binarios de
-longitud fija. El host ignora las líneas que no empiezan con `OK`/`ERR` (logs
-del firmware) y no manda otro comando hasta tener la respuesta.
+contrato: líneas ASCII terminadas en `\n` (se acepta `\r\n` y se responde
+`\r\n`), **una respuesta por comando** (`OK …` o `ERR <motivo>`), payloads
+binarios de longitud fija justo después de la línea. El host ignora las líneas
+que no empiezan con `OK`/`ERR` (logs del firmware) y no manda otro comando
+hasta tener la respuesta.
 
 | Comando | Respuesta | Acción |
 |---|---|---|
@@ -258,9 +259,16 @@ del firmware) y no manda otro comando hasta tener la respuesta.
 | `READ <n>` | `OK <B>` + B bytes | Devuelve el slot n tal como se guardó |
 | `CLR` | `OK` | Pantalla en blanco; los slots no cambian |
 | `DBG` | `OK busy=<0\|1> float=<0\|1> postrst=<0\|1> panel=<0\|1>` | BUSY en reposo, BUSY flotante (sin panel), BUSY tras un reset y si la e-paper volvió a iniciar |
+| `NICK <texto>` | `OK` | Nickname de mi estampa (UTF-8; quita los espacios de los extremos y recorta a 16 B sin partir un carácter) |
+| `CARD` + 48 B | `OK` | Campos editables de mi estampa; el badge la firma |
+| `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
+| `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para sincronizar y verificar |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
-`empty`, `timeout` (UPLD incompleto) y `flash`.
+`empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
+agregan `badnick` (vacío, caracteres de control o UTF-8 mal formado),
+`badver`, `badteam`, `badpos`, `badstats` y `badhandle`. Con un error la
+estampa no cambia.
 
 - **Imagen:** B = `cfg::slots::BYTES` (122×250 → 4000 B mientras no se defina
   el panel, D-03): 1 bpp, filas completas, MSB primero, 1 = blanco, del tamaño
@@ -273,10 +281,30 @@ Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
   refresco, así que todavía no lleva el `slow=<ms>` del keychain (llega con la
   e-paper, F2.1). La cola RX del USB (`cfg::sys::SERIAL_RX_BUFFER`) cabe un
   payload completo: el HWCDC descarta lo que no cabe.
+- **Mi estampa (F5.7):** `CARD` lleva los bytes 0–47 de la estampa v1
+  (`card::Card`, §3.2 del plan) con los textos rellenos de NUL. Se toman
+  `nickname` (no vacío), `team` y `position` (índice del catálogo o `0xFF` =
+  ninguna), `stats` (cada una ≤ `cfg::card::STAT_MAX` = 99 y la suma ≤
+  `STAT_BUDGET` = 200, provisionales hasta F5.4/F7) y `handle` (puede ir
+  vacío); `version` debe ser 1, y `type`, `badge_no`, `rarity` y `flags` los
+  pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle). Cada cambio se
+  firma (`identity::signCard`), se guarda en `card.bin` y publica
+  `CardChanged`, que redibuja el gafete. El avatar va en `avatar.bin` (no
+  viaja por IR: la estampa mide 64 B; lo sube el configurador al backend,
+  F6.4).
+- **`ALBM`:** cabecera de 80 B (`"ALBM"`, formato 1, `provisioned`, MAC base,
+  `count` u16, 2 B reservados, mi estampa firmada) y `count` entradas de 80 B
+  tal como están en `album.bin` (estampa, token, orden, nonce; ver
+  `album::Entry`), en orden de llegada y en little endian. Con la MAC y el
+  dorsal de cada badge, `tools/verify_album.py` (y el backend, F6.4) re-deriva
+  `K_dev` y verifica firmas y tokens. Se envía de una vez (≈ 40 ms con el
+  álbum lleno, 32 KB) para que ningún log se meta entre los bytes; si el host
+  deja de leer, el badge corta la respuesta tras `cfg::usb::SEND_STALL_MS`
+  (250 ms) sin lugar en la cola TX, en vez de esperar los 2 s por escritura
+  del HWCDC.
 - **Mayúsculas = protocolo:** una línea cuya primera palabra va toda en
   mayúsculas es del protocolo (`INFO`); las demás son de la consola (`info`).
-  Agregar un comando (`NICK`, `CARD`, `AVTR`, `ALBM` en F5.7) es una línea en
-  `COMMANDS[]`.
+  Agregar un comando (`TIME`, `FLAG`, `QA`) es una línea en `COMMANDS[]`.
 - **Al abrir el puerto** el host espera ≥ 0.3 s (lo que llega antes se
   descarta, como en la consola) y deja **DTR en alto**: DTR bajo con RTS alto,
   aunque sea un instante, es la señal con la que esptool reinicia el ESP32-S3.
@@ -294,7 +322,14 @@ queda para la actualización post-evento.
 
 `tools/badge_usb.py` (pyserial) es un cliente del protocolo: `info`,
 `upload <n> <imagen.pbm|.bin>`, `show <n>`, `read <n> -o <archivo>`, `clr`,
-`dbg` y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo que dice `panel`.
+`dbg`, `nick "<texto>"`, `card [--nick --team --pos --stats a,b,c,d
+--handle]` (cambia solo los campos indicados), `avatar <96x96.pbm|.bin>`,
+`album -o <archivo>` y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo
+que dice `panel`. `tools/verify_album.py` verifica una exportación
+(`album.bin` o `-p <puerto>`) con `K_master` (`--master`; sin él,
+`DEV_MASTER` si el badge no está provisionado) y la MAC de cada dorsal
+(`--mac NO=MAC` o `--macs` con el CSV de la provisión); sale con 0 solo si todo
+se verificó.
 
 ## Particiones (`partitions.csv`)
 
@@ -400,14 +435,23 @@ posición ni dorsal.
 - `setTeam()` / `setPosition()` aceptan un índice del catálogo o `card::NONE`.
   El catálogo es **provisional** hasta F0.8: el índice viaja en la estampa, así
   que una vez repartidos los badges solo se agrega al final.
-- Cada cambio se guarda de inmediato (atómico) y solo se aplica si se guardó.
-  Quien lo cambia pide redibujar (`app_manager::invalidate()`).
+- `setFields()` (comando USB `CARD`, F5.7) toma de los bytes 0–47 de una
+  estampa el nickname, la selección, la posición, las stats (presupuesto
+  `cfg::card::STAT_*`) y el handle; responde un `card::Edit` con el campo que
+  no es válido y en ese caso no cambia nada.
+- **Avatar** (`AVTR`, F5.7): `setAvatar()` guarda 96×96 1 bpp
+  (`cfg::card::AVATAR_*`) en `avatar.bin` y marca `FLAG_AVATAR`; `avatar()`
+  lo lee. Al arrancar, la marca se alinea con la existencia del archivo (un
+  corte entre los dos guardados no la deja desfasada). `FLAG_HANDLE` se pone
+  solo según el handle. El gafete todavía no dibuja el avatar (F5.4).
+- Cada cambio se guarda de inmediato (atómico), solo se aplica si se guardó y
+  publica `CardChanged`; `app_manager` redibuja (el servicio no conoce la UI).
 - **Firma y dorsal** (F5.1): cada guardado firma la estampa con
   `identity::signCard()` (`sig`), y al arrancar (`syncIdentity()`) se re-firma
   y toma el dorsal de la provisión. Sin provisionar, el dorsal lo fija
   `card no` (se guarda aquí) y de él sale la clave de desarrollo; provisionado,
   `setBadgeNo()` falla.
-- Pendiente (F5): avatar y estadísticas.
+- Pendiente (F5.4): editar stats y posición en el badge y dibujar el avatar.
 - `rarityName()` y `statName()` dan los nombres de la rareza (Común, Plata,
   Oro) y de las estadísticas (ATK, DEF, HAX, SUE).
 
