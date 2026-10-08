@@ -10,7 +10,8 @@
  *
  * Eventos: los botones y el movimiento llegan solo a la app de arriba. Si su
  * onEvent() regresa false, se aplica lo de siempre: B = atrás y B sostenido =
- * regresar a la raíz.
+ * regresar a la raíz. CardChanged (mi estampa cambió por USB o la consola)
+ * redibuja la pantalla.
  *
  * Reposo: tras cfg::ui::IDLE_ROOT_MS sin botones se regresa a la raíz (el
  * gafete, F2.11), y showRoot() la deja en pantalla antes de dormir. Así la
