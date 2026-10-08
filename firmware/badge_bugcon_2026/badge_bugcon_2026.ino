@@ -19,7 +19,7 @@
  *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano; las
  *    apps de apps/ir_share muestran el intercambio de estampas y
  *    services/album (F5.2) guarda las recibidas. La app apps/album (F5.3) es
- *    el álbum.
+ *    el álbum y apps/card (F5.4), Mi Estampa: verla y editarla en el badge.
  *  - El puerto USB (services/usb_protocol, F2.9; Hardware CDC, D-06) atiende
  *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...);
  *    las imágenes que llegan las muestra apps/frame. Las demás líneas van a
@@ -30,6 +30,7 @@
 #include "src/apps/album.h"
 #include "src/apps/boot.h"
 #include "src/apps/bringup.h"
+#include "src/apps/card.h"
 #include "src/apps/frame.h"
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
@@ -83,8 +84,9 @@ const Module MODULES[] = {
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
 const app_manager::App *const APPS[] = {
-    &home::APP,      &menu::APP,         &album_app::APP, &ir_share::MENU,
-    &ir_share::SEND, &ir_share::RECEIVE, &about::APP,     &frame::APP,
+    &home::APP,         &menu::APP,      &card_app::APP,
+    &album_app::APP,    &ir_share::MENU, &ir_share::SEND,
+    &ir_share::RECEIVE, &about::APP,     &frame::APP,
 };
 
 } // namespace
@@ -122,6 +124,9 @@ void setup() {
   }
   if (!frame::init()) {
     LOG_E(TAG, "no se pudo suscribir el marco");
+  }
+  if (!card_app::init()) {
+    LOG_E(TAG, "no se pudo suscribir Mi Estampa");
   }
   app_manager::push(boot::APP); // Se cierra sola y deja la raíz
 
