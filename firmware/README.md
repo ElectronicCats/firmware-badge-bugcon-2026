@@ -266,7 +266,7 @@ hasta tener la respuesta.
 | `NICK <texto>` | `OK` | Nickname de mi estampa (UTF-8; quita los espacios de los extremos y recorta a 16 B sin partir un carácter) |
 | `CARD` + 48 B | `OK` | Campos editables de mi estampa; el badge la firma |
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
-| `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para sincronizar y verificar |
+| `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -295,13 +295,12 @@ estampa no cambia.
   pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle). Cada cambio se
   firma (`identity::signCard`), se guarda en `card.bin` y publica
   `CardChanged`, que redibuja el gafete. El avatar va en `avatar.bin` (no
-  viaja por IR: la estampa mide 64 B; lo sube el configurador al backend,
-  F6.4).
+  viaja por IR: la estampa mide 64 B).
 - **`ALBM`:** cabecera de 80 B (`"ALBM"`, formato 1, `provisioned`, MAC base,
   `count` u16, 2 B reservados, mi estampa firmada) y `count` entradas de 80 B
   tal como están en `album.bin` (estampa, token, orden, nonce; ver
   `album::Entry`), en orden de llegada y en little endian. Con la MAC y el
-  dorsal de cada badge, `tools/verify_album.py` (y el backend, F6.4) re-deriva
+  dorsal de cada badge, `tools/verify_album.py` (fuera de línea) re-deriva
   `K_dev` y verifica firmas y tokens. Se envía de una vez (≈ 40 ms con el
   álbum lleno, 32 KB) para que ningún log se meta entre los bytes; si el host
   deja de leer, el badge corta la respuesta tras `cfg::usb::SEND_STALL_MS`
@@ -321,27 +320,25 @@ ESP32-S3 (USB Serial/JTAG, `303A:1001`, sin controlador en Windows 10+, macOS ni
 Linux; `USBMode=hwcdc,CDCOnBoot=cdc` en `sketch.yaml`, y `usb_protocol.cpp` no
 compila con otro modo). El configurador (F6.1,
 [`web/configurator/index.html`](../web/configurator/index.html): un solo HTML
-sin dependencias, abre desde `file://` o hospedado) usa Web Serial: imagen a
-slot o avatar con la vista previa exacta, estampa (`CARD`), plantilla "Copa
-BugCon" y sincronización del álbum (F6.2): "Sincronizar álbum" lee `ALBM` y
-lo sube como `.json` a `/api/album` del servidor que hospeda la página (el
-backend, F6.4); sin servidor (abierta desde `file://`), sin red o si la subida
-falla, guarda `album_<dorsal>.json` para subirlo después con "Subir .json
-guardado" (que antes revisa el archivo). El `.json` lleva la exportación
-completa en base64 (`albm`) y un resumen (dorsal, MAC, `provisioned`, `count`,
-`fw`, fecha); el backend solo confía en `albm` y rechaza un resumen que no
-coincida. Para probar con un backend local: `index.html?api=http://localhost:<puerto>/…`
-(solo acepta localhost). Su catálogo y sus límites son los del firmware:
+sin dependencias, se abre desde `file://` y no hace peticiones de red, D-16)
+usa Web Serial: imagen a slot o avatar con la vista previa exacta, estampa
+(`CARD`), plantilla "Copa BugCon" y "Guardar .json": lee `ALBM` y guarda
+`album_<dorsal>.json` en la computadora (formato `bb26-album`, §3.6 del plan).
+El `.json` lleva la exportación completa en base64 (`albm`) y un resumen
+(dorsal, MAC, `provisioned`, `count`, `fw`, fecha); quien lo lee
+(`web/album`, `tools/verify_album.py`) solo confía en `albm` y rechaza un
+resumen que no coincida. Su catálogo y sus límites son los del firmware:
 `python3 -m unittest tools/test_configurator.py` lo revisa (también los del
 álbum web).
 
 **Navegadores (F6.7):** Web Serial solo existe en Chrome, Edge y Brave de
 escritorio (Brave lo trae activado, sin flags), y solo en contexto seguro:
-`https://`, `localhost` o `file://`. Por `http://` desde una IP de la red el
+`file://`, `localhost` o `https://`. Por `http://` desde una IP de la red el
 navegador lo esconde. Sin Web Serial, el configurador explica el motivo y
-deshabilita Conectar: si es una página insegura, da la URL `https://`; en un
-teléfono, pide usar una computadora y el QR del badge; en Firefox o Safari,
-recomienda Chrome, Edge o Brave. El selector solo lista el badge
+deshabilita Conectar: si es una página insegura, pide abrir el archivo
+descargado (`file://`); en un teléfono, usar una computadora o el Wi-Fi del
+badge (RF-15); en Firefox o Safari, recomienda Chrome, Edge o Brave. El
+selector solo lista el badge
 (`usbVendorId` `0x303A`). Si falla, el mensaje dice qué hacer: si no se eligió
 ningún puerto, revisar el cable de datos o el permiso "Puertos serie"
 (`brave://`, `chrome://` o `edge://settings/content/serialPorts`); si el puerto
@@ -359,36 +356,16 @@ cuanto abre y dice qué hacer: `stty -F /dev/ttyACM0 min 1`. `badge_usb.py`
 (también desde `verify_album.py`) y `ui_shot.py` dejan VMIN=1 al cerrar.
 
 El álbum web (F6.3, [`web/album/index.html`](../web/album/index.html), un solo
-HTML sin dependencias) muestra el álbum como la app del badge: "Todas" con un
-hueco por dorsal, una página por selección, "Sin selección" y Especiales, con
-el detalle de cada estampa (avatar si el backend lo tiene) y la descarga de
-los contactos que compartieron su handle como `.vcf` (vCard 3.0). Lee el
-`.json` de la sincronización o el `.bin` de `ALBM` ("Abrir .json" o arrastrar)
-y el QR del badge: el hosting sirve la página en `/A/*` (en `file://`,
-`index.html#/A/<dorsal>/<bitmap>/<tag>`); del bitmap salen los dorsales y,
-si hay servidor, pide `GET /api/album/<dorsal>/<bitmap>/<tag>` (el backend
-verifica el tag y responde el último `.json` sincronizado, con
-`"avatars": {"<dorsal>": "<base64 de 1152 B>"}` opcional; 403 = tag inválido,
-404 = sin sincronizar). No verifica firmas ni tokens: eso es del backend.
+HTML sin dependencias, desde `file://` y sin red) muestra el álbum como la app
+del badge: "Todas" con un hueco por dorsal, una página por selección, "Sin
+selección" y Especiales, con el detalle de cada estampa (la inicial: `ALBM` no
+trae avatares) y la descarga de los contactos que compartieron su handle como
+`.vcf` (vCard 3.0). Lee el `.json` de "Guardar .json" o el `.bin` de `ALBM`
+("Abrir .json" o arrastrar). Con `index.html#/A/<dorsal>/<bitmap>/<tag>` (la
+ruta del QR del badge) muestra solo los dorsales del bitmap; el destino del QR
+está pendiente (D-18). No verifica firmas ni tokens: eso lo hace
+`tools/verify_album.py` con `K_master`.
 
-El backend (F6.4, [`backend/server.py`](../backend/server.py), D-08: Python
-con la biblioteca estándar, WSGI + SQLite) verifica con `tools/identity.py` y
-`tools/verify_album.py`: la sync (`POST /api/album`, con el avatar si se
-marcó "Publicar mi avatar"), el álbum por QR, el ranking (`GET /api/ranking`:
-intercambios verificados, flags y premios), las flags (`POST /api/flag`,
-contra el SHA-256 de `--flags`) y el panel de staff en `/staff` (token
-`BB26_STAFF_TOKEN`). El álbum de un badge solo crece: una sync con menos
-intercambios verificados que la anterior se rechaza (409) y el staff la
-destraba con "reset". También sirve las páginas (`/`, `/album/`, `/A/*`) y
-el leaderboard en vivo para las pantallas del venue en `/leaderboard` (F6.5,
-[`backend/leaderboard.html`](../backend/leaderboard.html): solo lectura, top
-10 de cada lista de `GET /api/ranking`, se refresca cada 15 s y, si el
-servidor no responde, deja el último dato con la hora).
-Para probar con el DevKit (sin provisionar):
-`BB26_STAFF_TOKEN=x ./backend/server.py --dev` y
-`http://localhost:8000/?api=http://localhost:8000/api/album`; en producción,
-`BB26_MASTER` y `--macs` (provisión) detrás de HTTPS (F6.9). Pruebas:
-`python3 -m unittest backend/test_server.py`.
 `usb_protocol::hostConnected()` dice si hay un host con el puerto abierto
 (la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
 unidad `BUGCON26` (configurador embebido, patrón `html_data.h` del keychain)
@@ -398,16 +375,16 @@ queda para la actualización post-evento.
 `upload <n> <imagen.pbm|.bin>`, `show <n>`, `read <n> -o <archivo>`, `clr`,
 `dbg`, `nick "<texto>"`, `card [--nick --team --pos --stats a,b,c,d
 --handle]` (cambia solo los campos indicados), `avatar <96x96.pbm|.bin>`,
-`album -o <archivo>` (`.json` = el de la sincronización) y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo
+`album -o <archivo>` (`.json` = el de "Guardar .json") y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo
 que dice `panel`. `tools/verify_album.py` verifica una exportación
-(`album.bin`, el `.json` de la sincronización o `-p <puerto>`) con `K_master` (`--master`; sin él,
+(`album.bin`, el `.json` de "Guardar .json" o `-p <puerto>`) con `K_master` (`--master`; sin él,
 `DEV_MASTER` si el badge no está provisionado) y la MAC de cada dorsal
 (`--mac NO=MAC` o `--macs` con el CSV de la provisión; `--self-mac` usa la del
 badge que exporta para los dorsales sin MAC: Eco y las estampas de prueba del
 DevKit). Una estampa repetida en la exportación (mismo tipo y número) o la del
 propio badge no cuentan. Las especiales y de reto (F5.5) se verifican con la
-clave del que exporta (`especial, firma OK`) y no llevan token; el backend
-no las cuenta como intercambios. Sale con 0 solo si todo se verificó. Con
+clave del que exporta (`especial, firma OK`) y no llevan token: no son
+intercambios. Sale con 0 solo si todo se verificó. Con
 `--qr "<texto>" --mac NO=MAC` verifica el texto del QR del álbum (F5.6): el
 tag y las estampas del bitmap.
 `tools/test_verify_album.py` (`python3 -m unittest tools/test_verify_album.py`)
@@ -415,7 +392,7 @@ prueba esos rechazos sin badge: firma alterada o de otro badge, token
 falsificado, de otro receptor o con otro nonce, repetidas, la propia, otra
 `K_master`, exportaciones truncadas, el álbum lleno y el QR del álbum
 (bitmap o dorsal alterados, otra maestra o MAC, texto mal formado), y el
-`.json` de la sincronización (ida y vuelta, resumen que no coincide, mal
+`.json` `bb26-album` (ida y vuelta, resumen que no coincide, mal
 formado).
 
 ## Particiones (`partitions.csv`)
@@ -500,15 +477,15 @@ HMAC-SHA256 del mbedTLS del core (94 µs por firma o token en el S3):
   desarrollo, `id prov <no> <hex>` escribe lo mismo por la consola.
 - **Sin provisionar (desarrollo):** la clave se deriva igual con la maestra
   pública `identity::DEV_MASTER` y el dorsal de `card no`. Todo funciona y se
-  verifica en la PC; el backend, con la `K_master` real, lo rechaza.
+  verifica en la PC; con la `K_master` real, `verify_album.py` lo rechaza.
 - **Verificación:** las claves son simétricas y por badge, así que un badge
   **no puede** verificar la firma ni el token de otro. `ir_session` pone mi
   token en cada CARD y guarda en `Peer::localNonce` el nonce que cubre el
-  token recibido; el álbum guarda ambos para el backend. En el badge solo se
+  token recibido; el álbum guarda ambos para `verify_album.py`. En el badge solo se
   verifica lo hecho con una clave conocida: la propia (`id test`) y la del par
   virtual "Eco" (`irx` comprueba firma y token en los dos sentidos).
 - `tools/identity.py` (raíz del repo) es la referencia de las mismas cuentas
-  para el backend, `provision.py` y `verify_album.py`:
+  para `provision.py` y `verify_album.py`:
 
 ```bash
 ./tools/identity.py key --mac F4:12:FA:52:03:F8 --no 7 --master <K_master hex>
@@ -585,11 +562,11 @@ Va en `MODULES[]` después de `ir_link`.
   repetida sigue dando `Duplicate`/`Updated`. La pantalla del intercambio dice
   "Álbum lleno" (o "No se guardó" si fue inválida o falló el flash).
 - **Firma y token:** se guardan tal como llegan, con el nonce. El badge no los
-  puede verificar (son de la clave del otro): los verifica el backend al
-  sincronizar (`ALBM`, F5.7). Por lo mismo, una repetida con firma inválida
+  puede verificar (son de la clave del otro): los verifica
+  `tools/verify_album.py` sobre la exportación (`ALBM`, F5.7). Por lo mismo, una repetida con firma inválida
   (alterada o de otro badge que dice ser ese dorsal) reemplaza los datos de la
-  buena en el álbum, aunque conserva su primer token: el backend la rechaza y
-  puede mostrar la última estampa válida de ese dorsal. Las entradas guardadas
+  buena en el álbum, aunque conserva su primer token: `verify_album.py` la
+  rechaza. Las entradas guardadas
   antes de F5.1 tienen el nonce en ceros (eran bytes reservados); un
   intercambio repetido completa el token y el nonce si estaban en ceros.
 - **QR del álbum (F5.6, §3.6):** `qrText()` arma la URL de la vista rápida
@@ -600,11 +577,11 @@ Va en `MODULES[]` después de `ir_link`.
   (`identity::albumTag()`), ambos en base32 de RFC 4648 sin relleno. Todo en
   mayúsculas para que el QR use el modo alfanumérico: 116–120 caracteres =
   **versión 5 con corrección M** (45 módulos con el margen), también con el
-  álbum lleno. El tag solo dice que el bitmap salió de ese badge (el backend
-  lo verifica re-derivando `K_dev`, como `tools/verify_album.py --qr`); no lleva
-  tokens, así que no cuenta para el ranking. Las especiales no van: el QR es
-  la vista rápida de los dorsales y así su versión no cambia; se ven con la
-  sync (`ALBM`).
+  álbum lleno. El tag solo dice que el bitmap salió de ese badge (lo verifica
+  `tools/verify_album.py --qr` re-derivando `K_dev`); no lleva tokens. Las
+  especiales no van: el QR es la vista rápida de los dorsales y así su versión
+  no cambia; se ven con la exportación (`ALBM`). El dominio de
+  `cfg::album::QR_URL` era del hosting retirado (D-16): destino pendiente (D-18).
 
 ### Estampas especiales (`src/services/specials`, F5.5)
 
@@ -614,7 +591,7 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
 - **Catálogo** (`DEFS[]`, PROVISIONAL hasta F0.8): una línea por `specials::Id`
   con tipo, número, rareza, nombre (campo nickname, ≤ 16 B) y descripción
   (campo handle, ≤ 20 B). (tipo, número) identifica la estampa en el álbum,
-  `ALBM`, la web y el backend: no se renumera. Tipo 2 (especial): 1 Debut,
+  `ALBM` y la web: no se renumera. Tipo 2 (especial): 1 Debut,
   2 Primer pase, 3 Convocado (10/400), 4 Titular (50), 5 Capitán (100),
   10 Guante de Oro, 20 Código Konami, 21 Consola oculta, 22 Mensaje Morse.
   Tipo 1 (reto): 1 La Previa, 2 El Vestidor, 3 Tanda final.
@@ -625,7 +602,7 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   logro con `specials::award(Id)`: Guante de Oro (F7.2), los secretos de N2
   (F9.3) y los retos de N3 (F9.4).
 - **Firma:** `identity::signCard` con mi clave, sin token (no hay
-  intercambio): `verify_album.py` y el backend la verifican con la clave del
+  intercambio): `verify_album.py` la verifica con la clave del
   que exporta, así que copiada al álbum de otro badge no verifica. Si cambia
   mi clave (provisión, `card no`), las especiales que ya no verifican se
   firman de nuevo (al arrancar y con `CardChanged`; `card::syncIdentity()`
@@ -636,8 +613,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   A o B lo cierran. Si llegan varias seguidas, el aviso muestra la última.
 - **Producción (F12.4):** el QA de fábrica presiona botones (Debut): la
   provisión debe dejar el álbum vacío (`album clear`).
-  `web/album` (F6.3) acepta la ruta en mayúsculas (o minúsculas) y deja la
-  verificación del tag al backend; el dominio es provisional (F6.9).
+  `web/album` (F6.3) acepta la ruta en mayúsculas (o minúsculas); el tag lo
+  verifica `tools/verify_album.py --qr`.
 
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
@@ -850,7 +827,7 @@ Capas, de abajo arriba:
   buscan (A+B en ambos), contesta el de `sid` mayor. Las esperas se alargan
   mientras llega una trama. Cada CARD lleva el token de §3.3
   (`services/identity`); la firma y el token del otro no se pueden verificar
-  en el badge y se guardan para el backend.
+  en el badge y se guardan para `verify_album.py`.
 - **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
   eco propio), no transmite con el canal ocupado, publica `IrLinkChanged`. Modo
   lazo con un par virtual "Eco" para probar con un solo badge.
