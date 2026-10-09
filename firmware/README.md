@@ -31,7 +31,7 @@ firmware/
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, teclado en pantalla, catálogo y reparto de stats
-        │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados y detalle de estampa
+        │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
         │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
@@ -58,6 +58,7 @@ firmware/
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
+        │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
         │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM) y entrada serie de la consola
         ├── ui/
@@ -228,7 +229,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
-| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba (sin firma, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal) · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` (F5.6) |
+| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` (F5.6) |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
@@ -404,7 +405,9 @@ que dice `panel`. `tools/verify_album.py` verifica una exportación
 (`--mac NO=MAC` o `--macs` con el CSV de la provisión; `--self-mac` usa la del
 badge que exporta para los dorsales sin MAC: Eco y las estampas de prueba del
 DevKit). Una estampa repetida en la exportación (mismo tipo y número) o la del
-propio badge no cuentan. Sale con 0 solo si todo se verificó. Con
+propio badge no cuentan. Las especiales y de reto (F5.5) se verifican con la
+clave del que exporta (`especial, firma OK`) y no llevan token; el backend
+no las cuenta como intercambios. Sale con 0 solo si todo se verificó. Con
 `--qr "<texto>" --mac NO=MAC` verifica el texto del QR del álbum (F5.6): el
 tag y las estampas del bitmap.
 `tools/test_verify_album.py` (`python3 -m unittest tools/test_verify_album.py`)
@@ -562,11 +565,13 @@ Va en `MODULES[]` después de `ir_link`.
   algo (el otro editó su nickname) conservando el **primer token**, o
   `Duplicate` sin escribir el flash. `Full` al llegar a la capacidad.
 - **Intercambio IR:** se suscribe a `IrLinkChanged` y guarda `ir_link::peer()`
-  cuando termina en `Ok`. Se suscribe antes que `apps/ir_share`, así la
+  cuando termina en `Ok`, solo si es de asistente (una especial no se recibe
+  de otro badge: la genera cada uno, F5.5). Se suscribe antes que `apps/ir_share`, así la
   pantalla de resultado ya conoce `lastResult()` ("¡Nueva!" o "Repetida") y el
   contador.
 - **Persistencia atómica:** cada cambio reescribe `album.bin` completo con
-  `storage::save()`; el cambio solo se aplica en RAM si se guardó.
+  `storage::save()`; el cambio solo se aplica en RAM si se guardó. Cada
+  guardado publica `AlbumChanged` (value = estampas).
 - **Índices** en RAM, rehechos al consultar tras un cambio: por número
   (`find`, `specialAt`) y por selección (`teamCount`/`teamAt`; una selección
   fuera del catálogo cuenta como "sin selección"). `collected()` es la "x" de
@@ -597,7 +602,40 @@ Va en `MODULES[]` después de `ir_link`.
   **versión 5 con corrección M** (45 módulos con el margen), también con el
   álbum lleno. El tag solo dice que el bitmap salió de ese badge (el backend
   lo verifica re-derivando `K_dev`, como `tools/verify_album.py --qr`); no lleva
-  tokens, así que no cuenta para el ranking. Las especiales no van (F5.5).
+  tokens, así que no cuenta para el ranking. Las especiales no van: el QR es
+  la vista rápida de los dorsales y así su versión no cambia; se ven con la
+  sync (`ALBM`).
+
+### Estampas especiales (`src/services/specials`, F5.5)
+
+Las genera el propio badge (no hay roles ni estaciones) y las pega en su
+álbum. Va en `MODULES[]` después de `album`.
+
+- **Catálogo** (`DEFS[]`, PROVISIONAL hasta F0.8): una línea por `specials::Id`
+  con tipo, número, rareza, nombre (campo nickname, ≤ 16 B) y descripción
+  (campo handle, ≤ 20 B). (tipo, número) identifica la estampa en el álbum,
+  `ALBM`, la web y el backend: no se renumera. Tipo 2 (especial): 1 Debut,
+  2 Primer pase, 3 Convocado (10/400), 4 Titular (50), 5 Capitán (100),
+  10 Guante de Oro, 20 Código Konami, 21 Consola oculta, 22 Mensaje Morse.
+  Tipo 1 (reto): 1 La Previa, 2 El Vestidor, 3 Tanda final.
+- **Quién las da:** los hitos de colección (`Def::earned`) los revisa el
+  servicio al arrancar y con cada `AlbumChanged` (Primer pase = la primera
+  estampa de asistente; 10/50/100 = el contador x/400, que incluye la mía);
+  Debut, con el primer `ButtonPressed` (N1). Las demás las da quien detecta el
+  logro con `specials::award(Id)`: Guante de Oro (F7.2), los secretos de N2
+  (F9.3) y los retos de N3 (F9.4).
+- **Firma:** `identity::signCard` con mi clave, sin token (no hay
+  intercambio): `verify_album.py` y el backend la verifican con la clave del
+  que exporta, así que copiada al álbum de otro badge no verifica. Si cambia
+  mi clave (provisión, `card no`), las especiales que ya no verifican se
+  firman de nuevo (al arrancar y con `CardChanged`; `card::syncIdentity()`
+  lo publica si cambió la firma).
+- **Aviso:** cada estampa nueva publica `SpecialAwarded` (source = tipo,
+  value = número) y `apps/album` muestra sobre cualquier pantalla
+  "¡Estampa especial!" (o "¡Reto superado!") con su cara y el gol en los LEDs;
+  A o B lo cierran. Si llegan varias seguidas, el aviso muestra la última.
+- **Producción (F12.4):** el QA de fábrica presiona botones (Debut): la
+  provisión debe dejar el álbum vacío (`album clear`).
   `web/album` (F6.3) acepta la ruta en mayúsculas (o minúsculas) y deja la
   verificación del tag al backend; el dominio es provisional (F6.9).
 
