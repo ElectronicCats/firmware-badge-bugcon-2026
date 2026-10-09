@@ -225,6 +225,8 @@ void popToRoot() {
   }
 }
 
+void holdOpen() { lastInputAt = millis(); }
+
 bool showRoot() {
   popToRoot();
   if (!oled::isPresent() || top() == nullptr) {

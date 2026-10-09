@@ -96,6 +96,13 @@ const App *at(size_t index);
 void invalidate();
 
 /**
+ * Cuenta como actividad: la app de arriba lo llama en su tick() para no
+ * regresar a la raíz por IDLE_ROOT_MS mientras el usuario está en otro lado
+ * (p. ej. en el teléfono con el Wi-Fi de F6.13).
+ */
+void holdOpen();
+
+/**
  * El botón está presionado según los eventos (también los que simula la
  * consola con `key`). Para combinaciones como A+B (modo rápido IR, F3.5).
  */
