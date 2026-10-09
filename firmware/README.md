@@ -367,6 +367,19 @@ ruta del QR del badge) muestra solo los dorsales del bitmap; el destino del QR
 está pendiente (D-18). No verifica firmas ni tokens: eso lo hace
 `tools/verify_album.py` con `K_master`.
 
+**Distribución (F6.15, D-06 propuesta):** los asistentes descargan
+`bugcon26-configurador.zip` (el configurador, el álbum web y un `LEEME.txt`
+con las instrucciones de [`web/LEEME.txt`](../web/LEEME.txt)), lo
+descomprimen y abren `configurator/index.html`; no hay servidor. Al publicar
+un release en GitHub, `.github/workflows/web_configurator.yml` corre las
+pruebas de la PC y adjunta el `.zip`; el enlace fijo a la última versión es
+`https://github.com/ElectronicCats/badge-bugcon-2026/releases/latest/download/bugcon26-configurador.zip`.
+Para armarlo a mano: `./tools/package_web.py dist/bugcon26-configurador.zip v1.0.0`
+(reproducible: los mismos archivos y la misma versión dan el mismo `.zip`).
+Las páginas conservan su carpeta para que "Ver el álbum" (`../album/index.html`)
+funcione; `tools/test_configurator.py` revisa que los enlaces del `.zip`
+existan y que no haya URLs externas.
+
 `usb_protocol::hostConnected()` dice si hay un host con el puerto abierto
 (la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
 unidad `BUGCON26` (configurador embebido, patrón `html_data.h` del keychain)
