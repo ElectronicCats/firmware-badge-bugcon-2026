@@ -42,6 +42,7 @@
 #include "../services/storage.h"
 #include "../services/usb_protocol.h"
 #include "../services/wifi_config.h"
+#include "../services/wifi_page.h"
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
 
@@ -2249,7 +2250,7 @@ struct HttpTest {
 };
 HttpTest httpTest;
 std::atomic<bool> httpBusy{false};
-constexpr size_t HTTP_REPLY_MAX = 1536; // Cabe la página provisional
+constexpr size_t HTTP_REPLY_MAX = sizeof(wifi_page::GZ) + 512; // + cabecera
 
 void httpTask(void *) {
   uint8_t *reply = static_cast<uint8_t *>(malloc(HTTP_REPLY_MAX));
