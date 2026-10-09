@@ -34,6 +34,7 @@
 #include "../services/card.h"
 #include "../services/identity.h"
 #include "../services/ir_link.h"
+#include "../services/specials.h"
 #include "../services/storage.h"
 #include "../services/usb_protocol.h"
 #include "../ui/app_manager.h"
@@ -171,10 +172,14 @@ constexpr const char *HELP =
     "selección\r\n"
     "  album list        una línea por estampa, en orden de llegada\r\n"
     "  album add <no> [team] [rar]  estampa de asistente de prueba\r\n"
-    "  album special <id> [rar]     estampa especial de prueba\r\n"
+    "  album special <id> [rar]     estampa especial de prueba (sin\r\n"
+    "                    provisionar)\r\n"
+    "  album award [i]   catálogo de especiales (F5.5) con las que tengo; "
+    "con\r\n"
+    "                    i, gana la i-ésima (sin provisionar)\r\n"
     "  album forge <no>  estampa con firma inválida (rareza alterada)\r\n"
     "  album fill <n> [s] dorsales 1..n y especiales 1..s de prueba con un\r\n"
-    "                    solo guardado\r\n"
+    "                    solo guardado (especiales: sin provisionar)\r\n"
     "  album stress      agrega estampas sin parar hasta 'stop', lleno o un\r\n"
     "                    corte de energía\r\n"
     "  album check       verifica lo que dejaron 'fill' y 'stress' tras el "
@@ -1842,7 +1847,8 @@ void runCard(const char *mode, size_t argc, long value, const char *nick) {
 // intercambios reales entre badges. Datos fijos por número para poder
 // repetirlas. Las de asistente van firmadas como las de otro badge: con la
 // clave de desarrollo que tendría este badge con ese dorsal (como Eco) y con
-// su token hacia mí, así tools/verify_album.py --self-mac las verifica.
+// su token hacia mí, así tools/verify_album.py --self-mac las verifica. Las
+// especiales, con mi clave, como las de services/specials (F5.5).
 card::Card testCard(uint8_t type, uint16_t number, uint8_t team,
                     uint8_t rarity) {
   card::Card c = {};
@@ -1859,6 +1865,9 @@ card::Card testCard(uint8_t type, uint16_t number, uint8_t team,
     c.stats[s] = (number * 7 + s * 29) % 100;
   }
   c.rarity = rarity;
+  if (type != card::ATTENDEE) {
+    identity::signCard(&c);
+  }
   return c;
 }
 
@@ -1944,6 +1953,10 @@ void runAlbumCheck() {
       maxNo = max(maxNo, c.badgeNo);
     } else {
       expected.card = testCard(c.type, c.badgeNo, card::NONE, card::GOLD);
+      // O la del catálogo: stress pasa los hitos de colección (F5.5).
+      if (memcmp(&expected.card, &c, sizeof(c)) != 0) {
+        specials::make(c.type, c.badgeNo, expected.card);
+      }
     }
     expected.order = e.order;
     const char *problem =
@@ -2066,6 +2079,31 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
     app_manager::invalidate();
     Serial.println(ok ? "OK" : "ERR no se pudo borrar album.bin");
     return;
+  }
+  if (strcmp(mode, "award") == 0 && argc < 3) {
+    for (size_t i = 0; i < static_cast<size_t>(specials::Id::Count); ++i) {
+      const specials::Id id = static_cast<specials::Id>(i);
+      const specials::Def &d = specials::def(id);
+      Serial.printf("  %2u type=%u #%-3u rar=%u %s \"%s\" (%s)\r\n",
+                    static_cast<unsigned>(i), d.type, d.number, d.rarity,
+                    specials::owned(id) ? "TENGO" : "falta", d.name, d.text);
+    }
+    Serial.printf("OK %u especiales\r\n",
+                  static_cast<unsigned>(specials::Id::Count));
+    return;
+  }
+  // Una especial de la consola va firmada con mi clave: en un badge
+  // provisionado sería una estampa ganada sin ganarla (F5.5).
+  const bool special = strcmp(mode, "special") == 0 ||
+                       strcmp(mode, "award") == 0 ||
+                       (strcmp(mode, "fill") == 0 && arg(3, 0) > 0);
+  if (special && identity::provisioned()) {
+    Serial.println("ERR badge provisionado: las especiales se ganan");
+    return;
+  }
+  if (strcmp(mode, "award") == 0 && number >= 0 &&
+      number < static_cast<long>(specials::Id::Count)) {
+    result = specials::award(static_cast<specials::Id>(number));
   } else if (strcmp(mode, "fill") == 0 && number >= 0 && number <= CAPACITY &&
              arg(3, 0) >= 0 && arg(3, 0) <= CAPACITY) {
     fillAlbum(number, arg(3, 0));
@@ -2092,8 +2130,8 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
         nullptr, 0);
   } else {
     Serial.println("ERR uso: album [list | add <no> [team] [rar] | special "
-                   "<id> [rar] | forge <no> | fill <n> [s] | stress | check "
-                   "| clear | qr]");
+                   "<id> [rar] | award [i] | forge <no> | fill <n> [s] | "
+                   "stress | check | clear | qr]");
     return;
   }
   app_manager::invalidate();
