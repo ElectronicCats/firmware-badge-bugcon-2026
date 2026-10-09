@@ -203,7 +203,9 @@ class Backend:
             raise HttpError(400, str(e)) from None
         header, entries = self.check(raw)
         no = header["no"]
-        verified = {e["no"] for e in entries if e["ok"]}
+        # Las especiales (F5.5) no son intercambios: no van al ranking.
+        verified = {e["no"] for e in entries
+                    if e["ok"] and e["type"] == va.ATTENDEE}
         sync = va.to_json(raw, short_text(doc.get("fw")),
                           short_text(doc.get("exported_at")))
 

@@ -118,6 +118,14 @@ class Sync(Base):
 
     def test_own_card_and_specials_do_not_count(self):
         self.assertEqual(self.sync(album(42, [42, 7]))[1]["verified"], 1)
+        # Una especial firmada (F5.5) verifica, pero no es un intercambio.
+        data = bytearray(album(42, [7, 9]))
+        special = tva.card(9, identity.derive_key(MASTER, tva.mac_of(42), 42),
+                           type_=tva.SPECIAL)
+        at = va.HEADER.size + va.ENTRY.size  # La entrada de #9, sin token
+        data[at:at + 72] = special + bytes(8)
+        self.assertEqual(self.sync(bytes(data)), (200, {"verified": 1, "count": 2}))
+        self.assertEqual(self.ranking()[42]["verified"], 1)
 
     def test_rejected_exports(self):
         good = album(42, [7])
