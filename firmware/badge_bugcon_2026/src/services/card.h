@@ -96,6 +96,13 @@ Edit setNickname(const char *text);
  */
 Edit setFields(const void *fields);
 
+/**
+ * Motivo corto de un error, el mismo por USB (`ERR <motivo>`) y por el Wi-Fi
+ * de configuración (services/wifi_config): badver, badnick, badteam, badpos,
+ * badstats, badhandle o flash. nullptr con Ok.
+ */
+const char *editReason(Edit result);
+
 /** Guarda el avatar (cfg::card::AVATAR_BYTES) y marca FLAG_AVATAR. */
 bool setAvatar(const uint8_t *image);
 /** Lee el avatar en `image`; false si no hay o está dañado. */

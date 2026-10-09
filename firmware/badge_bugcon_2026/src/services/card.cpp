@@ -197,6 +197,16 @@ Edit setFields(const void *fields) {
   return commit(next) ? Edit::Ok : Edit::Flash;
 }
 
+const char *editReason(Edit result) {
+  static const char *const REASONS[] = {nullptr,     "badver", "badnick",
+                                        "badteam",   "badpos", "badstats",
+                                        "badhandle", "flash"};
+  static_assert(sizeof(REASONS) / sizeof(REASONS[0]) ==
+                    static_cast<size_t>(Edit::Flash) + 1,
+                "un motivo por cada Edit");
+  return REASONS[static_cast<uint8_t>(result)];
+}
+
 bool setAvatar(const uint8_t *image) {
   if (!storage::save(AVATAR_FILE, AVATAR_VERSION, image,
                      cfg::card::AVATAR_BYTES)) {

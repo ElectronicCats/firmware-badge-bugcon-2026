@@ -60,13 +60,6 @@ static_assert(sizeof(AlbumHeader) == sizeof(album::Entry),
               "la cabecera de ALBM mide lo que una entrada");
 constexpr uint8_t ALBUM_FORMAT = 1;
 
-// Motivo de ERR de cada card::Edit (Ok no responde ERR).
-const char *const EDIT_ERRORS[] = {nullptr,  "badver",   "badnick",   "badteam",
-                                   "badpos", "badstats", "badhandle", "flash"};
-static_assert(sizeof(EDIT_ERRORS) / sizeof(EDIT_ERRORS[0]) ==
-                  static_cast<size_t>(card::Edit::Flash) + 1,
-              "un motivo por cada card::Edit");
-
 void replyOk() { Serial.print("OK\r\n"); }
 
 void replyErr(const char *reason) { Serial.printf("ERR %s\r\n", reason); }
@@ -75,7 +68,7 @@ void replyEdit(card::Edit result) {
   if (result == card::Edit::Ok) {
     replyOk();
   } else {
-    replyErr(EDIT_ERRORS[static_cast<uint8_t>(result)]);
+    replyErr(card::editReason(result));
   }
 }
 
