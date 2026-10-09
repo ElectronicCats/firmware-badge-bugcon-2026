@@ -335,7 +335,7 @@ constexpr uint32_t SAVED_LINGER_MS = 3000;
 constexpr uint32_t JOB_TIMEOUT_MS = 2000;
 constexpr uint8_t HTTP_MAX_SOCKETS = 3; // Los teléfonos abren varias
 // Búferes del driver (RNF-08): por omisión el AP toma ~110 KB de heap. Una
-// página de < 1 KB y 64 B de estampa no necesitan caudal: menos búferes
+// página de ~5 KB y 64 B de estampa no necesitan caudal: menos búferes
 // estáticos y sin AMPDU. VERIFICAR con teléfonos en F6.14 (si se pierden
 // paquetes, subir los búferes primero).
 constexpr int STATIC_RX_BUFFERS = 4;  // 2..25 (core: 8)
