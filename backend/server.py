@@ -15,7 +15,8 @@ API (JSON; los errores, {"error": "<motivo>"}):
                          "avatars" de ese badge y de los de su álbum; 403 tag
                          inválido; 404 nunca sincronizó (F6.3).
   GET  /api/ranking      Bota de Oro (intercambios verificados), retos
-                         (flags) y premios del staff.
+                         (flags) y premios del staff (el más reciente
+                         primero); top 50 de cada lista.
   POST /api/flag         {"badge_no": n, "flag": "..."} -> {"challenge",
                          "name", "new"}; 400 si no es una flag.
   /api/staff/...         con "Authorization: Bearer <BB26_STAFF_TOKEN>":
@@ -269,7 +270,7 @@ class Backend:
                     "ORDER BY points DESC, last, s.no LIMIT ?"),
                 "awards": rows(
                     "SELECT a.no AS badge_no, nickname, award FROM awards a "
-                    "LEFT JOIN badges b ON b.no = a.no ORDER BY at LIMIT ?"),
+                    "LEFT JOIN badges b ON b.no = a.no ORDER BY at DESC, a.rowid DESC LIMIT ?"),
             }
 
     def post_flag(self, body):

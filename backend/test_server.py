@@ -266,6 +266,13 @@ class Staff(Base):
         self.assertEqual(self.staff("revoke", badge_no=42, award="Balón de Oro")[1],
                          {"changed": 1})
         self.assertEqual(self.ranking("awards"), {})
+        self.sync(album(7, []))
+        for no, award in ((42, "Primero"), (7, "Segundo"), (42, "Tercero")):
+            self.staff("grant", badge_no=no, award=award)
+        rows = self.call("GET", "/api/ranking")[1]["awards"]  # leaderboard (F6.5)
+        self.assertEqual([(r["award"], r["nickname"]) for r in rows],
+                         [("Tercero", "Prueba 42"), ("Segundo", "Prueba 7"),
+                          ("Primero", "Prueba 42")])
         for body in ({"badge_no": 42, "award": "<b>"}, {"badge_no": 42},
                      {"award": "x"}, {"badge_no": 42, "award": "x" * 33}):
             self.assertEqual(self.staff("grant", **body)[0], 400, body)
