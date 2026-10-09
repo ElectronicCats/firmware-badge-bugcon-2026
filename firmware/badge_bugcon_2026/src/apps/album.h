@@ -20,6 +20,10 @@
  * número; en el panel de D-03 los huecos son más grandes y llevan también el
  * nickname. Nada se anima: cada cambio es un refresco de la e-paper.
  *
+ * Aviso ("special"): cuando services/specials pega una estampa especial
+ * (F5.5), aparece sobre cualquier pantalla "¡Estampa especial!" (o "¡Reto
+ * superado!") con su cara y el gol en los LEDs; A o B lo cierran.
+ *
  * El avatar no se dibuja: no viaja por IR (la trama CARD lleva solo los 64 B
  * de la estampa). Los datos vienen de services/album y services/card.
  */
@@ -28,6 +32,9 @@
 #include "../ui/app_manager.h"
 
 namespace album_app {
+
+/** Se suscribe a SpecialAwarded (aviso de estampa especial). */
+bool init();
 
 extern const app_manager::App APP;
 

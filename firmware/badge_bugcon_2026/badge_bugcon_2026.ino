@@ -133,6 +133,9 @@ void setup() {
   if (!card_app::init()) {
     LOG_E(TAG, "no se pudo suscribir Mi Estampa");
   }
+  if (!album_app::init()) {
+    LOG_E(TAG, "no se pudo suscribir el aviso de especiales");
+  }
   app_manager::push(boot::APP); // Se cierra sola y deja la raíz
 
   // 4. Tareas periódicas (no bloqueantes).

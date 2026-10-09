@@ -82,11 +82,22 @@ const gfx::Font &statsLine(const uint8_t *stats, int16_t maxW, char *out,
 
 void draw(gfx::Framebuffer &fb, const Area &area, const card::Card &c,
           const uint8_t *avatar) {
+  // Las especiales (F5.5) no tienen estadísticas: al pie va su descripción
+  // (campo handle).
   char stats[40];
-  const gfx::Font &statsFont =
-      statsLine(c.stats, area.w - 2, stats, sizeof(stats));
-  int16_t bottom = area.y + area.h - statsFont.lineHeight;
-  theme::drawCentered(fb, area, bottom, stats, Color::Black, statsFont);
+  const gfx::Font *statsFont = &theme::FONT;
+  if (c.type == card::ATTENDEE) {
+    statsFont = &statsLine(c.stats, area.w - 2, stats, sizeof(stats));
+  } else {
+    const size_t length = strnlen(c.handle, card::HANDLE_BYTES);
+    memcpy(stats, c.handle, length);
+    stats[length] = '\0';
+    if (gfx::Framebuffer::textWidth(stats, *statsFont) > area.w - 2) {
+      statsFont = &gfx::FONT_5X8;
+    }
+  }
+  int16_t bottom = area.y + area.h - statsFont->lineHeight;
+  theme::drawCentered(fb, area, bottom, stats, Color::Black, *statsFont);
 
   char info[40];
   const char *position = card::positionName(c.position);

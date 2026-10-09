@@ -8,11 +8,13 @@
 #include <string.h>
 
 #include "../config/badge_config.h"
+#include "../core/event_bus.h"
 #include "../gfx/qr.h"
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
 #include "../services/card.h"
 #include "../ui/card_face.h"
+#include "../ui/led_fx.h"
 #include "../ui/theme.h"
 
 namespace album_app {
@@ -425,6 +427,47 @@ void drawQr(gfx::Framebuffer &fb, const Area &area) {
   }
 }
 
+// --- Aviso de estampa especial (F5.5)
+// ----------------------------------------- Aparece sobre cualquier pantalla,
+// con el gol en los LEDs. Si llegan varias seguidas (p. ej. dos hitos), el
+// aviso muestra la última; las demás ya están en Especiales.
+uint8_t noticeType = card::SPECIAL;
+uint16_t noticeNumber = 0;
+
+void drawNotice(gfx::Framebuffer &fb, const Area &area) {
+  const album::Entry *entry = album::find(noticeType, noticeNumber);
+  const Area body = theme::drawTitle(
+      fb, area,
+      noticeType == card::CHALLENGE ? "¡Reto superado!" : "¡Estampa especial!");
+  if (entry != nullptr) {
+    card_face::draw(fb, body, entry->card);
+  }
+}
+
+bool onNoticeEvent(const Event &event) {
+  if (isPress(event, Id::A)) {
+    app_manager::pop();
+    return true;
+  }
+  return false; // B también cierra
+}
+
+const app_manager::App NOTICE = {"special",     false,      nullptr, nullptr,
+                                 onNoticeEvent, drawNotice, nullptr};
+
+void onSpecialAwarded(const Event &event, void *) {
+  noticeType = event.source;
+  noticeNumber = event.value;
+  if (app_manager::paused()) {
+    return; // La consola está probando; sin LEDs ni pantallas
+  }
+  led_fx::play(led_fx::Effect::Goal);
+  if (app_manager::at(app_manager::depth() - 1) != &NOTICE) {
+    app_manager::push(NOTICE);
+  }
+  app_manager::invalidate();
+}
+
 const app_manager::App PAGE = {"albumpag",  false,    nullptr, nullptr,
                                onPageEvent, drawPage, nullptr};
 const app_manager::App DETAIL = {"albumest",    false,      nullptr, nullptr,
@@ -433,6 +476,10 @@ const app_manager::App QR = {"albumqr", false,  onQrEnter, nullptr,
                              nullptr,   drawQr, nullptr};
 
 } // namespace
+
+bool init() {
+  return event_bus::subscribe(EventType::SpecialAwarded, onSpecialAwarded);
+}
 
 const app_manager::App APP = {"album",      false,     nullptr, nullptr,
                               onIndexEvent, drawIndex, nullptr};

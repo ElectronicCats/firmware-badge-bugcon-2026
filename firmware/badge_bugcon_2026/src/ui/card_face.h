@@ -5,8 +5,8 @@
  *
  * De arriba abajo: el nickname con la fuente más grande que quepa (con el
  * avatar a su izquierda si se da), la posición con la rareza y al pie las
- * estadísticas. Todo sale del área, como el resto del tema. El título lo pone
- * cada app.
+ * estadísticas (en las especiales, su descripción). Todo sale del área, como
+ * el resto del tema. El título lo pone cada app.
  */
 #pragma once
 
