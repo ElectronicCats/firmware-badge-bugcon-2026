@@ -307,6 +307,45 @@ constexpr uint32_t SEND_STALL_MS = 250;
 } // namespace usb
 
 // ---------------------------------------------------------------------------
+// Wi-Fi de configuración (services/wifi_config, F6.11, D-16): SoftAP propio
+// solo bajo demanda; nunca estación. Valores de D-19 (propuesta, sesión 32).
+// ---------------------------------------------------------------------------
+namespace wifi {
+// SSID = prefijo + dorsal de 4 cifras (sin dorsal: fin de la MAC en hex), para
+// que 400 badges no se confundan en la lista del teléfono.
+constexpr const char *SSID_PREFIX = "BUGCON26-";
+constexpr uint8_t CHANNEL = 6;
+// WPA2 con contraseña al azar por sesión, mostrada solo en la pantalla del
+// badge (F6.13): solo quien la ve se une. 8 caracteres de un alfabeto sin
+// letras ni cifras que se confundan (31^8 ≈ 8.5e11).
+constexpr size_t PASSWORD_LENGTH = 8;
+constexpr const char *PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+constexpr uint8_t MAX_CLIENTS = 1; // El teléfono del dueño
+// Potencia máxima de TX en pasos de 0.25 dBm (8..84): el teléfono está a
+// centímetros y con 3 × AAA cada pico cuenta (R-18). VERIFICAR alcance y
+// consumo en F4.9.
+constexpr int8_t TX_POWER_QDBM = 34; // 8.5 dBm
+// Sin peticiones HTTP en este lapso, el radio se apaga.
+constexpr uint32_t IDLE_TIMEOUT_MS = 180000;
+// Tras guardar la estampa, lo que espera para que la respuesta llegue al
+// teléfono antes de apagar el radio.
+constexpr uint32_t SAVED_LINGER_MS = 3000;
+// Lo que una petición espera a que el loop atienda la estampa (card no es
+// thread-safe); después responde 503.
+constexpr uint32_t JOB_TIMEOUT_MS = 2000;
+constexpr uint8_t HTTP_MAX_SOCKETS = 3; // Los teléfonos abren varias
+// Búferes del driver (RNF-08): por omisión el AP toma ~110 KB de heap. Una
+// página de < 1 KB y 64 B de estampa no necesitan caudal: menos búferes
+// estáticos y sin AMPDU. VERIFICAR con teléfonos en F6.14 (si se pierden
+// paquetes, subir los búferes primero).
+constexpr int STATIC_RX_BUFFERS = 4;  // 2..25 (core: 8)
+constexpr int STATIC_TX_BUFFERS = 4;  // 1..64 (core: 8)
+constexpr int MGMT_SHORT_BUFFERS = 8; // 6..32 (core: 32)
+constexpr bool AMPDU = false;         // core: RX y TX
+constexpr uint32_t POLL_PERIOD_MS = 10;
+} // namespace wifi
+
+// ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
 // ---------------------------------------------------------------------------
 namespace bringup {

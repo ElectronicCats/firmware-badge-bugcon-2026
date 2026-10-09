@@ -27,6 +27,9 @@
  *    las imágenes que llegan las muestra apps/frame. Las demás líneas van a
  *    la consola de bring-up por bloques (apps/bringup, F1.1): escribir
  *    `help`. La consola pausa la UI mientras corre una prueba.
+ *  - El Wi-Fi de configuración (services/wifi_config, F6.11, D-16): AP propio
+ *    y servidor HTTP para editar la estampa desde el teléfono, solo bajo
+ *    demanda (por ahora, `wifi on` en la consola; la app es F6.13).
  */
 #include "src/apps/about.h"
 #include "src/apps/album.h"
@@ -55,6 +58,7 @@
 #include "src/services/specials.h"
 #include "src/services/storage.h"
 #include "src/services/usb_protocol.h"
+#include "src/services/wifi_config.h"
 #include "src/ui/app_manager.h"
 #include "src/ui/led_fx.h"
 #include "src/utils/log.h"
@@ -85,6 +89,9 @@ const Module MODULES[] = {
     // Especiales (F5.5): hitos con el álbum ya cargado.
     {"specials", specials::init},
     {"oled", oled::init}, // Opcional: DevKit o SAO
+    // AP + HTTP de configuración (F6.11): solo bajo demanda; el radio sigue
+    // apagado.
+    {"wifi_config", wifi_config::init},
 };
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
@@ -148,6 +155,7 @@ void setup() {
   scheduler::add("ui", app_manager::update, cfg::ui::POLL_PERIOD_MS);
   scheduler::add("oled", oled::update, 0); // Una página por vuelta
   scheduler::add("usb", usb_protocol::update, cfg::usb::POLL_PERIOD_MS);
+  scheduler::add("wifi", wifi_config::update, cfg::wifi::POLL_PERIOD_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
