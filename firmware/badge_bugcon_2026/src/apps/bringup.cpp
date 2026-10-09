@@ -7,15 +7,19 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <Wire.h>
+#include <atomic>
 #include <dirent.h>
 #include <driver/pulse_cnt.h>
 #include <errno.h>
 #include <esp_mac.h>
+#include <esp_netif.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <esp_random.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
+#include <esp_wifi.h>
+#include <lwip/sockets.h>
 #include <nvs.h>
 #include <stdarg.h>
 
@@ -37,6 +41,7 @@
 #include "../services/specials.h"
 #include "../services/storage.h"
 #include "../services/usb_protocol.h"
+#include "../services/wifi_config.h"
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
 
@@ -194,6 +199,12 @@ constexpr const char *HELP =
     "  id token <no> <nonce>  mi token hacia el dorsal no con su nonce\r\n"
     "  id prov <no> <K_dev hex>  provisión de desarrollo (64 hex, a NVS)\r\n"
     "  id clear          borra la identidad de NVS (modo sin provisionar)\r\n"
+    "  wifi              AP de configuración (F6.11): SSID, contraseña, "
+    "clientes,\r\n"
+    "                    tiempo restante, radio y heap libre\r\n"
+    "  wifi on|off       enciende o apaga el AP y el servidor HTTP\r\n"
+    "  wifi http <M> <ruta> [hex]  petición al propio servidor (GET /card,\r\n"
+    "                    POST /card + 48 B en hex); responde 'HTTP <hex>'\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
@@ -2227,6 +2238,125 @@ void runId(size_t argc, char **argv) {
   }
 }
 
+// --- wifi --------------------------------------------------------------------
+// Prueba del servidor HTTP sin teléfono: el propio badge se conecta a su
+// servidor desde otra tarea (la petición espera al loop). Por 127.0.0.1: lwIP
+// no regresa por loopback lo que va a la IP del AP (192.168.4.1 da
+// EHOSTUNREACH); `wifi` muestra si esa interfaz está arriba con DHCP.
+struct HttpTest {
+  char request[cfg::usb::MAX_LINE];
+  size_t length;
+};
+HttpTest httpTest;
+std::atomic<bool> httpBusy{false};
+constexpr size_t HTTP_REPLY_MAX = 1536; // Cabe la página provisional
+
+void httpTask(void *) {
+  uint8_t *reply = static_cast<uint8_t *>(malloc(HTTP_REPLY_MAX));
+  size_t got = 0;
+  const int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  sockaddr_in addr = {};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(80);
+  addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+  const timeval timeout = {10, 0};
+  setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+  const bool ok =
+      reply != nullptr && sock >= 0 &&
+      connect(sock, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0 &&
+      send(sock, httpTest.request, httpTest.length, 0) ==
+          static_cast<int>(httpTest.length) &&
+      // El servidor ignora "Connection: close" (keep-alive): sin esto, recv
+      // esperaría al timeout. Con el fin de envío, cierra tras responder.
+      shutdown(sock, SHUT_WR) == 0;
+  int n = 0;
+  while (ok && got < HTTP_REPLY_MAX &&
+         (n = recv(sock, reply + got, HTTP_REPLY_MAX - got, 0)) > 0) {
+    got += n;
+  }
+  if (sock >= 0) {
+    close(sock);
+  }
+  // Toda la respuesta en una sola escritura: los logs del loop no la parten.
+  char *hex = static_cast<char *>(malloc(2 * got + 16));
+  if (!ok || hex == nullptr) {
+    Serial.printf("ERR HTTP sin conexión (errno=%d)\r\n", errno);
+  } else {
+    int length = snprintf(hex, 16, "HTTP ");
+    for (size_t i = 0; i < got; ++i) {
+      length += sprintf(hex + length, "%02X", reply[i]);
+    }
+    length += sprintf(hex + length, "\r\n");
+    Serial.write(reinterpret_cast<uint8_t *>(hex), length);
+  }
+  free(hex);
+  free(reply);
+  httpBusy = false;
+  vTaskDelete(nullptr);
+}
+
+void printWifi() {
+  wifi_mode_t mode = WIFI_MODE_NULL;
+  const bool radio = esp_wifi_get_mode(&mode) == ESP_OK; // false = sin init
+  // Interfaz del AP arriba y con el servidor DHCP para el teléfono.
+  esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  esp_netif_ip_info_t ip = {};
+  esp_netif_dhcp_status_t dhcp = ESP_NETIF_DHCP_INIT;
+  const bool apUp = ap != nullptr && esp_netif_is_netif_up(ap) &&
+                    esp_netif_get_ip_info(ap, &ip) == ESP_OK &&
+                    esp_netif_dhcps_get_status(ap, &dhcp) == ESP_OK &&
+                    dhcp == ESP_NETIF_DHCP_STARTED;
+  char ipText[16] = "-";
+  if (apUp) {
+    snprintf(ipText, sizeof(ipText), IPSTR, IP2STR(&ip.ip));
+  }
+  Serial.printf("WIFI active=%d radio=%d ip=%s ssid=%s pass=%s clients=%u "
+                "remaining=%lu saves=%lu heap=%lu min=%lu\r\n",
+                wifi_config::active(), radio, ipText, wifi_config::ssid(),
+                wifi_config::password(), wifi_config::clients(),
+                static_cast<unsigned long>(wifi_config::remainingMs()),
+                static_cast<unsigned long>(wifi_config::saves()),
+                static_cast<unsigned long>(ESP.getFreeHeap()),
+                static_cast<unsigned long>(ESP.getMinFreeHeap()));
+}
+
+void runWifi(size_t argc, char **argv) {
+  const char *mode = argc > 1 ? argv[1] : "";
+  if (argc == 1) {
+    printWifi();
+  } else if (strcmp(mode, "on") == 0) {
+    Serial.println(wifi_config::start() ? "OK" : "ERR no se pudo encender");
+  } else if (strcmp(mode, "off") == 0) {
+    wifi_config::stop();
+    Serial.println("OK");
+  } else if (strcmp(mode, "http") == 0 && argc >= 4 && argc <= 5) {
+    // wifi http <MÉTODO> <ruta> [cuerpo en hex]
+    const char *body = argc == 5 ? argv[4] : "";
+    const size_t bodyBytes = strlen(body) / 2;
+    const int head =
+        snprintf(httpTest.request, sizeof(httpTest.request),
+                 "%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nConnection: close\r\n"
+                 "Content-Length: %u\r\n\r\n",
+                 argv[2], argv[3], static_cast<unsigned>(bodyBytes));
+    if (!wifi_config::active() || httpBusy || head < 0 ||
+        head + bodyBytes > sizeof(httpTest.request) ||
+        !parseHex(body, reinterpret_cast<uint8_t *>(httpTest.request) + head,
+                  bodyBytes)) {
+      Serial.println("ERR sin AP, prueba en curso o cuerpo inválido");
+      return;
+    }
+    httpTest.length = head + bodyBytes;
+    httpBusy = true;
+    if (xTaskCreate(httpTask, "http_test", 4096, nullptr, 1, nullptr) !=
+        pdPASS) {
+      httpBusy = false;
+      Serial.println("ERR sin memoria para la tarea");
+    }
+  } else {
+    Serial.println("ERR uso: wifi [on | off | http <MÉTODO> <ruta> [hex]]");
+  }
+}
+
 // --- Comandos ----------------------------------------------------------------
 void stop() {
   if (active == NONE && led_fx::current() != led_fx::Effect::None) {
@@ -2306,12 +2436,13 @@ void handleLine(char *line) {
 
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
   // `card`, `album` e `ir`, el botón de `key`, `led off`, el texto de
-  // `card nick` y `qr`, y `id` (lee sus argumentos: claves y nonces de 32
-  // bits).
+  // `card nick` y `qr`, `id` (lee sus argumentos: claves y nonces de 32
+  // bits) y `wifi`.
   long numbers[MAX_ARGS] = {};
   const bool isText =
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
-      strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0;
+      strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0 ||
+      strcmp(cmd, "wifi") == 0;
   const size_t firstNumber =
       isText ? argc
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
@@ -2399,6 +2530,8 @@ void handleLine(char *line) {
     runAlbum(argc > 1 ? argv[1] : "", argc, numbers);
   } else if (strcmp(cmd, "id") == 0) {
     runId(argc, argv);
+  } else if (strcmp(cmd, "wifi") == 0) {
+    runWifi(argc, argv);
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else {
