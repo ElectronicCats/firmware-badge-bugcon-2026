@@ -20,6 +20,8 @@
  *    apps de apps/ir_share muestran el intercambio de estampas y
  *    services/album (F5.2) guarda las recibidas. La app apps/album (F5.3) es
  *    el álbum y apps/card (F5.4), Mi Estampa: verla y editarla en el badge.
+ *    services/specials (F5.5) pega las estampas especiales que gana el badge
+ *    y apps/album las anuncia.
  *  - El puerto USB (services/usb_protocol, F2.9; Hardware CDC, D-06) atiende
  *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...);
  *    las imágenes que llegan las muestra apps/frame. Las demás líneas van a
@@ -50,6 +52,7 @@
 #include "src/services/card.h"
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
+#include "src/services/specials.h"
 #include "src/services/storage.h"
 #include "src/services/usb_protocol.h"
 #include "src/ui/app_manager.h"
@@ -79,6 +82,8 @@ const Module MODULES[] = {
     {"ir_link", ir_link::init}, // BugBeam; necesita card
     // Guarda lo que llega por IR; antes de que ir_share se suscriba.
     {"album", album::init},
+    // Especiales (F5.5): hitos con el álbum ya cargado.
+    {"specials", specials::init},
     {"oled", oled::init}, // Opcional: DevKit o SAO
 };
 

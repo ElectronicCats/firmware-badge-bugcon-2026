@@ -9,12 +9,14 @@
  *   cambiar su nickname) pero se conserva el primer token que llegó: con uno
  *   por par basta para el ranking (§3.3).
  * - Intercambio IR: init() se suscribe a IrLinkChanged y guarda la estampa de
- *   ir_link::peer() cuando un intercambio termina en Ok. Va en MODULES[]
+ *   ir_link::peer() cuando un intercambio termina en Ok (solo de asistente:
+ *   las especiales las genera cada badge, services/specials). Va en MODULES[]
  *   antes de que la UI se suscriba, así la pantalla de resultado (ir_share) ya
  *   puede preguntar lastResult() y collected().
  * - Persistencia atómica: cada cambio reescribe album.bin completo con
  *   storage::save() (archivo .tmp y renombrado). Un corte deja el álbum de
  *   antes o el de después; el cambio solo se aplica en RAM si se guardó.
+ *   Cada guardado publica EventType::AlbumChanged.
  * - Índices en RAM (se rehacen tras cada alta): por número (asistentes por
  *   dorsal; luego retos y especiales) y por selección (asistentes de cada
  *   selección por dorsal). Las consultas no tocan el flash: el álbum lleno se
@@ -120,7 +122,9 @@ void bitmap(uint8_t *out);
  * cfg::album::QR_URL + "<dorsal>/<bitmap>/<tag>": el dorsal en decimal, el
  * bitmap (80 caracteres) y el tag de identity::albumTag() (13) en base32 de
  * RFC 4648 sin relleno, todo en el alfabeto alfanumérico del QR. Las
- * especiales no van (F5.5). Referencia: tools/verify_album.py --qr.
+ * especiales no van: el QR es la vista rápida de los dorsales y así su
+ * versión no cambia; se ven con la sync (ALBM). Referencia:
+ * tools/verify_album.py --qr.
  */
 constexpr size_t QR_TEXT_MAX = sizeof(cfg::album::QR_URL) + 5 + 1 +
                                (cfg::album::BITMAP_BYTES * 8 + 4) / 5 + 1 +

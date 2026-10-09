@@ -202,7 +202,11 @@ void onLinkChanged(const Event &event, void *) {
     return;
   }
   const ir_session::Peer &peer = ir_link::peer();
-  const Result result = add(peer.card, peer.token, peer.localNonce);
+  // Por IR solo viajan estampas de asistente: las especiales las genera
+  // cada badge para sí (services/specials, F5.5).
+  const Result result = peer.card.type == card::ATTENDEE
+                            ? add(peer.card, peer.token, peer.localNonce)
+                            : (last = Result::Invalid);
   LOG_I(TAG, "#%u por IR: %s (%u/%u)", peer.card.badgeNo, resultName(result),
         collected(), cfg::album::ATTENDEES);
 }
@@ -263,7 +267,9 @@ bool save() {
                                 entryCount * sizeof(Entry));
   counters.lastSaveMs = millis() - begin;
   counters.maxSaveMs = max(counters.maxSaveMs, counters.lastSaveMs);
-  if (!ok) {
+  if (ok) {
+    event_bus::publish(EventType::AlbumChanged, 0, entryCount);
+  } else {
     LOG_W(TAG, "no se pudo guardar %s", FILE_NAME);
   }
   return ok;

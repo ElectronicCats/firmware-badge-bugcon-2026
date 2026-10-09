@@ -45,6 +45,15 @@ enum class EventType : uint8_t {
   // AVTR, F5.4). source = 0, value = 0. La UI la redibuja (gafete).
   CardChanged,
 
+  // services/album guardó album.bin (alta, actualización o carga en lote).
+  // source = 0, value = estampas en el álbum. services/specials revisa los
+  // hitos de colección.
+  AlbumChanged,
+
+  // services/specials pegó una estampa especial nueva (F5.5). source = tipo
+  // (card::SPECIAL o card::CHALLENGE), value = número. La UI la anuncia.
+  SpecialAwarded,
+
   Count // Debe quedar al final
 };
 
