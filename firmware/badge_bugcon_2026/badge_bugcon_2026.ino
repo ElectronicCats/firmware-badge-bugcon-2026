@@ -29,7 +29,8 @@
  *    `help`. La consola pausa la UI mientras corre una prueba.
  *  - El Wi-Fi de configuración (services/wifi_config, F6.11, D-16): AP propio
  *    y servidor HTTP para editar la estampa desde el teléfono, solo bajo
- *    demanda (por ahora, `wifi on` en la consola; la app es F6.13).
+ *    demanda: lo abre apps/wifi_setup (F6.13, Mi Estampa > Editar > "Desde
+ *    el teléfono") o `wifi on` en la consola.
  */
 #include "src/apps/about.h"
 #include "src/apps/album.h"
@@ -40,6 +41,7 @@
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
 #include "src/apps/menu.h"
+#include "src/apps/wifi_setup.h"
 #include "src/config/badge_config.h"
 #include "src/core/event_bus.h"
 #include "src/core/scheduler.h"
@@ -96,9 +98,9 @@ const Module MODULES[] = {
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
 const app_manager::App *const APPS[] = {
-    &home::APP,         &menu::APP,      &card_app::APP,
-    &album_app::APP,    &ir_share::MENU, &ir_share::SEND,
-    &ir_share::RECEIVE, &about::APP,     &frame::APP,
+    &home::APP,      &menu::APP,       &card_app::APP,     &album_app::APP,
+    &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE, &about::APP,
+    &frame::APP,     &wifi_setup::APP,
 };
 
 } // namespace

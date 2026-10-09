@@ -1,0 +1,151 @@
+/**
+ * @file wifi_setup.cpp
+ * @brief Pantalla de la sesión Wi-Fi: QR, datos de la red y tiempo restante.
+ */
+#include "wifi_setup.h"
+
+#include <Arduino.h>
+#include <string.h>
+
+#include "../config/badge_config.h"
+#include "../gfx/qr.h"
+#include "../services/wifi_config.h"
+#include "../ui/led_fx.h"
+#include "../ui/theme.h"
+
+namespace wifi_setup {
+namespace {
+
+using app_manager::Area;
+using gfx::Color;
+
+enum State : uint8_t { WAITING, JOINED, SAVED };
+
+State state() {
+  if (wifi_config::saves() > 0) {
+    return SAVED;
+  }
+  return wifi_config::clients() > 0 ? JOINED : WAITING;
+}
+
+// Segundos que se muestran: redondeados hacia arriba al paso, para que la
+// pantalla cambie cada COUNTDOWN_STEP_MS y no cada segundo.
+uint32_t shownSeconds() {
+  constexpr uint32_t step = cfg::wifi::COUNTDOWN_STEP_MS;
+  return (wifi_config::remainingMs() + step - 1) / step * step / 1000;
+}
+
+bool failed = false;     // start() falló: solo el aviso y B
+uint32_t drawnKey = 0;   // Estado y segundos de lo que hay en pantalla
+gfx::qr::Code qrCode;    // Codificar tarda 12-96 ms: solo si cambia el texto
+char qrEncoded[64] = ""; // Texto de qrCode
+
+// Texto del QR: unirse a la red o, ya unido, abrir la página. SSID y
+// contraseña salen de alfabetos sin \ ; , : " (cfg::wifi), así que no hay
+// que escaparlos.
+void qrText(char *text, size_t size) {
+  if (state() == WAITING) {
+    snprintf(text, size, "WIFI:T:WPA;S:%s;P:%s;;", wifi_config::ssid(),
+             wifi_config::password());
+  } else {
+    snprintf(text, size, "http://%s/", cfg::wifi::ADDRESS);
+  }
+}
+
+void onEnter() {
+  failed = !wifi_config::start();
+  drawnKey = 0;
+  qrEncoded[0] = '\0';
+}
+
+void onExit() { wifi_config::stop(); }
+
+void drawFailed(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Wi-Fi");
+  body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
+  theme::drawCentered(fb, body, body.y + (body.h - theme::FONT.lineHeight) / 2,
+                      "No se pudo abrir");
+}
+
+void draw(gfx::Framebuffer &fb, const Area &area) {
+  if (failed) {
+    drawFailed(fb, area);
+    return;
+  }
+  const State now = state();
+  char text[sizeof(qrEncoded)];
+  qrText(text, sizeof(text));
+  if (strcmp(text, qrEncoded) != 0) {
+    gfx::qr::encode(text, gfx::qr::Ecc::Medium, qrCode); // Vacío si no cabe
+    strcpy(qrEncoded, text);
+  }
+  static const char *const TITLES[] = {"Escanea el QR", "Abre la página",
+                                       "¡Guardada!"};
+  Area body = theme::drawTitle(fb, area, TITLES[now]);
+  const gfx::Font &font = theme::FONT;
+  // Teclas solo si quedan el QR a 1 px y los 4 renglones de texto (en la OLED
+  // no caben).
+  const int16_t needed =
+      max<int16_t>(qrCode.size + 2 * gfx::qr::QUIET_ZONE, 4 * font.lineHeight);
+  if (body.h - cfg::ui::BAR_HEIGHT >= needed) {
+    body = theme::drawSoftkeys(fb, body, nullptr, "Cancelar");
+  }
+
+  // Datos de la red a la derecha, por si la cámara no lee el QR.
+  char time[8] = "";
+  if (now != SAVED) {
+    const unsigned long s = shownSeconds();
+    snprintf(time, sizeof(time), "%lu:%02lu", s / 60, s % 60);
+  }
+  const char *const lines[] = {wifi_config::ssid(), wifi_config::password(),
+                               cfg::wifi::ADDRESS, time};
+  int16_t textW = 0;
+  for (const char *line : lines) {
+    textW = max(textW, gfx::Framebuffer::textWidth(line, font));
+  }
+  const int16_t textX = body.x + body.w - textW - 1;
+  int16_t y = body.y + (body.h - 4 * font.lineHeight) / 2;
+  for (const char *line : lines) {
+    fb.drawText(textX, y, line, font, Color::Black);
+    y += font.lineHeight;
+  }
+  const Area left = {body.x, body.y, static_cast<int16_t>(textX - body.x - 1),
+                     body.h};
+  if (gfx::qr::draw(fb, qrCode, left.x, left.y, left.w, left.h) == 0) {
+    theme::drawCentered(fb, left, left.y + (left.h - font.lineHeight) / 2,
+                        "Sin QR");
+  }
+}
+
+void tick() {
+  if (failed) {
+    return;
+  }
+  if (!wifi_config::active()) {
+    // Fin de la sesión: con la estampa guardada, al gafete ya actualizado.
+    if (wifi_config::saves() > 0) {
+      app_manager::popToRoot();
+    } else {
+      app_manager::pop();
+    }
+    return;
+  }
+  app_manager::holdOpen(); // El usuario está en el teléfono
+  const State now = state();
+  const uint32_t key = (shownSeconds() << 2) | now;
+  if (key != drawnKey) {
+    if (now == SAVED && (drawnKey & 3) != SAVED) {
+      led_fx::play(led_fx::Effect::Goal);
+    }
+    drawnKey = key;
+    app_manager::invalidate();
+  }
+}
+
+} // namespace
+
+// Sin barra de estado: en la OLED el QR no cabe con ella y el título.
+const app_manager::App APP = {"wifi",  false, onEnter, onExit,
+                              nullptr, draw,  tick};
+
+} // namespace wifi_setup
