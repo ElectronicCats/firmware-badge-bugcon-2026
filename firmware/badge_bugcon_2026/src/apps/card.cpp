@@ -134,9 +134,15 @@ bool onViewEvent(const Event &event) {
 }
 
 // --- Editar ------------------------------------------------------------------
-enum Field : uint8_t { FIELD_NICK, FIELD_TEAM, FIELD_POSITION, FIELD_STATS };
+enum Field : uint8_t {
+  FIELD_NICK,
+  FIELD_TEAM,
+  FIELD_POSITION,
+  FIELD_STATS,
+  FIELD_PHONE
+};
 const char *const FIELDS[] = {"Nickname", "Selección", "Posición",
-                              "Estadísticas"};
+                              "Estadísticas", "Desde el teléfono"};
 constexpr size_t FIELD_COUNT = sizeof(FIELDS) / sizeof(FIELDS[0]);
 
 // Se conserva al regresar, como en el menú.
@@ -168,8 +174,11 @@ bool onEditEvent(const Event &event) {
     pickingTeam = field == FIELD_TEAM;
     app_manager::push(PICKER);
     break;
-  default:
+  case FIELD_STATS:
     app_manager::push(STATS);
+    break;
+  default:
+    app_manager::open("wifi"); // apps/wifi_setup (F6.13)
     break;
   }
   return true;

@@ -7,7 +7,9 @@
  *    AVTR a la izquierda del nickname. A = Editar. El avatar se lee de
  *    LittleFS (≈ 9 ms) al abrir la vista y cuando cambia mi estampa, no en
  *    cada dibujo.
- *  - Editar: Nickname, Selección, Posición y Estadísticas.
+ *  - Editar: Nickname, Selección, Posición, Estadísticas y "Desde el
+ *    teléfono" (abre apps/wifi_setup, F6.13: el Wi-Fi del badge y la página
+ *    para editar los mismos campos en el teléfono).
  *  - Nickname: teclado en pantalla con el D-pad. El texto va en el título;
  *    tres renglones de 10 caracteres (letras con ñ, o cifras, acentos y
  *    signos) y uno de acciones: Aa (mayúsculas), 123/abc (página), espacio,
