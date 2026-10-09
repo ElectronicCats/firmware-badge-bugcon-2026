@@ -28,7 +28,7 @@ API (JSON; los errores, {"error": "<motivo>"}):
     POST drop-avatar     {"badge_no"}: quitar su avatar
     POST reset           {"badge_no"}: borrar su sync e intercambios
 También sirve las páginas: / (configurador), /album/ y /A/... (álbum, la URL
-del QR) y /staff (panel de staff).
+del QR), /staff (panel de staff) y /leaderboard (pantallas del venue, F6.5).
 
 Reglas:
 - Solo cuenta "albm": el resumen del .json debe coincidir (load_export()).
@@ -90,7 +90,8 @@ PAGES = {"/": "web/configurator/index.html",
          "/configurator/index.html": "web/configurator/index.html",
          "/album/": "web/album/index.html",
          "/album/index.html": "web/album/index.html",
-         "/staff": "backend/staff.html"}
+         "/staff": "backend/staff.html",
+         "/leaderboard": "backend/leaderboard.html"}
 QR_PATH = re.compile(r"/api/album/(\d{1,5})/([A-Za-z2-7]{80})/([A-Za-z2-7]{13})")
 
 SCHEMA = """

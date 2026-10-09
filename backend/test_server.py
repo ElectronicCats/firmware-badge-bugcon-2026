@@ -198,7 +198,8 @@ class Album(Base):
 
     def test_pages(self):
         for path, text in (("/", b"Configurador"), ("/album/", b"lbum"),
-                           ("/A/42/X/Y", b"lbum"), ("/staff", b"staff")):
+                           ("/A/42/X/Y", b"lbum"), ("/staff", b"staff"),
+                           ("/leaderboard", b"/api/ranking")):
             status, html = self.call("GET", path)
             self.assertEqual(status, 200, path)
             self.assertIn(text, html)
