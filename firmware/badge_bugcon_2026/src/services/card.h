@@ -110,8 +110,9 @@ bool setBadgeNo(uint16_t badgeNo);
 /**
  * Vuelve a tomar el dorsal de identity (o le da el de desarrollo) y re-firma.
  * Guarda card.bin solo si cambió el dorsal: la firma se rehace en cada
- * arranque. Llamarla tras identity::provision() o clear() (sin provisionar
- * queda como dorsal de desarrollo el que tenía).
+ * arranque. Publica CardChanged si cambió la firma (dorsal o clave). Llamarla
+ * tras identity::provision() o clear() (sin provisionar queda como dorsal de
+ * desarrollo el que tenía).
  */
 void syncIdentity();
 

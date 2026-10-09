@@ -261,7 +261,13 @@ void syncIdentity() {
   // Solo el dorsal se guarda: la firma se rehace en cada arranque.
   if (next.badgeNo == current.badgeNo || !storage::mounted() || !commit(next)) {
     identity::signCard(&next);
+    // Mismo dorsal con otra clave (provisión): la firma cambió y quien firma
+    // con mi clave (services/specials) se entera.
+    const bool resigned = memcmp(next.sig, current.sig, sizeof(next.sig)) != 0;
     current = next; // Aunque no se haya guardado
+    if (resigned) {
+      changed();
+    }
   }
 }
 
