@@ -355,7 +355,11 @@ intercambios verificados, flags y premios), las flags (`POST /api/flag`,
 contra el SHA-256 de `--flags`) y el panel de staff en `/staff` (token
 `BB26_STAFF_TOKEN`). El álbum de un badge solo crece: una sync con menos
 intercambios verificados que la anterior se rechaza (409) y el staff la
-destraba con "reset". También sirve las páginas (`/`, `/album/`, `/A/*`).
+destraba con "reset". También sirve las páginas (`/`, `/album/`, `/A/*`) y
+el leaderboard en vivo para las pantallas del venue en `/leaderboard` (F6.5,
+[`backend/leaderboard.html`](../backend/leaderboard.html): solo lectura, top
+10 de cada lista de `GET /api/ranking`, se refresca cada 15 s y, si el
+servidor no responde, deja el último dato con la hora).
 Para probar con el DevKit (sin provisionar):
 `BB26_STAFF_TOKEN=x ./backend/server.py --dev` y
 `http://localhost:8000/?api=http://localhost:8000/api/album`; en producción,
