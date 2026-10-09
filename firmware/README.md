@@ -334,6 +334,29 @@ coincida. Para probar con un backend local: `index.html?api=http://localhost:<pu
 `python3 -m unittest tools/test_configurator.py` lo revisa (también los del
 álbum web).
 
+**Navegadores (F6.7):** Web Serial solo existe en Chrome, Edge y Brave de
+escritorio (Brave lo trae activado, sin flags), y solo en contexto seguro:
+`https://`, `localhost` o `file://`. Por `http://` desde una IP de la red el
+navegador lo esconde. Sin Web Serial, el configurador explica el motivo y
+deshabilita Conectar: si es una página insegura, da la URL `https://`; en un
+teléfono, pide usar una computadora y el QR del badge; en Firefox o Safari,
+recomienda Chrome, Edge o Brave. El selector solo lista el badge
+(`usbVendorId` `0x303A`). Si falla, el mensaje dice qué hacer: si no se eligió
+ningún puerto, revisar el cable de datos o el permiso "Puertos serie"
+(`brave://`, `chrome://` o `edge://settings/content/serialPorts`); si el puerto
+está ocupado o no hay permiso, cerrar el otro programa y, en Linux, entrar al
+grupo `dialout` (`sudo usermod -aG dialout $USER` y volver a iniciar sesión).
+Windows 10+ y macOS no piden controlador ni permisos.
+
+**Linux: VMIN=0 rompe Web Serial.** Chrome y Brave no fijan VMIN al abrir el
+tty. Si un programa con pyserial (esptool, `badge_usb.py`, las pruebas) lo
+dejó en 0, el `read()` del navegador vuelve vacío y Chromium lo toma por
+"device has been lost": el configurador escribe (el badge ejecuta los
+comandos), pero nunca recibe la respuesta. El kernel guarda ese valor para
+cada `ttyACMn` aunque se desconecte el cable. El configurador lo detecta en
+cuanto abre y dice qué hacer: `stty -F /dev/ttyACM0 min 1`. `badge_usb.py`
+(también desde `verify_album.py`) y `ui_shot.py` dejan VMIN=1 al cerrar.
+
 El álbum web (F6.3, [`web/album/index.html`](../web/album/index.html), un solo
 HTML sin dependencias) muestra el álbum como la app del badge: "Todas" con un
 hueco por dorsal, una página por selección, "Sin selección" y Especiales, con
