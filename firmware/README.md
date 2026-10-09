@@ -34,6 +34,7 @@ firmware/
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
+        │   ├── wifi_setup.h/.cpp     Editar desde el teléfono: Wi-Fi del badge, QR de la red/página y tiempo restante
         │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
         ├── config/
         │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
@@ -730,9 +731,9 @@ Todas las funciones son opcionales.
     se lee de `avatar.bin` (≈ 9 ms en LittleFS) al abrir la vista y con cada
     `CardChanged` (`card_app::init()` se suscribe), así un `AVTR` con la
     vista abierta se ve de inmediato sin leer el flash en cada dibujo.
-  - *Editar:* Nickname, Selección, Posición y Estadísticas. En todas, B
-    regresa sin guardar y lo que no se puede lo dicen los LEDs (`led_fx`
-    Error).
+  - *Editar:* Nickname, Selección, Posición, Estadísticas y "Desde el
+    teléfono" (abre `apps/wifi_setup`, abajo). En todas, B regresa sin
+    guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error).
   - *Nickname:* teclado en pantalla con el D-pad; el texto va en el título
     con `_` de cursor. Tres renglones de 10 caracteres (`abc…ñ…z.-_` o
     `123…`, `áéíóúü¿?¡!`, `@#$%&*+=()`) y uno de acciones: `Aa`
@@ -753,6 +754,19 @@ Todas las funciones son opcionales.
     OLED (128×64) se omiten en la vista, el teclado y las estadísticas; en el
     panel de 200×200 (D-03), no. Probado en la PC a 128×64, 200×200 y
     250×122.
+- **Desde el teléfono** (`apps/wifi_setup`, F6.13; Mi Estampa > Editar):
+  al abrirse enciende el AP de `services/wifi_config` y al cerrarse lo apaga.
+  Título con el estado: "Escanea el QR" (sin teléfono), "Abre la página"
+  (teléfono unido) y "¡Guardada!" (gol en los LEDs). QR (D-18, propuesta):
+  sin teléfono, `WIFI:T:WPA;S:<ssid>;P:<contraseña>;;` (lo leen las cámaras
+  de Android e iOS); unido, `http://192.168.4.1/` (sin portal cautivo el
+  teléfono no abre la página solo). A la derecha, SSID, contraseña, IP y el
+  tiempo restante en pasos de 10 s (`cfg::wifi::COUNTDOWN_STEP_MS`: cada
+  cambio es un refresco de la e-paper). Mientras el AP está encendido no
+  regresa al gafete por inactividad (`app_manager::holdOpen()`). Fin de la
+  sesión: guardó → el gafete ya actualizado; tiempo límite → la pantalla
+  anterior; B (o B sostenido) apaga el radio. OLED: QR v3 a 1 px, sin
+  teclas; 200×200: 3 px y "Cancelar" al pie.
 - **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
   del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
   (`cfg::ui::BOOT_MS`) o con cualquier botón.
