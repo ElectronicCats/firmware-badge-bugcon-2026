@@ -38,6 +38,7 @@
 #include "../services/card.h"
 #include "../services/identity.h"
 #include "../services/ir_link.h"
+#include "../services/power.h"
 #include "../services/specials.h"
 #include "../services/storage.h"
 #include "../services/usb_protocol.h"
@@ -217,6 +218,8 @@ constexpr const char *HELP =
     "  wifi on|off       enciende o apaga el AP y el servidor HTTP\r\n"
     "  wifi http <M> <ruta> [hex]  petición al propio servidor (GET /card,\r\n"
     "                    POST /card + 48 B en hex); responde 'HTTP <hex>'\r\n"
+    "  pwr               estado de energía (F4.1), holds, ms sin entrada y\r\n"
+    "                    ms en cada estado\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
@@ -1233,7 +1236,32 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
 }
 
 // --- pwr ---------------------------------------------------------------------
+// POWER estado=<ACTIVO|REPOSO|SUENO|USB> holds=<wifi,ir|-> inactivo=<ms>
+//       ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms>
+void printPowerState() {
+  Serial.printf("POWER estado=%s holds=", power::stateName(power::state()));
+  const uint8_t holds = power::holds();
+  for (uint8_t i = 0; i < static_cast<uint8_t>(power::Hold::Count); ++i) {
+    if (holds & (1u << i)) {
+      Serial.printf("%s%s", holds & ((1u << i) - 1) ? "," : "",
+                    power::holdName(static_cast<power::Hold>(i)));
+    }
+  }
+  Serial.printf("%s inactivo=%lu", holds ? "" : "-",
+                static_cast<unsigned long>(power::idleMs()));
+  for (uint8_t i = 0; i < static_cast<uint8_t>(power::State::Count); ++i) {
+    const auto state = static_cast<power::State>(i);
+    Serial.printf(" %s=%lu", power::stateName(state),
+                  static_cast<unsigned long>(power::timeInMs(state)));
+  }
+  Serial.print("\r\n");
+}
+
 void startPower(const char *mode, long value) {
+  if (mode[0] == '\0') {
+    printPowerState();
+    return;
+  }
   if (strcmp(mode, "cpu") == 0) {
     // El core también acepta divisores del cristal (40, 20, 10, 8… MHz),
     // pero por debajo de 80 MHz el USB nativo deja de responder y la consola
