@@ -348,6 +348,13 @@ namespace game {
 // refresco parcial de la e-paper, meta del futbolito de F7 (<= 300 ms).
 // VERIFICAR con el panel en F2.1; si tarda más, Frames espera a la pantalla.
 constexpr uint32_t FRAME_MS = 300;
+// Penales (F7.2, apps/penalty). Las reglas están en games/penalty.h.
+// Vaivén del medidor: de 0 a lleno en la mitad del periodo.
+constexpr uint32_t METER_PERIOD_MS = 1200;
+constexpr uint32_t RESULT_MS = 1500; // Resultado del tiro antes del siguiente
+// Guante de Oro (specials::Id::GoldenGlove): atajadas en una tanda.
+// PROVISIONAL hasta el playtest (F7.7) y D-21.
+constexpr uint8_t GOLDEN_GLOVE_SAVES = 4;
 } // namespace game
 
 // ---------------------------------------------------------------------------
