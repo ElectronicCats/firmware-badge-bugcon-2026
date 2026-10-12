@@ -46,6 +46,7 @@
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
+#include "penalty.h"
 
 namespace bringup {
 namespace {
@@ -174,6 +175,9 @@ constexpr const char *HELP =
     "al azar\r\n"
     "  game rng <seed> [stream] [n]  n números (8) del RNG del motor "
     "(PCG32)\r\n"
+    "  game pen [seed]   abre los penales (F7.2); seed = la próxima tanda\r\n"
+    "                    (solo sin provisión)\r\n"
+    "  game rec          récords de los penales (games.bin)\r\n"
     "  card              mi estampa (gafete) y el catálogo de selecciones y\r\n"
     "                    posiciones\r\n"
     "  card nick <texto> nickname (hasta 16 B de UTF-8, admite espacios)\r\n"
@@ -1970,9 +1974,28 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
       Serial.printf(" %08lX", static_cast<unsigned long>(rng.next()));
     }
     Serial.print("\r\n");
+  } else if (strcmp(mode, "pen") == 0 && argc <= 3) {
+    // Con la semilla se saben los tiros de la CPU (games/penalty.h): en un
+    // badge provisionado sería ganar el Guante de Oro sin atajar.
+    if (argc == 3 && identity::provisioned()) {
+      Serial.println("ERR badge provisionado: sin semilla");
+      return;
+    }
+    penalty_app::setSeed(argc == 3 ? static_cast<uint32_t>(numbers[2]) : 0);
+    if (app_manager::at(app_manager::depth() - 1) != &penalty_app::APP) {
+      app_manager::open(penalty_app::APP.name);
+    }
+    Serial.println("OK penales");
+  } else if (strcmp(mode, "rec") == 0 && argc == 2) {
+    const penalty_app::Records &r = penalty_app::records();
+    Serial.printf("PEN partidas=%u ganadas=%u racha=%u mejor_racha=%u "
+                  "atajadas=%u visto=%u,%u,%u guante=%d\r\n",
+                  r.played, r.won, r.streak, r.bestStreak, r.bestSaves,
+                  r.seen[0], r.seen[1], r.seen[2],
+                  specials::owned(specials::Id::GoldenGlove));
   } else {
     Serial.println("ERR uso: game [demo [semilla] | rng <semilla> [stream] "
-                   "[n]]");
+                   "[n] | pen [semilla] | rec]");
   }
 }
 
