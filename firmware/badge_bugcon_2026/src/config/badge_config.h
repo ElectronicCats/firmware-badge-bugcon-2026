@@ -341,6 +341,16 @@ constexpr uint32_t COUNTDOWN_STEP_MS = 10000;
 } // namespace wifi
 
 // ---------------------------------------------------------------------------
+// Energía: estados ACTIVO/REPOSO/SUEÑO/USB (F4.1, services/power)
+// ---------------------------------------------------------------------------
+namespace power {
+constexpr uint32_t ACTIVE_MS = 30000; // Sin entrada → REPOSO
+// En REPOSO → SUEÑO (deep sleep desde F4.3).
+constexpr uint32_t IDLE_TO_SLEEP_MS = 20 * 60 * 1000;
+constexpr uint32_t POLL_PERIOD_MS = 100;
+} // namespace power
+
+// ---------------------------------------------------------------------------
 // Juegos: motor de F7.1 (games/engine.h)
 // ---------------------------------------------------------------------------
 namespace game {

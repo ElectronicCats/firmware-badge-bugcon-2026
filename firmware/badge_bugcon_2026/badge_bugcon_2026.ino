@@ -32,6 +32,8 @@
  *    y servidor HTTP para editar la estampa desde el teléfono, solo bajo
  *    demanda: lo abre apps/wifi_setup (F6.13, Mi Estampa > Editar > "Desde
  *    el teléfono") o `wifi on` en la consola.
+ *  - Energía (services/power, F4.1): estado ACTIVO/REPOSO/SUEÑO/USB según
+ *    la entrada, el host USB y los holdAwake() del Wi-Fi y del IR.
  */
 #include "src/apps/about.h"
 #include "src/apps/album.h"
@@ -58,6 +60,7 @@
 #include "src/services/card.h"
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
+#include "src/services/power.h"
 #include "src/services/specials.h"
 #include "src/services/storage.h"
 #include "src/services/usb_protocol.h"
@@ -94,6 +97,8 @@ const Module MODULES[] = {
     // AP + HTTP de configuración (F6.11): solo bajo demanda; el radio sigue
     // apagado.
     {"wifi_config", wifi_config::init},
+    // Estados de energía (F4.1): solo se suscribe a la entrada.
+    {"power", power::init},
 };
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
@@ -157,6 +162,7 @@ void setup() {
   scheduler::add("ui", app_manager::update, cfg::ui::POLL_PERIOD_MS);
   scheduler::add("usb", usb_protocol::update, cfg::usb::POLL_PERIOD_MS);
   scheduler::add("wifi", wifi_config::update, cfg::wifi::POLL_PERIOD_MS);
+  scheduler::add("power", power::update, cfg::power::POLL_PERIOD_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
