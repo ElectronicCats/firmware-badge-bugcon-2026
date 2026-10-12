@@ -41,7 +41,8 @@ bool enabled();
 
 /**
  * El canal está ocupado: hubo flancos en el último cfg::ir::FRAME_GAP_US
- * (alguien transmite). Base de "escuchar antes de hablar" en ir_link.
+ * (alguien transmite) o hay una trama que update() todavía no publica. Base de
+ * "escuchar antes de hablar" en ir_link; loop() no hace light sleep mientras.
  */
 bool busy();
 

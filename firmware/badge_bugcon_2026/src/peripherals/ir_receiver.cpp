@@ -104,7 +104,13 @@ void setEnabled(bool enabled) {
 bool enabled() { return enabled_; }
 
 bool busy() {
-  return enabled_ && micros() - lastEdgeUs < cfg::ir::FRAME_GAP_US;
+  portENTER_CRITICAL(&lock);
+  // Una trama capturada que update() aún no publica también cuenta: el light
+  // sleep (F4.2) no debe dejarla sin evento.
+  const bool open = phase == CAPTURE && count > 0 && !notified;
+  const bool recent = micros() - lastEdgeUs < cfg::ir::FRAME_GAP_US;
+  portEXIT_CRITICAL(&lock);
+  return enabled_ && (recent || open);
 }
 
 void update() {
