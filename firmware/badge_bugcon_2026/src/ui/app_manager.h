@@ -96,6 +96,14 @@ const App *at(size_t index);
 void invalidate();
 
 /**
+ * Lo último que pidió la app ya está en la pantalla (o no hay pantalla): no
+ * hay cuadro pendiente ni en camino, ni la UI está en pausa. Marca el ritmo
+ * de las animaciones de los juegos (game::Frames, F7.1): en la e-paper cada
+ * cuadro es un refresco parcial y no deben encolarse.
+ */
+bool idle();
+
+/**
  * Cuenta como actividad: la app de arriba lo llama en su tick() para no
  * regresar a la raíz por IDLE_ROOT_MS mientras el usuario está en otro lado
  * (p. ej. en el teléfono con el Wi-Fi de F6.13).

@@ -28,10 +28,15 @@ constexpr Color WHITE = {255, 255, 255};
 constexpr Color RED = {255, 0, 0};
 constexpr Color IR_RED = {255, 0, 64};
 constexpr Color BLUE = {0, 64, 255};
+constexpr Color YELLOW = {255, 160, 0};
+// Zonas del medidor por LED: verde, amarillo y rojo al final.
+constexpr Color METER_COLORS[] = {GREEN, GREEN, YELLOW, YELLOW, RED, RED};
+static_assert(sizeof(METER_COLORS) / sizeof(METER_COLORS[0]) == N,
+              "un color por LED");
 constexpr Color TRICOLOR[] = {GREEN, WHITE, RED};
 
 constexpr const char *NAMES[] = {"off",   "wave", "radar", "goal",
-                                 "error", "load", "tap"};
+                                 "error", "load", "tap",   "meter"};
 static_assert(sizeof(NAMES) / sizeof(NAMES[0]) ==
                   static_cast<size_t>(Effect::Count),
               "un nombre por efecto");
@@ -54,6 +59,7 @@ uint32_t startedAt = 0;
 uint8_t userBrightness = cfg::leds::DEFAULT_BRIGHTNESS;
 uint8_t tapLed = 0;
 Color tapColor = WHITE;
+uint8_t meterLevel = 0;
 
 Color shown[N] = {};
 uint8_t shownBrightness = 0;
@@ -133,6 +139,15 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
     }
     out[tapLed] = dim(tapColor, 255 - t * 255 / TAP_MS);
     return true;
+  case Effect::Meter: {
+    // 1 LED en 0 (se ve al presionar) a N en 255, en punto fijo.
+    const int32_t fill = ONE + meterLevel * (N - 1) * ONE / 255;
+    for (size_t i = 0; i < N; ++i) {
+      const int32_t lit = fill - static_cast<int32_t>(i) * ONE;
+      out[i] = dim(METER_COLORS[i], lit * 255 / ONE);
+    }
+    return true;
+  }
   default:
     return false;
   }
@@ -177,6 +192,16 @@ void tap(uint8_t index, Color color) {
   tapLed = index % N;
   tapColor = color;
   play(Effect::Tap);
+}
+
+void meter(uint8_t level) {
+  if (effect != Effect::Meter) {
+    effect = Effect::Meter;
+    startedAt = millis();
+    dirty = true;
+  }
+  meterLevel = level;
+  update(); // Solo envía si el cuadro cambió
 }
 
 void stop() {

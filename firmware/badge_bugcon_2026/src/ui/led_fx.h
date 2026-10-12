@@ -35,6 +35,7 @@ enum class Effect : uint8_t {
   Error,   // Tres parpadeos rojos (una vez)
   Loading, // Carga: los LEDs se encienden uno por uno en azul (bucle)
   Tap,     // Destello de un LED que se apaga en 200 ms (una vez; ver tap())
+  Meter,   // Medidor de potencia de los juegos (fijo hasta stop(); ver meter())
   Count
 };
 
@@ -50,6 +51,15 @@ void play(Effect effect);
  * último LED y color de tap() (al arrancar, el LED 0 en blanco).
  */
 void tap(uint8_t index, leds::Color color);
+
+/**
+ * Medidor de potencia (F7.1, penales): barra verde-amarillo-rojo de 1 LED
+ * (level 0) a los 6 (255), con el último LED parcial para que suba parejo.
+ * El juego lo llama en cada tick() con el nivel nuevo y el cuadro sale antes
+ * de regresar si cambió (< 30 ms, §F7). Queda hasta stop() u otro play();
+ * play(Meter) repite el último nivel.
+ */
+void meter(uint8_t level);
 
 /** Detiene el efecto y apaga los LEDs. */
 void stop();

@@ -246,6 +246,8 @@ const App *at(size_t index) {
 
 void invalidate() { dirty = true; }
 
+bool idle() { return !paused_ && !sending && !(dirty && oled::isPresent()); }
+
 bool isHeld(buttons::Id id) {
   return heldMask & (1u << static_cast<uint8_t>(id));
 }
