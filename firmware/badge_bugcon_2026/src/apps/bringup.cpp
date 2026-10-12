@@ -218,8 +218,12 @@ constexpr const char *HELP =
     "  wifi on|off       enciende o apaga el AP y el servidor HTTP\r\n"
     "  wifi http <M> <ruta> [hex]  petición al propio servidor (GET /card,\r\n"
     "                    POST /card + 48 B en hex); responde 'HTTP <hex>'\r\n"
-    "  pwr               estado de energía (F4.1), holds, ms sin entrada y\r\n"
-    "                    ms en cada estado\r\n"
+    "  pwr               estado de energía (F4.1), holds, ms sin entrada,\r\n"
+    "                    ms en cada estado y light sleeps (F4.2)\r\n"
+    "  pwr usb <0|1>     1 = light sleep aun con el cable USB (pruebas;\r\n"
+    "                    al reabrir, el primer comando puede perderse)\r\n"
+    "  pwr wake <gpio>   el próximo light sleep fuerza el pin a despertar:\r\n"
+    "                    0 = BOOT (pull-down), 17 = IR (IO18 sin salida)\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
@@ -1238,6 +1242,8 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
 // --- pwr ---------------------------------------------------------------------
 // POWER estado=<ACTIVO|REPOSO|SUENO|USB> holds=<wifi,ir|-> inactivo=<ms>
 //       ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms>
+//       ligero=<sueños> pin=<despertares por pin> dormido=<ms>
+//       respuesta=<ms del último despertar por pin a la entrada, -1 = nunca>
 void printPowerState() {
   Serial.printf("POWER estado=%s holds=", power::stateName(power::state()));
   const uint8_t holds = power::holds();
@@ -1254,7 +1260,12 @@ void printPowerState() {
     Serial.printf(" %s=%lu", power::stateName(state),
                   static_cast<unsigned long>(power::timeInMs(state)));
   }
-  Serial.print("\r\n");
+  const power::SleepStats sleep = power::sleepStats();
+  Serial.printf(" ligero=%lu pin=%lu dormido=%lu respuesta=%ld\r\n",
+                static_cast<unsigned long>(sleep.sleeps),
+                static_cast<unsigned long>(sleep.pinWakes),
+                static_cast<unsigned long>(sleep.sleptMs),
+                static_cast<long>(sleep.responseMs));
 }
 
 void startPower(const char *mode, long value) {
@@ -1272,8 +1283,20 @@ void startPower(const char *mode, long value) {
                        : "ERR frecuencia inválida (80, 160 o 240)");
     return;
   }
+  if (strcmp(mode, "usb") == 0) {
+    power::allowSleepOnUsb(value != 0);
+    Serial.println("OK");
+    return;
+  }
+  if (strcmp(mode, "wake") == 0) {
+    Serial.println(power::testWake(static_cast<int8_t>(value))
+                       ? "OK"
+                       : "ERR pin que no despierta o prueba en curso");
+    return;
+  }
   if ((strcmp(mode, "light") != 0 && strcmp(mode, "deep") != 0) || value <= 0) {
-    Serial.println("ERR uso: pwr cpu <MHz> | pwr light|deep <s>");
+    Serial.println("ERR uso: pwr cpu <MHz> | pwr light|deep <s> | pwr usb "
+                   "<0|1> | pwr wake <gpio>");
     return;
   }
   pwrDeep = strcmp(mode, "deep") == 0;
