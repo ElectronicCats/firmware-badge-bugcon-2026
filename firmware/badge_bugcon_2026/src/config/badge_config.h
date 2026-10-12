@@ -352,6 +352,16 @@ constexpr uint32_t COUNTDOWN_STEP_MS = 10000;
 } // namespace wifi
 
 // ---------------------------------------------------------------------------
+// Juegos: motor de F7.1 (games/engine.h)
+// ---------------------------------------------------------------------------
+namespace game {
+// Mínimo entre cuadros de una animación de pantalla (game::Frames): un
+// refresco parcial de la e-paper, meta del futbolito de F7 (<= 300 ms).
+// VERIFICAR con el panel en F2.1; si tarda más, Frames espera a la pantalla.
+constexpr uint32_t FRAME_MS = 300;
+} // namespace game
+
+// ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
 // ---------------------------------------------------------------------------
 namespace bringup {
