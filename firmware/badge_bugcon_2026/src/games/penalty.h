@@ -68,6 +68,18 @@ inline Result resolve(Shot shot, uint8_t dive) {
   return shot.power < WEAK && gap == 1 ? Result::Saved : Result::Goal;
 }
 
+/**
+ * Zona donde se dibuja al portero al final del tiro: si atajó, la del balón
+ * (también si llegó de al lado a un tiro débil); si no, su columna en la otra
+ * fila, así nunca se encima con un balón que entró.
+ */
+inline uint8_t keeperZone(Shot shot, uint8_t dive, Result result) {
+  if (result == Result::Saved) {
+    return shot.zone;
+  }
+  return (ROWS - 1 - row(shot.zone)) * COLUMNS + dive;
+}
+
 /** Marcador de la tanda. Lado 0 = jugador (tira primero), 1 = CPU. */
 struct Match {
   uint8_t taken[2] = {};
