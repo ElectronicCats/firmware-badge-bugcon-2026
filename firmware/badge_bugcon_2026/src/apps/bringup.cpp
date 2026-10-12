@@ -33,7 +33,6 @@
 #include "../peripherals/epaper.h"
 #include "../peripherals/ir_receiver.h"
 #include "../peripherals/leds.h"
-#include "../peripherals/oled.h"
 #include "../sensors/accelerometer.h"
 #include "../services/album.h"
 #include "../services/card.h"
@@ -53,7 +52,7 @@ namespace {
 
 namespace bc = cfg::bringup;
 
-// Bloques en el orden de F1.2; OLED es opcional (SAO o módulo del DevKit).
+// Bloques en el orden de F1.2.
 // PART revisa la tabla de particiones grabada y FS el almacenamiento (F2.8).
 // FX es la demo de ui/led_fx (F2.7). IRLOOP, IRX e IRCAR son del enlace IR
 // (F3): lazo TX -> RX, intercambio completo contra el par virtual y portadora.
@@ -69,7 +68,6 @@ enum Test : uint8_t {
   EPD,
   IRRX,
   IRTX,
-  OLED,
   PART,
   FS,
   FX,
@@ -80,8 +78,8 @@ enum Test : uint8_t {
   PWR
 };
 constexpr const char *NAMES[] = {
-    "-",    "btn",  "led", "acc", "i2c",    "bus", "epd",   "irrx",  "irtx",
-    "oled", "part", "fs",  "fx",  "irloop", "irx", "ircar", "album", "pwr"};
+    "-",    "btn", "led", "acc",    "i2c", "bus",   "epd",   "irrx", "irtx",
+    "part", "fs",  "fx",  "irloop", "irx", "ircar", "album", "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
@@ -113,13 +111,11 @@ constexpr const char *HELP =
     "  i2c [addr]        escaneo del bus I2C; PASS si responde addr (sin "
     "addr:\r\n"
     "                    el LIS2DH)\r\n"
-    "  oled [addr]       SSD1306 128x64 (0x3C): init, pantalla completa y\r\n"
-    "                    tablero; confirmar con A/B o s/n\r\n"
-    "  gfx [rot] [inv]   escena de prueba del framebuffer en la SSD1306\r\n"
+    "  gfx [rot] [inv]   escena de prueba del framebuffer en la e-paper\r\n"
     "                    (rot 0/90/180/270, inv 0/1)\r\n"
-    "  qr <L|M> <texto>  QR (versión <= 10) en la SSD1306 y sus módulos en "
+    "  qr <L|M> <texto>  QR (versión <= 10) en la e-paper y sus módulos en "
     "hex\r\n"
-    "  qr shot           captura de la SSD1306 tras 'qr' (tools/ui_shot.py)\r\n"
+    "  qr shot           captura de la e-paper tras 'qr' (tools/ui_shot.py)\r\n"
     "  bus [n] [addr]    estrés I2C/SPI alternado, n ciclos (10000); addr =\r\n"
     "                    verificar con el ACK de otro dispositivo (sin "
     "LIS2DH)\r\n"
@@ -242,16 +238,13 @@ uint32_t timeoutMs = 0; // Duración máxima de la espera actual
 // btn
 uint8_t seenMask = 0;
 
-// led / oled: esperan la confirmación visual del operador
+// led / fx: esperan la confirmación visual del operador
 bool awaitingConfirm = false;
 
 // led
 size_t ledStep = 0;
 uint32_t ledStepAt = 0;
 bool ledShowOk = true;
-
-// oled
-uint8_t oledAddr = 0;
 
 // acc
 bool accelStaticOk = false;
@@ -264,8 +257,10 @@ uint32_t busDone = 0;
 uint32_t busFailures = 0;
 uint8_t busProbeAddr = 0; // 0 = verificar registros del LIS2DH
 
-// epd
-uint8_t epdFrame[epaper::frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT)];
+// epd, gfx y qr
+constexpr uint16_t EPD_W = cfg::epaper::WIDTH;
+constexpr uint16_t EPD_H = cfg::epaper::HEIGHT;
+uint8_t epdFrame[epaper::frameSize(EPD_W, EPD_H)];
 int32_t refreshMs = -1;
 
 // irrx / irtx / sniff / irloop / irx / ircar
@@ -565,68 +560,11 @@ void runI2cScan(uint8_t expected) {
          found[0] ? found : "ninguno ", target);
 }
 
-// --- oled --------------------------------------------------------------------
-// Valida que el controlador acepte (ACK) la inicialización y la RAM; la
-// imagen la confirma el operador. El driver es peripherals/oled (también lo
-// usa la UI, que queda en pausa durante la prueba).
-constexpr uint16_t OLED_W = cfg::oled::WIDTH;
-constexpr uint16_t OLED_H = cfg::oled::HEIGHT;
-
-// La imagen se dibuja con gfx::Framebuffer (blanco = píxel encendido).
-uint8_t oledBuffer[(OLED_W + 7) / 8 * OLED_H];
-
-// Tablero de 8x8 px en la RAM (aún oculto por "todo encendido"): valida la
-// escritura y el direccionamiento.
-bool oledWriteCheckerboard() {
-  gfx::Framebuffer fb(oledBuffer, OLED_W, OLED_H);
-  fb.fill(gfx::Color::Black);
-  for (int16_t y = 0; y < fb.height(); y += 8) {
-    for (int16_t x = (y / 8) % 2 * 8; x < fb.width(); x += 16) {
-      fb.fillRect(x, y, 8, 8, gfx::Color::White);
-    }
-  }
-  return oled::writeFrame(oledBuffer);
-}
-
-void startOled(uint8_t addr) {
-  start(OLED, bc::OLED_STEP_MS);
-  oledAddr = addr;
-  if (!oled::init(addr) || !oled::setAllOn(true)) {
-    finish(false, "0x%02X no acepta la inicialización (¿hay una SSD1306?)",
-           addr);
-    return;
-  }
-  if (!oledWriteCheckerboard()) {
-    finish(false, "0x%02X dejó de responder al escribir la RAM", addr);
-    return;
-  }
-  Serial.println("Observa la pantalla: toda encendida y luego un tablero de "
-                 "cuadros de 8 px");
-}
-
-void updateOled() {
-  if (!expired()) {
-    return;
-  }
-  if (!oled::setAllOn(false)) {
-    finish(false, "0x%02X dejó de responder", oledAddr);
-    return;
-  }
-  askConfirm("¿Se vio toda la pantalla encendida y luego el tablero?");
-}
-
-// Respuesta del operador a `led`, `oled` o `fx`; answered = false si no
-// contestó.
+// Respuesta del operador a `led` o `fx`; answered = false si no contestó.
 void finishVisual(bool answered, bool looksRight) {
-  bool hardwareOk = true;
-  if (active == LED || active == FX) {
-    ledsOff();
-    hardwareOk = active == FX || ledShowOk;
-  } else {
-    hardwareOk = oled::setPower(false);
-  }
-  if (!hardwareOk) {
-    finish(false, active == LED ? "rmtWrite falló" : "sin ACK al apagar");
+  ledsOff();
+  if (active == LED && !ledShowOk) {
+    finish(false, "rmtWrite falló");
   } else if (!answered) {
     finish(false, "sin confirmación del operador");
   } else {
@@ -634,9 +572,27 @@ void finishVisual(bool answered, bool looksRight) {
   }
 }
 
+// --- Escenas en la e-paper (gfx, qr) --------------------------------------
+// Esperan el cuadro en camino (de la UI o de la escena anterior) y muestran
+// epdFrame con un refresco completo, sin bloquear.
+void waitEpaper() {
+  while (epaper::busy()) {
+    epaper::update();
+    delay(cfg::epaper::POLL_PERIOD_MS);
+  }
+}
+
+bool showEpaper() {
+  if (!epaper::show(epdFrame, true)) {
+    Serial.println("ERR la e-paper no responde (prueba 'epd')");
+    return false;
+  }
+  return true;
+}
+
 // --- gfx ---------------------------------------------------------------------
-// Escena de prueba del framebuffer (F2.2) en la SSD1306. No es un bloque de
-// QA (eso es `oled`): la imagen queda en pantalla hasta el siguiente comando.
+// Escena de prueba del framebuffer (F2.2) en la e-paper. No es un bloque de
+// QA: la imagen queda en pantalla hasta el siguiente comando.
 // clang-format off
 constexpr uint8_t BALL[] = { // 16x16, 1 = tinta
     0b00000111, 0b11100000,
@@ -658,7 +614,7 @@ constexpr uint8_t BALL[] = { // 16x16, 1 = tinta
 };
 // clang-format on
 
-// Cabe en 128x64 y en 64x128 (rotada 90/270).
+// Cabe desde 128x64 y 64x128 (rotada 90/270).
 void drawTestScene(gfx::Framebuffer &fb, long rotation) {
   using gfx::Color;
   const gfx::Font &font = gfx::FONT_6X10;
@@ -691,14 +647,13 @@ void runGfx(long rotation, bool inverted) {
     Serial.println("ERR rotación inválida (0, 90, 180 o 270)");
     return;
   }
-  gfx::Framebuffer fb(oledBuffer, OLED_W, OLED_H,
+  waitEpaper(); // epdFrame puede ser el cuadro en camino
+  gfx::Framebuffer fb(epdFrame, EPD_W, EPD_H,
                       static_cast<gfx::Rotation>(rotation / 90), inverted);
   const uint32_t drawStart = micros();
   drawTestScene(fb, rotation);
   const uint32_t drawUs = micros() - drawStart;
-  if (!oled::init() || !oled::writeFrame(oledBuffer)) {
-    Serial.printf("ERR la SSD1306 no responde en 0x%02X\r\n",
-                  cfg::oled::ADDRESS);
+  if (!showEpaper()) {
     return;
   }
   holdUi = true; // La escena queda hasta el siguiente comando
@@ -1635,7 +1590,7 @@ void printUi() {
   Serial.printf("UI pila=%s pantalla=%s pausa=%s cuadros=%lu peor_dibujo=%luus "
                 "peor_cuadro=%lums led=%lums peor_led=%lums (+%lu ms de "
                 "botones)\r\n",
-                path, s.display ? "oled" : "no",
+                path, s.display ? "epaper" : "no",
                 app_manager::paused() ? "si" : "no",
                 static_cast<unsigned long>(s.frames),
                 static_cast<unsigned long>(s.maxDrawUs),
@@ -1689,17 +1644,16 @@ void runUi(const char *mode, size_t argc, long a, long b) {
 }
 
 // --- qr ----------------------------------------------------------------------
-// Código de gfx/qr (F2.4) en la SSD1306: a la izquierda, lo más grande que
-// cabe, con la versión al lado; queda hasta el siguiente comando. Responde
-// con los módulos en hex para verificarlos en la PC aunque el código no quepa
-// en los 64 px de la OLED (la v10 con su margen mide 65 módulos).
+// Código de gfx/qr (F2.4) en la e-paper: arriba, lo más grande que cabe, con
+// la versión al pie; queda hasta el siguiente comando. Responde con los
+// módulos en hex para verificarlos en la PC.
 gfx::qr::Code qrCode;
 
 void runQr(const char *args) {
   using gfx::Color;
   if (strcmp(args, "shot") == 0) {
     holdUi = true; // La captura no borra el código de la pantalla
-    printShot(gfx::Framebuffer(oledBuffer, OLED_W, OLED_H));
+    printShot(gfx::Framebuffer(epdFrame, EPD_W, EPD_H));
     return;
   }
   const char letter = toupper(static_cast<unsigned char>(args[0]));
@@ -1719,22 +1673,21 @@ void runQr(const char *args) {
   }
   const uint32_t encodeUs = micros() - start;
 
-  gfx::Framebuffer fb(oledBuffer, OLED_W, OLED_H);
+  waitEpaper(); // epdFrame puede ser el cuadro en camino
+  const gfx::Font &font = gfx::FONT_6X10;
+  const int16_t infoH = font.lineHeight + 2;
+  gfx::Framebuffer fb(epdFrame, EPD_W, EPD_H);
   fb.fill(Color::Black);
   start = micros();
-  const int16_t scale = gfx::qr::draw(fb, qrCode, 0, 0, OLED_H, OLED_H);
+  const int16_t scale = gfx::qr::draw(fb, qrCode, 0, 0, EPD_W, EPD_H - infoH);
   const uint32_t drawUs = micros() - start;
-  char info[3][12];
-  snprintf(info[0], sizeof(info[0]), "v%u %c", qrCode.version(),
-           gfx::qr::eccName(qrCode.ecc));
-  snprintf(info[1], sizeof(info[1]), "%u mód", qrCode.size);
-  snprintf(info[2], sizeof(info[2]), scale > 0 ? "x%d" : "no cabe", scale);
-  for (size_t i = 0; i < 3; ++i) {
-    fb.drawText(OLED_H + 4, 4 + i * 12, info[i], gfx::FONT_6X10, Color::White);
-  }
-  if (!oled::init() || !oled::writeFrame(oledBuffer)) {
-    Serial.printf("ERR la SSD1306 no responde en 0x%02X\r\n",
-                  cfg::oled::ADDRESS);
+  char info[40];
+  snprintf(info, sizeof(info), "v%u %c  %u mód  ", qrCode.version(),
+           gfx::qr::eccName(qrCode.ecc), qrCode.size);
+  snprintf(info + strlen(info), sizeof(info) - strlen(info),
+           scale > 0 ? "x%d" : "no cabe", scale);
+  fb.drawText(2, EPD_H - infoH + 1, info, font, Color::White);
+  if (!showEpaper()) {
     return;
   }
   holdUi = true;
@@ -2632,9 +2585,6 @@ void stop() {
                   static_cast<unsigned>(album::count()));
   } else {
     ledsOff();
-    if (active == OLED) {
-      oled::setPower(false);
-    }
     finish(false, "cancelada");
   }
 }
@@ -2737,8 +2687,6 @@ void handleLine(char *line) {
     startAccel();
   } else if (strcmp(cmd, "i2c") == 0) {
     runI2cScan(constrain(arg(1, 0), 0L, 0x7FL));
-  } else if (strcmp(cmd, "oled") == 0) {
-    startOled(constrain(arg(1, cfg::oled::ADDRESS), 1L, 0x7FL));
   } else if (strcmp(cmd, "gfx") == 0) {
     runGfx(arg(1, 0), arg(2, 0) != 0);
   } else if (strcmp(cmd, "qr") == 0) {
@@ -2858,9 +2806,6 @@ void updateTest() {
     break;
   case IRCAR:
     updateIrCarrier();
-    break;
-  case OLED:
-    updateOled();
     break;
   case FS:
     updateFsStress();
