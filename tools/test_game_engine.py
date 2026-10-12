@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""
+test_game_engine.py — Pruebas en la PC del motor de juego del badge (F7.1,
+firmware/badge_bugcon_2026/src/games/engine.h) y de las reglas de los penales
+(F7.2, games/penalty.h): compila los headers con el
+compilador de C++ de la PC, revisa estados, temporizadores (con el desborde
+de millis()), el ritmo de los cuadros y el medidor, y compara el RNG con el
+vector de pcg32-demo y con pcg32() de aquí. La consola del badge
+(`game rng <semilla> <stream> <n>`) da la misma secuencia: así se comprueba
+que la semilla da el mismo resultado en el badge y en la PC (F7.5).
+Penales: tabla de resultados, fin de la tanda (5 tiros y muerte súbita), el
+portero que aprende y 1000 tandas simuladas.
+
+Uso (biblioteca estándar + un compilador de C++ en el PATH):
+  python3 -m unittest tools/test_game_engine.py -v
+"""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent / "firmware/badge_bugcon_2026/src"
+CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+MASK64 = (1 << 64) - 1
+
+
+def pcg32(seed, stream, n):
+    """Referencia de game::Rng (pcg32_srandom_r + pcg32_random_r)."""
+    state, inc = 0, ((stream << 1) | 1) & MASK64
+    out = []
+
+    def step():
+        nonlocal state
+        old = state
+        state = (old * 6364136223846793005 + inc) & MASK64
+        xorshifted = (((old >> 18) ^ old) >> 27) & 0xFFFFFFFF
+        rot = old >> 59
+        return ((xorshifted >> rot) | (xorshifted << ((32 - rot) & 31))) \
+            & 0xFFFFFFFF
+
+    step()
+    state = (state + seed) & MASK64
+    step()
+    for _ in range(n):
+        out.append(step())
+    return out
+
+
+# Las comprobaciones en C++ imprimen "FAIL <línea>"; las secuencias del RNG,
+# "RNG <semilla> <stream> <hex>...".
+PROGRAM = r"""
+#include <stdio.h>
+#include "games/engine.h"
+
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { printf("FAIL %d %s\n", __LINE__, #x); \
+                                  ++failures; } } while (0)
+
+enum class Phase { Ready, Meter, Shot };
+
+int main() {
+  // Rng: secuencias para comparar con Python; below() en rango y parejo.
+  const unsigned long long seeds[][2] = {
+      {42, 54}, {0, 0}, {1, 0}, {0xFFFFFFFFull, 7}, {123456789, 1}};
+  for (auto &s : seeds) {
+    game::Rng rng(s[0], s[1]);
+    printf("RNG %llu %llu", s[0], s[1]);
+    for (int i = 0; i < 8; ++i) printf(" %08X", (unsigned)rng.next());
+    printf("\n");
+  }
+  game::Rng rng(7, 1);
+  int hist[6] = {};
+  for (int i = 0; i < 60000; ++i) {
+    const uint32_t r = rng.below(6);
+    CHECK(r < 6);
+    if (r < 6) ++hist[r];
+  }
+  for (int h : hist) CHECK(h > 9000 && h < 11000);
+  CHECK(rng.below(0) == 0);
+  CHECK(rng.below(1) == 0);
+  int heads = 0;
+  for (int i = 0; i < 10000; ++i) heads += rng.chance(30);
+  CHECK(heads > 2700 && heads < 3300);
+  game::Rng a(99, 3), b(99, 3), c(99, 4);
+  bool same = true, differs = false;
+  for (int i = 0; i < 100; ++i) {
+    const uint32_t x = a.next();
+    same = same && x == b.next();
+    differs = differs || x != c.next();
+  }
+  CHECK(same);
+  CHECK(differs);
+
+  // State: tiempo en el estado, también al volver a entrar al mismo.
+  game::State<Phase> phase;
+  CHECK(phase.is(Phase::Ready));
+  phase.set(Phase::Meter, 1000);
+  CHECK(phase.get() == Phase::Meter && phase.elapsed(1250) == 250);
+  phase.set(Phase::Meter, 2000);
+  CHECK(phase.elapsed(2000) == 0);
+
+  // Timer: dispara una sola vez, aun cruzando el desborde de millis().
+  game::Timer t;
+  CHECK(!t.running() && !t.fired(0) && t.progress(0) == 255);
+  const uint32_t start = 0xFFFFFF00u;
+  t.start(start, 0x200);
+  CHECK(t.running() && t.remaining(start + 0x100) == 0x100);
+  CHECK(t.progress(start) == 0 && t.progress(start + 0x100) == 127);
+  CHECK(!t.fired(start + 0x1FF));
+  CHECK(t.fired(start + 0x200));
+  CHECK(!t.fired(start + 0x300) && !t.running() && t.remaining(0) == 0);
+  t.start(10, 100);
+  t.stop();
+  CHECK(!t.fired(500));
+  t.start(5, 0);
+  CHECK(t.fired(5));
+  t.start(0, 0xF0000000u);  // Largo: progress() sin desbordar
+  CHECK(t.progress(0xE0000000u) == 238);
+
+  // Frames: no avanza sin la pantalla ni antes de frameMs; 3 cuadros.
+  game::Frames f;
+  f.start(3, 100);
+  CHECK(f.index() == 0 && !f.done());
+  CHECK(!f.advance(399, true, 300));   // Antes de tiempo
+  CHECK(!f.advance(500, false, 300));  // La pantalla sigue ocupada
+  CHECK(f.advance(500, true, 300) && f.index() == 1);
+  CHECK(!f.advance(700, true, 300));   // Cuenta desde el cuadro anterior
+  CHECK(f.advance(800, true, 300) && f.index() == 2 && !f.done());
+  CHECK(!f.advance(1100, true, 300) && f.done() && f.index() == 2);
+  CHECK(!f.advance(5000, true, 300) && f.index() == 2);
+  f.start(1, 0);
+  CHECK(!f.advance(300, true, 300) && f.done());
+
+  // pingPong: sube, llega a 255 a la mitad y regresa a 0.
+  CHECK(game::pingPong(0, 1200) == 0);
+  CHECK(game::pingPong(300, 1200) == 127);
+  CHECK(game::pingPong(600, 1200) == 255);
+  CHECK(game::pingPong(900, 1200) == 127);
+  CHECK(game::pingPong(1200, 1200) == 0);
+  CHECK(game::pingPong(1801, 1201) == 255);
+  CHECK(game::pingPong(5, 0) == 0 && game::pingPong(5, 1) == 0);
+  for (uint32_t ms = 0; ms < 1200; ++ms) {
+    const int d = game::pingPong(ms + 1, 1200) - game::pingPong(ms, 1200);
+    CHECK(d >= -1 && d <= 1);  // Sin saltos: el medidor sube parejo
+  }
+  return failures == 0 ? 0 : 1;
+}
+"""
+
+
+PENALTY = r"""
+#include <stdio.h>
+#include "games/penalty.h"
+
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { printf("FAIL %d %s\n", __LINE__, #x); \
+                                  ++failures; } } while (0)
+
+using penalty::Result;
+using penalty::resolve;
+
+int main() {
+  // Zonas: 0-2 arriba (izq, centro, der), 3-5 abajo.
+  CHECK(resolve({0, 231}, 2) == Result::Out);      // Demasiado fuerte
+  CHECK(resolve({4, 255}, 1) == Result::Out);
+  CHECK(resolve({0, 150}, 0) == Result::Saved);    // Misma columna
+  CHECK(resolve({3, 220}, 0) == Result::Saved);    // Abajo: sin escuadra
+  CHECK(resolve({0, 200}, 0) == Result::Goal);     // A la escuadra
+  CHECK(resolve({2, 230}, 2) == Result::Goal);
+  CHECK(resolve({0, 199}, 0) == Result::Saved);
+  CHECK(resolve({1, 220}, 1) == Result::Saved);    // Arriba al centro
+  CHECK(resolve({0, 150}, 2) == Result::Goal);     // Otra columna
+  CHECK(resolve({4, 150}, 0) == Result::Goal);
+  CHECK(resolve({3, 69}, 1) == Result::Saved);     // Débil: llega de al lado
+  CHECK(resolve({4, 69}, 2) == Result::Saved);
+  CHECK(resolve({3, 69}, 2) == Result::Goal);      // Débil, lado contrario
+  CHECK(resolve({3, 70}, 1) == Result::Goal);
+
+  // Fin de la tanda.
+  penalty::Match m;
+  CHECK(m.shooter() == 0 && !m.over());
+  for (int i = 0; i < 3; ++i) {      // Jugador 3/3, CPU 0/2
+    m.record(Result::Goal);
+    if (i < 2) m.record(Result::Saved);
+  }
+  CHECK(m.shooter() == 1 && !m.over() && m.saves == 2);  // La CPU aún empata
+  m.record(Result::Out);             // 3-0 con 3 y 3: a la CPU le quedan 2
+  CHECK(m.over() && m.playerWon() && m.saves == 2);
+
+  penalty::Match tie;                // 5-5 → muerte súbita
+  for (int i = 0; i < 10; ++i) tie.record(Result::Goal);
+  CHECK(!tie.over() && tie.shooter() == 0);
+  tie.record(Result::Goal);          // Jugador mete: falta la CPU
+  CHECK(!tie.over() && tie.shooter() == 1);
+  tie.record(Result::Goal);
+  CHECK(!tie.over());
+  tie.record(Result::Saved);         // Jugador falla
+  CHECK(!tie.over());
+  tie.record(Result::Goal);          // CPU mete: pierde el jugador
+  CHECK(tie.over() && !tie.playerWon() && tie.goals[1] == 7);
+  CHECK((tie.history[0] & 0x3) == 0x2 && (tie.history[1] & 0x3) == 0x3);
+
+  penalty::Match early;              // El jugador ya no alcanza
+  for (int i = 0; i < 4; ++i) {
+    early.record(Result::Saved);
+    early.record(Result::Goal);
+  }
+  CHECK(early.over());               // 0-4 tras 4 y 4: le queda 1, pierde
+  CHECK(!early.playerWon());
+
+  // Portero: sin historia, parejo; si el jugador siempre tira a la
+  // izquierda, se lanza ahí mucho más.
+  penalty::Cpu cpu;
+  cpu.start(1234);
+  int fresh[3] = {};
+  for (int i = 0; i < 3000; ++i) ++fresh[cpu.dive()];
+  for (int f : fresh) CHECK(f > 850 && f < 1150);
+  for (int i = 0; i < 20; ++i) cpu.learn(0);
+  int left = 0;
+  for (int i = 0; i < 1000; ++i) left += cpu.dive() == 0;
+  CHECK(left > 750);
+  for (int i = 0; i < 40; ++i) cpu.learn(2);  // Olvida a la mitad
+  CHECK(cpu.seen[2] < penalty::LEARN_MAX && cpu.seen[0] < 20);
+  cpu.learn(7);                                // Columna inválida: nada
+
+  // Tirador: misma semilla, mismos tiros, aunque el portero juegue en medio
+  // (secuencias separadas); columna favorita >= 50 %; nunca débil.
+  penalty::Cpu a, b;
+  a.start(99);
+  b.start(99);
+  int cols[3] = {};
+  bool same = true;
+  for (int i = 0; i < 2000; ++i) {
+    b.dive();
+    const penalty::Shot x = a.shoot(), y = b.shoot();
+    same = same && x.zone == y.zone && x.power == y.power;
+    CHECK(x.zone < penalty::ZONES && x.power >= penalty::CPU_MIN_POWER);
+    ++cols[penalty::column(x.zone)];
+  }
+  CHECK(same);
+  int top = 0;
+  for (int c : cols) top = c > top ? c : top;
+  CHECK(top > 1100);
+
+  // 1000 tandas con jugadas al azar: todas terminan, alternan y el ganador
+  // tiene más goles.
+  game::Rng play(7);
+  for (int n = 0; n < 1000; ++n) {
+    penalty::Match t;
+    penalty::Cpu c;
+    c.start(n);
+    int kicks = 0;
+    while (!t.over() && kicks < 200) {
+      if (t.shooter() == 0) {
+        const penalty::Shot s = {(uint8_t)play.below(6),
+                                 (uint8_t)play.below(256)};
+        const uint8_t d = c.dive();
+        c.learn(penalty::column(s.zone));
+        t.record(resolve(s, d));
+      } else {
+        t.record(resolve(c.shoot(), play.below(3)));
+      }
+      ++kicks;
+      const int diff = t.taken[0] - t.taken[1];
+      CHECK(diff == 0 || diff == 1);
+    }
+    CHECK(t.over() && kicks < 200 && t.taken[1] >= 3);
+    CHECK(t.playerWon() == (t.goals[0] > t.goals[1]));
+    CHECK(t.goals[0] != t.goals[1]);
+  }
+  return failures == 0 ? 0 : 1;
+}
+"""
+
+
+def build_and_run(program):
+    with tempfile.TemporaryDirectory() as tmp:
+        source, exe = Path(tmp, "t.cpp"), Path(tmp, "t")
+        source.write_text(program)
+        subprocess.run([CXX, "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                        "-I", str(SRC), str(source), "-o", str(exe)],
+                       check=True)
+        return subprocess.run([str(exe)], capture_output=True, text=True)
+
+
+def failures(run):
+    return [l for l in run.stdout.splitlines() if l.startswith("FAIL")]
+
+
+@unittest.skipUnless(CXX, "sin compilador de C++")
+class EngineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.run_ = build_and_run(PROGRAM)
+
+    def test_checks(self):
+        self.assertEqual(failures(self.run_), [])
+        self.assertEqual(self.run_.returncode, 0)
+
+    def test_rng_matches_reference(self):
+        rows = [l.split() for l in self.run_.stdout.splitlines()
+                if l.startswith("RNG")]
+        self.assertEqual(len(rows), 5)
+        for row in rows:
+            seed, stream = int(row[1]), int(row[2])
+            got = [int(x, 16) for x in row[3:]]
+            self.assertEqual(got, pcg32(seed, stream, 8), row)
+
+    def test_pcg32_demo_vector(self):
+        # pcg32-demo (pcg-c-basic), semilla 42 y secuencia 54.
+        self.assertEqual(pcg32(42, 54, 6),
+                         [0xA15C02B7, 0x7B47F409, 0xBA1D3330, 0x83D2F293,
+                          0xBFA4784B, 0xCBED606E])
+
+
+@unittest.skipUnless(CXX, "sin compilador de C++")
+class PenaltyTest(unittest.TestCase):
+    def test_rules(self):
+        run = build_and_run(PENALTY)
+        self.assertEqual(failures(run), [])
+        self.assertEqual(run.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
