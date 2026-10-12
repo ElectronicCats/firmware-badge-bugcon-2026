@@ -177,6 +177,15 @@ int main() {
   CHECK(resolve({3, 69}, 2) == Result::Goal);      // Débil, lado contrario
   CHECK(resolve({3, 70}, 1) == Result::Goal);
 
+  // El dibujo: el portero termina sobre el balón si y solo si atajó.
+  for (uint8_t z = 0; z < penalty::ZONES; ++z)
+    for (int p = 0; p < 256; p += 5)
+      for (uint8_t d = 0; d < penalty::COLUMNS; ++d) {
+        const penalty::Shot s = {z, (uint8_t)p};
+        const Result r = resolve(s, d);
+        CHECK((penalty::keeperZone(s, d, r) == z) == (r == Result::Saved));
+      }
+
   // Fin de la tanda.
   penalty::Match m;
   CHECK(m.shooter() == 0 && !m.over());
