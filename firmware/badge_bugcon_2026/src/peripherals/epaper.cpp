@@ -6,6 +6,8 @@
 
 #include <Arduino.h>
 #include <SPI.h>
+#include <driver/gpio.h>
+#include <esp_rom_crc.h>
 
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
@@ -62,6 +64,16 @@ bool refreshing = false;
 uint32_t refreshStartMs = 0;
 const uint8_t *shown = nullptr; // Cuadro de show() en pantalla: va a 0x26
 
+// CRC del cuadro en pantalla (0 = no se sabe). En la memoria RTC: tras un deep
+// sleep del badge (F4.3) el panel sigue mostrándolo, así que el primer show()
+// con el mismo cuadro no refresca.
+RTC_DATA_ATTR uint32_t panelCrc = 0;
+bool firstShow = true;
+
+uint32_t crcOf(const uint8_t *frame) {
+  return esp_rom_crc32_le(0, frame, FRAME_BYTES);
+}
+
 // Una transacción completa con el bus tomado. dc = LOW comando, HIGH datos.
 bool transfer(uint8_t dc, const uint8_t *data, size_t length) {
   if (!shared_bus::acquire(shared_bus::Mode::SPI)) {
@@ -113,6 +125,9 @@ bool refresh(uint8_t sequence) {
 }
 
 bool initPanel() {
+  // power::deepSleepNow() los retiene en alto durante el deep sleep.
+  gpio_hold_dis(static_cast<gpio_num_t>(cfg::pins::EPD_CS));
+  gpio_hold_dis(static_cast<gpio_num_t>(cfg::pins::EPD_RST));
   pinMode(cfg::pins::EPD_CS, OUTPUT);
   digitalWrite(cfg::pins::EPD_CS, HIGH);
   pinMode(cfg::pins::EPD_DC, OUTPUT);
@@ -217,6 +232,7 @@ bool startRefresh() {
   if (!refresh(UPDATE_FULL)) {
     return false;
   }
+  panelCrc = 0;
   shown = nullptr; // Cuadro ajeno a show(): el siguiente show() es completo
   return true;
 }
@@ -228,6 +244,19 @@ bool show(const uint8_t *frame, bool full) {
   if (asleep && !init()) {
     return false;
   }
+  // Tras un deep sleep, el panel ya muestra este cuadro: solo se carga como
+  // referencia del siguiente parcial (ambas RAM), sin refrescar.
+  const bool adopt = firstShow && esp_reset_reason() == ESP_RST_DEEPSLEEP &&
+                     panelCrc != 0 && crcOf(frame) == panelCrc;
+  firstShow = false;
+  if (adopt) {
+    LOG_I(TAG, "el panel ya muestra el cuadro: sin refresco");
+    needFull = !writeFrame(frame, FRAME_BYTES) ||
+               !writeRam(cmd::WRITE_RAM_RED, frame, FRAME_BYTES);
+    partials = 0;
+    return !needFull;
+  }
+  panelCrc = 0; // Mientras refresca, la pantalla no es ni uno ni otro
   full = full || needFull || partials >= cfg::epaper::PARTIALS_PER_FULL;
   // Del parcial al completo el SSD1681 se reinicializa (como la secuencia de
   // Good Display): si no, el refresco completo repite la imagen anterior.
@@ -261,6 +290,7 @@ void update() {
     // Lo que quedó en pantalla es la referencia del siguiente parcial.
     needFull =
         shown == nullptr || !writeRam(cmd::WRITE_RAM_RED, shown, FRAME_BYTES);
+    panelCrc = needFull ? 0 : crcOf(shown);
     shown = nullptr;
     event_bus::publish(EventType::DisplayRefreshDone, 0, elapsed);
   } else if (elapsed >= cfg::epaper::BUSY_TIMEOUT_MS) {

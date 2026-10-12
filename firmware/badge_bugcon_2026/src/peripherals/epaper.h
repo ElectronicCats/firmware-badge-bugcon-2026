@@ -64,6 +64,10 @@ bool startRefresh();
  * full = refresco completo (sin fantasmas); si no, parcial cuando se puede.
  * Despierta el panel si estaba dormido. false si no hay panel, hay otro
  * refresco en curso o falló el SPI.
+ *
+ * Tras un deep sleep del badge (F4.3), si el primer cuadro es el que quedó en
+ * pantalla (CRC guardado en la memoria RTC), no refresca: solo lo carga como
+ * referencia del siguiente parcial y busy() queda en false.
  */
 bool show(const uint8_t *frame, bool full = false);
 
