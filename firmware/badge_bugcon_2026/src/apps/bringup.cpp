@@ -26,6 +26,7 @@
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
 #include "../drivers/shared_bus.h"
+#include "../games/engine.h"
 #include "../gfx/framebuffer.h"
 #include "../gfx/qr.h"
 #include "../peripherals/buttons.h"
@@ -45,6 +46,7 @@
 #include "../services/wifi_page.h"
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
+#include "../ui/theme.h"
 
 namespace bringup {
 namespace {
@@ -157,8 +159,8 @@ constexpr const char *HELP =
     "  fs clean          borra los archivos de prueba\r\n"
     "  fx                demo de led_fx: ola, radar, gol, error y carga;\r\n"
     "                    confirmar con A/B o s/n\r\n"
-    "  fx <efecto> [br]  wave|radar|goal|error|load en segundo plano; 'fx "
-    "off'\r\n"
+    "  fx <efecto> [br]  wave|radar|goal|error|load|meter en segundo plano; "
+    "'fx off'\r\n"
     "  fx stat           efecto, brillo, mA estimados y peor update()\r\n"
     "  ui                pila de apps, pantalla y tiempos de la UI (F2.5)\r\n"
     "  ui bat <0-100|-1> batería de la barra de estado (-1 = desconocida)\r\n"
@@ -167,6 +169,15 @@ constexpr const char *HELP =
     "  ui shot           captura de la pantalla en hex (tools/ui_shot.py)\r\n"
     "  key <botón> [ms]  simula up|down|left|right|a|b|boot; ms >= 800 =\r\n"
     "                    pulsación larga; 'key a+b' = A y B juntos\r\n"
+    "  key <botón> down|up  solo presionar o solo soltar (sostener A)\r\n"
+    "  game              motor de juego (F7.1): estado de la prueba, latencia "
+    "del\r\n"
+    "                    medidor y tiempo entre cuadros\r\n"
+    "  game demo [seed]  abre la prueba del motor (un penal: A sostenido =\r\n"
+    "                    medidor en los LEDs, 3 cuadros de tiro); sin seed, "
+    "al azar\r\n"
+    "  game rng <seed> [stream] [n]  n números (8) del RNG del motor "
+    "(PCG32)\r\n"
     "  card              mi estampa (gafete) y el catálogo de selecciones y\r\n"
     "                    posiciones\r\n"
     "  card nick <texto> nickname (hasta 16 B de UTF-8, admite espacios)\r\n"
@@ -1748,8 +1759,10 @@ void runQr(const char *args) {
 }
 
 // Simula un botón: el evento sigue el mismo camino que uno real (bus de
-// eventos -> destello del LED -> app), así se prueba la UI por serie.
-void injectKey(const char *name, long ms) {
+// eventos -> destello del LED -> app), así se prueba la UI por serie. `edge`
+// "down" o "up" publica solo el presionar o el soltar: sostener A para el
+// medidor de los juegos (F7.1).
+void injectKey(const char *name, long ms, const char *edge = "") {
   if (strcasecmp(name, "a+b") == 0) {
     // A y B presionados a la vez (modo rápido IR del gafete).
     const uint8_t a = static_cast<uint8_t>(buttons::Id::A);
@@ -1765,15 +1778,249 @@ void injectKey(const char *name, long ms) {
     if (strcasecmp(name, buttons::name(static_cast<buttons::Id>(i))) != 0) {
       continue;
     }
-    event_bus::publish(EventType::ButtonPressed, i, 0);
+    if (strcmp(edge, "up") != 0) {
+      event_bus::publish(EventType::ButtonPressed, i, 0);
+    }
     if (ms >= static_cast<long>(cfg::buttons::LONG_PRESS_MS)) {
       event_bus::publish(EventType::ButtonLongPress, i, ms);
     }
-    event_bus::publish(EventType::ButtonReleased, i, ms);
+    if (strcmp(edge, "down") != 0) {
+      event_bus::publish(EventType::ButtonReleased, i, ms);
+    }
     Serial.println("OK");
     return;
   }
-  Serial.println("ERR uso: key up|down|left|right|a|b|boot|a+b [ms]");
+  Serial.println(
+      "ERR uso: key up|down|left|right|a|b|boot|a+b [ms] | key <botón> "
+      "down|up");
+}
+
+// --- game --------------------------------------------------------------------
+// Prueba del motor de juego (F7.1, games/engine.h) con un tiro de penal:
+// estados, RNG con semilla, temporizadores, cuadros al ritmo de la pantalla y
+// el medidor en los LEDs. `game demo [semilla]` la abre; `key a down|up`
+// sostiene A por serie. Cada paso deja una línea "GAME ..." para medir. No es
+// el juego: los penales de verdad son F7.2.
+namespace demo {
+
+enum class Phase : uint8_t { Ready, Meter, Shot, Result };
+constexpr const char *PHASE_NAMES[] = {"listo", "medidor", "tiro", "resultado"};
+constexpr const char *AIM_NAMES[] = {"arriba", "centro", "abajo"};
+constexpr uint32_t METER_PERIOD_MS = 1200; // Vaivén del medidor
+constexpr uint8_t SHOT_FRAMES = 3;         // Cuadros de la trayectoria (§F7)
+constexpr uint32_t RESULT_MS = 2000;
+constexpr uint8_t MAX_POWER = 230; // Más fuerte: por encima del travesaño
+
+game::State<Phase> phase;
+game::Rng rng;
+game::Frames frames;
+game::Timer resultTimer;
+uint32_t seed = 0;
+uint8_t aim = 1; // Índice de AIM_NAMES
+uint8_t power = 0;
+uint8_t keeper = 1;
+bool scored = false;
+uint32_t meterLatencyMs = 0; // ButtonPressed de A → primer cuadro del medidor
+uint32_t frameAt = 0;        // Cuándo se pidió el cuadro anterior
+uint32_t minGapMs = UINT32_MAX;
+uint32_t maxGapMs = 0;
+uint32_t drawnAtShot = 0; // app_manager::stats().frames al tirar
+uint32_t shots = 0;
+
+void enter(Phase next) {
+  phase.set(next, millis());
+  app_manager::invalidate();
+}
+
+void onExit() {
+  if (led_fx::current() == led_fx::Effect::Meter) {
+    led_fx::stop();
+  }
+}
+
+void onEnter() { enter(Phase::Ready); }
+
+bool onEvent(const Event &event) {
+  const bool press = event.type == EventType::ButtonPressed;
+  const auto id = static_cast<buttons::Id>(event.source);
+  if (phase.is(Phase::Ready) && press &&
+      (id == buttons::Id::Up || id == buttons::Id::Down)) {
+    aim = id == buttons::Id::Up ? (aim + 2) % 3 : (aim + 1) % 3;
+    app_manager::invalidate();
+    return true;
+  }
+  if (id != buttons::Id::A) {
+    return false;
+  }
+  if (phase.is(Phase::Ready) && press) {
+    led_fx::meter(0); // El cuadro sale aquí mismo
+    meterLatencyMs = millis() - event.timestamp;
+    Serial.printf("GAME medidor latencia=%lums\r\n",
+                  static_cast<unsigned long>(meterLatencyMs));
+    enter(Phase::Meter);
+  } else if (phase.is(Phase::Meter) &&
+             event.type == EventType::ButtonReleased) {
+    const uint32_t now = millis();
+    power = game::pingPong(phase.elapsed(now), METER_PERIOD_MS);
+    keeper = rng.below(3);
+    scored = power <= MAX_POWER && keeper != aim;
+    led_fx::stop();
+    frames.start(SHOT_FRAMES, now);
+    frameAt = now;
+    drawnAtShot = app_manager::stats().frames;
+    ++shots;
+    Serial.printf("GAME cuadro 0\r\n");
+    enter(Phase::Shot);
+  }
+  return true; // A no hace nada más en las otras fases
+}
+
+void tick() {
+  const uint32_t now = millis();
+  switch (phase.get()) {
+  case Phase::Meter:
+    led_fx::meter(game::pingPong(phase.elapsed(now), METER_PERIOD_MS));
+    break;
+  case Phase::Shot:
+    if (frames.advance(now, app_manager::idle(), cfg::game::FRAME_MS)) {
+      const uint32_t gap = now - frameAt;
+      minGapMs = min(minGapMs, gap);
+      maxGapMs = max(maxGapMs, gap);
+      frameAt = now;
+      Serial.printf("GAME cuadro %u +%lums\r\n", frames.index(),
+                    static_cast<unsigned long>(gap));
+      app_manager::invalidate();
+    } else if (frames.done()) {
+      Serial.printf("GAME tiro semilla=%lu n=%lu dir=%u pot=%u portero=%u "
+                    "%s dibujados=%lu\r\n",
+                    static_cast<unsigned long>(seed),
+                    static_cast<unsigned long>(shots), aim, power, keeper,
+                    scored              ? "gol"
+                    : power > MAX_POWER ? "afuera"
+                                        : "atajada",
+                    static_cast<unsigned long>(app_manager::stats().frames -
+                                               drawnAtShot));
+      led_fx::play(scored ? led_fx::Effect::Goal : led_fx::Effect::Error);
+      resultTimer.start(now, RESULT_MS);
+      enter(Phase::Result);
+    }
+    break;
+  case Phase::Result:
+    if (resultTimer.fired(now)) {
+      enter(Phase::Ready);
+    }
+    break;
+  default:
+    break;
+  }
+}
+
+// Cancha de lado: portería a la derecha con tres alturas; el balón llega en
+// SHOT_FRAMES cuadros y el portero se lanza en el último.
+void drawShot(gfx::Framebuffer &fb, const app_manager::Area &body) {
+  using gfx::Color;
+  const int16_t goalH = body.h - 2;
+  const int16_t goalX = body.x + body.w - 18;
+  const int16_t goalY = body.y + 1;
+  const int16_t third = goalH / 3;
+  fb.drawRect(goalX, goalY, 16, goalH, Color::Black);
+  const uint8_t last = SHOT_FRAMES - 1;
+  const uint8_t i = frames.index();
+  const uint8_t keeperAt = i == last ? keeper : 1;
+  fb.fillRect(goalX + 2, goalY + keeperAt * third + 1, 4, third - 2,
+              Color::Black);
+  const int16_t ball = 5;
+  const int16_t x0 = body.x + 4;
+  const int16_t y0 = body.y + (body.h - ball) / 2;
+  const int16_t x1 = goalX + 8;
+  const int16_t y1 =
+      power > MAX_POWER ? body.y : goalY + aim * third + (third - ball) / 2;
+  fb.fillRect(x0 + (x1 - x0) * i / last, y0 + (y1 - y0) * i / last, ball, ball,
+              Color::Black);
+}
+
+void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
+  app_manager::Area body = theme::drawTitle(fb, area, "Motor de juego");
+  const Phase now = phase.get();
+  body = theme::drawSoftkeys(fb, body,
+                             now == Phase::Ready   ? "Tirar"
+                             : now == Phase::Meter ? "Suelta"
+                                                   : nullptr,
+                             now == Phase::Meter ? nullptr : "Salir");
+  if (now == Phase::Shot) {
+    drawShot(fb, body);
+    return;
+  }
+  char lines[2][24];
+  if (now == Phase::Ready) {
+    snprintf(lines[0], sizeof(lines[0]), "Mantén A");
+    snprintf(lines[1], sizeof(lines[1]), "Dir: %s", AIM_NAMES[aim]);
+  } else if (now == Phase::Meter) {
+    snprintf(lines[0], sizeof(lines[0]), "Potencia...");
+    snprintf(lines[1], sizeof(lines[1]), "Dir: %s", AIM_NAMES[aim]);
+  } else {
+    snprintf(lines[0], sizeof(lines[0]), "%s",
+             scored              ? "¡GOL!"
+             : power > MAX_POWER ? "¡Afuera!"
+                                 : "¡Atajada!");
+    snprintf(lines[1], sizeof(lines[1]), "Pot %u%% Port %s", power * 100 / 255,
+             AIM_NAMES[keeper]);
+  }
+  const int16_t lh = theme::FONT.lineHeight;
+  const int16_t y = body.y + (body.h - 2 * lh) / 2;
+  theme::drawCentered(fb, body, y, lines[0]);
+  theme::drawCentered(fb, body, y + lh, lines[1]);
+}
+
+const app_manager::App APP = {"game_demo", false, onEnter, onExit,
+                              onEvent,     draw,  tick};
+
+} // namespace demo
+
+void runGame(const char *mode, size_t argc, const long *numbers) {
+  if (mode[0] == '\0') {
+    Serial.printf("GAME estado=%s semilla=%lu tiros=%lu dir=%s pot=%u "
+                  "portero=%s latencia_medidor=%lums cuadro_min=%lums "
+                  "cuadro_max=%lums (FRAME_MS=%lu)\r\n",
+                  demo::PHASE_NAMES[static_cast<uint8_t>(demo::phase.get())],
+                  static_cast<unsigned long>(demo::seed),
+                  static_cast<unsigned long>(demo::shots),
+                  demo::AIM_NAMES[demo::aim], demo::power,
+                  demo::AIM_NAMES[demo::keeper],
+                  static_cast<unsigned long>(demo::meterLatencyMs),
+                  static_cast<unsigned long>(
+                      demo::minGapMs == UINT32_MAX ? 0 : demo::minGapMs),
+                  static_cast<unsigned long>(demo::maxGapMs),
+                  static_cast<unsigned long>(cfg::game::FRAME_MS));
+  } else if (strcmp(mode, "demo") == 0 && argc <= 3) {
+    // Sin semilla, una al azar (como lo hará la partida de 1 jugador).
+    demo::seed = argc == 3 ? static_cast<uint32_t>(numbers[2]) : esp_random();
+    demo::rng.seed(demo::seed);
+    demo::aim = 1;
+    demo::shots = 0;
+    demo::minGapMs = UINT32_MAX;
+    demo::maxGapMs = 0;
+    if (app_manager::depth() == 0 ||
+        app_manager::at(app_manager::depth() - 1) != &demo::APP) {
+      app_manager::push(demo::APP);
+    } else {
+      demo::enter(demo::Phase::Ready);
+    }
+    Serial.printf("OK semilla=%lu\r\n", static_cast<unsigned long>(demo::seed));
+  } else if (strcmp(mode, "rng") == 0 && argc >= 3 && argc <= 5) {
+    // Para comparar con pcg32() de tools/test_game_engine.py (F7.5).
+    game::Rng rng(static_cast<uint32_t>(numbers[2]),
+                  argc >= 4 ? static_cast<uint32_t>(numbers[3]) : 0);
+    const long count = argc == 5 ? constrain(numbers[4], 1L, 64L) : 8;
+    Serial.print("RNG");
+    for (long i = 0; i < count; ++i) {
+      Serial.printf(" %08lX", static_cast<unsigned long>(rng.next()));
+    }
+    Serial.print("\r\n");
+  } else {
+    Serial.println("ERR uso: game [demo [semilla] | rng <semilla> [stream] "
+                   "[n]]");
+  }
 }
 
 // --- card --------------------------------------------------------------------
@@ -2438,18 +2685,22 @@ void handleLine(char *line) {
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
   // `card`, `album` e `ir`, el botón de `key`, `led off`, el texto de
   // `card nick` y `qr`, `id` (lee sus argumentos: claves y nonces de 32
-  // bits) y `wifi`.
+  // bits), `wifi` y el down|up de `key`.
   long numbers[MAX_ARGS] = {};
+  const bool keyEdge =
+      strcmp(cmd, "key") == 0 && argc == 3 &&
+      (strcmp(argv[2], "down") == 0 || strcmp(argv[2], "up") == 0);
   const bool isText =
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
       strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0 ||
-      strcmp(cmd, "wifi") == 0;
+      strcmp(cmd, "wifi") == 0 || keyEdge;
   const size_t firstNumber =
       isText ? argc
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
               strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
               strcmp(cmd, "album") == 0 || strcmp(cmd, "ir") == 0 ||
+              strcmp(cmd, "game") == 0 ||
               (strcmp(cmd, "led") == 0 && argc == 2 &&
                strcmp(argv[1], "off") == 0)
           ? 2
@@ -2523,8 +2774,12 @@ void handleLine(char *line) {
     runFx(argv[1], arg(2, -1));
   } else if (strcmp(cmd, "ui") == 0) {
     runUi(argc > 1 ? argv[1] : "", argc, arg(2, 0), arg(3, 0));
+  } else if (keyEdge) {
+    injectKey(argv[1], 0, argv[2]);
   } else if (strcmp(cmd, "key") == 0 && argc >= 2) {
     injectKey(argv[1], arg(2, 0));
+  } else if (strcmp(cmd, "game") == 0) {
+    runGame(argc > 1 ? argv[1] : "", argc, numbers);
   } else if (strcmp(cmd, "card") == 0) {
     runCard(argc > 1 ? argv[1] : "", argc, arg(2, 0), text);
   } else if (strcmp(cmd, "album") == 0) {
