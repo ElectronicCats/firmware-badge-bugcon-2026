@@ -26,7 +26,9 @@
  * Dibujo: las apps dibujan tinta negra sobre blanco en la e-paper de 200×200
  * (cfg::epaper). Nada se dibuja en el momento: invalidate() pide un cuadro y
  * update() lo dibuja y lo envía sin bloquear (epaper::show, refresco parcial);
- * los cuadros pedidos mientras la pantalla refresca se juntan en uno.
+ * los cuadros pedidos mientras la pantalla refresca se juntan en uno. El
+ * primer cuadro de la raíz tras otra pantalla (o tras cambiar la estampa) es
+ * completo, para que el gafete no quede con fantasmas.
  */
 #pragma once
 

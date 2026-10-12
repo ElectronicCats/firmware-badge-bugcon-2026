@@ -50,6 +50,10 @@ uint8_t pixels[epaper::frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT)];
 gfx::Framebuffer fb(pixels, cfg::epaper::WIDTH, cfg::epaper::HEIGHT);
 bool sending = false; // Hay un cuadro en camino a la pantalla
 uint32_t frameStartedAt = 0;
+// La pantalla ya muestra el gafete al día. Si no, el siguiente cuadro de la
+// raíz es completo: el parcial deja fantasmas de la pantalla anterior (la
+// copa del arranque, el menú, un juego) alrededor del nickname.
+bool rootShown = false;
 
 // Barra de estado.
 int8_t battery = -1;
@@ -160,8 +164,12 @@ void onEvent(const Event &event, void *) {
   }
 }
 
-// Mi estampa cambió (USB, consola): el gafete y lo que la muestre.
-void onCardChanged(const Event &, void *) { dirty = true; }
+// Mi estampa cambió (USB, consola): el gafete y lo que la muestre. El
+// nickname nuevo no debe quedar sobre el fantasma del anterior.
+void onCardChanged(const Event &, void *) {
+  dirty = true;
+  rootShown = false;
+}
 
 } // namespace
 
@@ -237,7 +245,8 @@ bool showRoot() {
   render();
   dirty = false;
   sending = false;
-  if (!epaper::show(pixels, true)) { // Completo: sin fantasmas en reposo
+  rootShown = epaper::show(pixels, true); // Completo: sin fantasmas en reposo
+  if (!rootShown) {
     return false;
   }
   while (epaper::busy()) {
@@ -271,6 +280,7 @@ void setPaused(bool value) {
     // epaper::show() la despierta y el cuadro siguiente es completo.
     sending = false;
     dirty = true;
+    rootShown = false;      // La consola pudo dejar su escena (gfx, qr)
     lastInputAt = millis(); // Los botones de la prueba no cuentan
   }
 }
@@ -331,7 +341,10 @@ void update() {
   dirty = false;
   frameStartedAt = millis();
   render();
-  sending = epaper::show(pixels);
+  // Dentro de una app basta el parcial; al llegar al gafete, uno completo.
+  const bool isRoot = app == stack[0];
+  sending = epaper::show(pixels, isRoot && !rootShown);
+  rootShown = isRoot && (sending || rootShown);
 }
 
 } // namespace app_manager
