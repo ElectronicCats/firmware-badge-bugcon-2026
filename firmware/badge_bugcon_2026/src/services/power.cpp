@@ -218,6 +218,12 @@ State decide(uint32_t now) {
 
 bool init() {
   lastInputAt = enteredAt = millis();
+  // Arranca a 240 MHz (los init() y el despertar del deep sleep, más
+  // rápidos) y sigue a CPU_MHZ (F4.4).
+  if (!setCpuFrequencyMhz(cfg::power::CPU_MHZ)) {
+    LOG_E(TAG, "no se pudo poner la CPU a %lu MHz",
+          static_cast<unsigned long>(cfg::power::CPU_MHZ));
+  }
   if (esp_reset_reason() == ESP_RST_DEEPSLEEP) {
     onDeepSleepWake();
   }

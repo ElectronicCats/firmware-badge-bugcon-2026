@@ -10,7 +10,13 @@
  *   SUEÑO  IDLE_TO_SLEEP_MS en REPOSO. Cualquier entrada → ACTIVO.
  *
  * Lo que hace el badge en cada estado: en REPOSO, light sleep (F4.2,
- * lightSleep()); en SUEÑO, deep sleep (F4.3, deepSleep()); periféricos, F4.4.
+ * lightSleep()); en SUEÑO, deep sleep (F4.3, deepSleep()).
+ *
+ * Periféricos (F4.4): CPU a cfg::power::CPU_MHZ desde init(); radio apagado
+ * salvo con el AP de wifi_config, que lo apaga y libera al terminar; el
+ * acelerómetro siempre en low-power con INT1 de movimiento; la e-paper en
+ * deep sleep tras cada refresco; LEDs con el brillo y la corriente limitados
+ * por led_fx y en (0,0,0) al terminar cada efecto y antes del deep sleep.
  *
  * Deep sleep (F4.3): con el gafete en la e-paper, LEDs en (0,0,0) y el panel
  * en su sueño profundo. Despierta por ext1 (cualquier botón en bajo, con los

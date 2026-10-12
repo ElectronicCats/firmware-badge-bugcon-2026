@@ -344,6 +344,10 @@ constexpr uint32_t COUNTDOWN_STEP_MS = 10000;
 // Energía: estados ACTIVO/REPOSO/SUEÑO/USB (F4.1, services/power)
 // ---------------------------------------------------------------------------
 namespace power {
+// CPU en todos los estados (F4.4); el Wi-Fi y el USB funcionan a 80 MHz. Por
+// debajo, el USB nativo deja de responder. Los periféricos (RMT, SPI, I²C,
+// LEDC) van con el APB, que se queda en 80 MHz.
+constexpr uint32_t CPU_MHZ = 80;
 constexpr uint32_t ACTIVE_MS = 30000; // Sin entrada → REPOSO
 // En REPOSO → SUEÑO (deep sleep desde F4.3).
 constexpr uint32_t IDLE_TO_SLEEP_MS = 20 * 60 * 1000;
