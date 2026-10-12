@@ -348,6 +348,14 @@ constexpr uint32_t ACTIVE_MS = 30000; // Sin entrada → REPOSO
 // En REPOSO → SUEÑO (deep sleep desde F4.3).
 constexpr uint32_t IDLE_TO_SLEEP_MS = 20 * 60 * 1000;
 constexpr uint32_t POLL_PERIOD_MS = 100;
+// Light sleep en REPOSO (F4.2): tope de cada sueño. Al vencer, el loop da una
+// vuelta (regreso al gafete, REPOSO → SUEÑO, fin del puerto IR) y vuelve a
+// dormir. Cada vuelta cuesta ~1–2 ms despierto.
+constexpr uint32_t LIGHT_SLEEP_MAX_MS = 1000;
+// Tras despertar por un pin, despierto al menos esto: el antirrebote
+// (buttons::DEBOUNCE_MS) confirma la pulsación y los flancos IR abren la
+// trama, que luego sostiene ir_receiver::busy().
+constexpr uint32_t WAKE_GRACE_MS = 100;
 } // namespace power
 
 // ---------------------------------------------------------------------------

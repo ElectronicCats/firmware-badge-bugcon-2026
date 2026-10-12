@@ -9,10 +9,19 @@
  *   REPOSO ACTIVE_MS sin entrada. Cualquier entrada → ACTIVO.
  *   SUEÑO  IDLE_TO_SLEEP_MS en REPOSO. Cualquier entrada → ACTIVO.
  *
- * Aquí solo se decide el estado; lo que hace el badge en cada uno (light
- * sleep, F4.2; deep sleep con ext1, F4.3; periféricos, F4.4) lo leen esas
- * tareas con state(). Por eso SUEÑO todavía no duerme: es el estado lógico
- * que F4.3 convertirá en deep sleep (del que se sale con un reinicio).
+ * Lo que hace el badge en cada estado: en REPOSO, light sleep (F4.2,
+ * lightSleep()); deep sleep con ext1, F4.3; periféricos, F4.4. SUEÑO todavía
+ * no duerme profundo: es el estado lógico que F4.3 convertirá en deep sleep
+ * (del que se sale con un reinicio); hasta entonces también hace light sleep.
+ *
+ * Light sleep (F4.2): el core Arduino viene sin CONFIG_PM_ENABLE (ni tickless
+ * idle), así que esp_pm_configure() no sirve y loop() llama a lightSleep()
+ * cuando no hay nada en curso. Despierta cuando cambia el nivel de un botón,
+ * de la salida del TSOP o de INT1 (si hay acelerómetro), o tras
+ * cfg::power::LIGHT_SLEEP_MAX_MS. Millis() sigue contando dormido. No duerme
+ * con el bus USB vivo aunque el puerto esté cerrado (R-13, F4.6): el S3 no
+ * despierta por USB y el primer comando del host esperaría al timer. Con un
+ * cargador sin datos (sin SOF) sí duerme, como con pilas.
  *
  * holdAwake(): un servicio ocupado (AP de Wi-Fi, intercambio IR) mantiene
  * ACTIVO; con release() empieza a contar ACTIVE_MS. Cada dueño tiene su bit,
@@ -52,5 +61,21 @@ uint32_t timeInMs(State state);
 
 /** Recalcula el estado. Registrar en el scheduler. */
 void update();
+
+/**
+ * Light sleep si toca: REPOSO o SUEÑO sin hold y sin USB, y no se acaba de
+ * despertar por un pin (cfg::power::WAKE_GRACE_MS). Llamar desde loop() solo
+ * cuando nada esté en curso (refresco, animación, trama IR, eventos).
+ * @return true si durmió.
+ */
+bool lightSleep();
+
+struct SleepStats {
+  uint32_t sleeps;    // Light sleeps
+  uint32_t pinWakes;  // De ellos, terminados por un pin (no por el timer)
+  uint32_t sleptMs;   // Tiempo dormido
+  int32_t responseMs; // Último despertar por pin → primera entrada; -1 = nunca
+};
+SleepStats sleepStats();
 
 } // namespace power

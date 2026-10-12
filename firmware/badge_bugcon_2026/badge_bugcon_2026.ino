@@ -9,7 +9,8 @@
  *   3. Suscripciones: la aplicación decide qué hacer con cada evento.
  *      Los módulos nunca se llaman entre sí.
  *   4. Scheduler: los update() periódicos de cada módulo.
- *   5. loop(): ejecuta el scheduler y despacha eventos. Nada más.
+ *   5. loop(): ejecuta el scheduler, despacha eventos y, si no hay nada en
+ *      curso, deja dormir a services/power.
  *
  * Aplicaciones:
  *  - La UI (ui/app_manager, F2.5; tema ui/theme, F2.6): pila de apps de
@@ -33,7 +34,8 @@
  *    demanda: lo abre apps/wifi_setup (F6.13, Mi Estampa > Editar > "Desde
  *    el teléfono") o `wifi on` en la consola.
  *  - Energía (services/power, F4.1): estado ACTIVO/REPOSO/SUEÑO/USB según
- *    la entrada, el host USB y los holdAwake() del Wi-Fi y del IR.
+ *    la entrada, el host USB y los holdAwake() del Wi-Fi y del IR. En
+ *    REPOSO, loop() hace light sleep entre vueltas (F4.2).
  */
 #include "src/apps/about.h"
 #include "src/apps/album.h"
@@ -171,6 +173,14 @@ void setup() {
 
 void loop() {
   scheduler::run();
-  event_bus::dispatch(cfg::sys::EVENTS_PER_LOOP);
-  delay(1); // Cede la CPU a otras tareas de FreeRTOS
+  const bool dispatched = event_bus::dispatch(cfg::sys::EVENTS_PER_LOOP) > 0;
+  // Light sleep en REPOSO (F4.2) solo si el sueño no corta nada: eventos por
+  // atender, un cuadro o refresco de la e-paper, una animación de LEDs (el
+  // RMT se detiene) o una trama IR en camino.
+  const bool quiet = !dispatched && app_manager::idle() && !epaper::busy() &&
+                     led_fx::current() == led_fx::Effect::None &&
+                     !ir_transmitter::busy() && !ir_receiver::busy();
+  if (!quiet || !power::lightSleep()) {
+    delay(1); // Cede la CPU a otras tareas de FreeRTOS
+  }
 }
