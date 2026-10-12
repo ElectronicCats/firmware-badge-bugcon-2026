@@ -229,6 +229,11 @@ bool show(const uint8_t *frame, bool full) {
     return false;
   }
   full = full || needFull || partials >= cfg::epaper::PARTIALS_PER_FULL;
+  // Del parcial al completo el SSD1681 se reinicializa (como la secuencia de
+  // Good Display): si no, el refresco completo repite la imagen anterior.
+  if (full && partials > 0 && !initPanel()) {
+    return false;
+  }
   if (!writeFrame(frame, FRAME_BYTES) ||
       !refresh(full ? UPDATE_FULL : UPDATE_PARTIAL)) {
     return false;
