@@ -23,10 +23,10 @@
  * interrumpe un efecto que ya esté corriendo (el radar de una búsqueda IR, un
  * gol): la app que lo puso ya da su propia respuesta.
  *
- * Dibujo: las apps dibujan tinta negra sobre blanco, como en la e-paper; en la
- * OLED se invierte al dibujar. Nada se dibuja en el momento: invalidate() pide
- * un cuadro y update() lo dibuja y lo envía sin bloquear (oled::startFrame).
- * Pantalla: la SSD1306 del DevKit (cfg::oled); la e-paper llega con F2.1.
+ * Dibujo: las apps dibujan tinta negra sobre blanco en la e-paper de 200×200
+ * (cfg::epaper). Nada se dibuja en el momento: invalidate() pide un cuadro y
+ * update() lo dibuja y lo envía sin bloquear (epaper::show, refresco parcial);
+ * los cuadros pedidos mientras la pantalla refresca se juntan en uno.
  */
 #pragma once
 
@@ -82,9 +82,9 @@ void pop();
 void popToRoot();
 
 /**
- * Regresa a la raíz y la dibuja ya, esperando a que llegue a la pantalla
- * (aunque la UI esté en pausa): la última imagen antes de dormir o apagar.
- * false si no hay pantalla.
+ * Regresa a la raíz y la dibuja ya con un refresco completo, esperando a que
+ * termine (aunque la UI esté en pausa; bloquea ~2 s): la última imagen antes
+ * de dormir o apagar. false si no hay pantalla.
  */
 bool showRoot();
 
@@ -134,8 +134,7 @@ void setIrActive(bool active);
 void setClock(uint8_t hours, uint8_t minutes);
 
 /**
- * Último cuadro dibujado (para capturas por la consola: `ui shot`). En la
- * OLED está invertido; getPixel() ya da el color lógico.
+ * Último cuadro dibujado (para capturas por la consola: `ui shot`).
  */
 const gfx::Framebuffer &frame();
 

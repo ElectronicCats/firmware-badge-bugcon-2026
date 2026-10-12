@@ -3,15 +3,15 @@
  * @brief Tema "SE-retro" (F2.6): fuente, iconos de 1 bpp y las barras de
  * título y de teclas que comparten todas las apps.
  *
- * Diseñado para la e-paper aunque hoy se pruebe en la OLED:
- *  - Tinta negra sobre blanco. La OLED invierte al dibujar (app_manager).
+ * Diseñado para la e-paper:
+ *  - Tinta negra sobre blanco.
  *  - Sin animaciones en pantalla: en la e-paper cada cuadro es un refresco
  *    parcial de cientos de ms. El movimiento lo ponen los LEDs (led_fx).
  *  - Pocas zonas negras grandes que cambien entre cuadros (dejan fantasma con
  *    el refresco parcial): la selección es una celda en negativo, no una
  *    pantalla invertida.
  *  - Los tamaños salen del área que recibe cada app, no de la pantalla: el
- *    mismo código sirve en la OLED (128×64) y en el panel de D-03.
+ *    mismo código sirve en el panel de 200×200 (D-03) y en otros tamaños.
  *
  * Es estilo, no lógica: las apps deciden qué dibujar y dónde.
  */

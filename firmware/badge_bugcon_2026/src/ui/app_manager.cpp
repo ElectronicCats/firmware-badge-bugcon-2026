@@ -10,7 +10,7 @@
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
 #include "../peripherals/buttons.h"
-#include "../peripherals/oled.h"
+#include "../peripherals/epaper.h"
 #include "../utils/log.h"
 #include "led_fx.h"
 #include "theme.h"
@@ -45,11 +45,9 @@ uint8_t heldMask = 0; // Botones presionados (bit = buttons::Id)
 // abre un evento (el marco por USB, el resultado IR) también tiene su tiempo.
 uint32_t lastInputAt = 0;
 
-// Pantalla. Las apps dibujan negro sobre blanco (e-paper); en la OLED
-// "blanco" es píxel apagado, así que el framebuffer invierte al dibujar.
-uint8_t pixels[(cfg::oled::WIDTH + 7) / 8 * cfg::oled::HEIGHT];
-gfx::Framebuffer fb(pixels, cfg::oled::WIDTH, cfg::oled::HEIGHT,
-                    gfx::Rotation::R0, true);
+// Pantalla: las apps dibujan negro sobre blanco, el formato de la e-paper.
+uint8_t pixels[epaper::frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT)];
+gfx::Framebuffer fb(pixels, cfg::epaper::WIDTH, cfg::epaper::HEIGHT);
 bool sending = false; // Hay un cuadro en camino a la pantalla
 uint32_t frameStartedAt = 0;
 
@@ -229,13 +227,24 @@ void holdOpen() { lastInputAt = millis(); }
 
 bool showRoot() {
   popToRoot();
-  if (!oled::isPresent() || top() == nullptr) {
+  if (!epaper::isPresent() || top() == nullptr) {
     return false;
+  }
+  while (epaper::busy()) { // El cuadro en camino usa `pixels`
+    epaper::update();
+    delay(cfg::epaper::POLL_PERIOD_MS);
   }
   render();
   dirty = false;
-  sending = false; // writeFrame() cancela el cuadro que iba en camino
-  return oled::writeFrame(pixels);
+  sending = false;
+  if (!epaper::show(pixels, true)) { // Completo: sin fantasmas en reposo
+    return false;
+  }
+  while (epaper::busy()) {
+    epaper::update();
+    delay(cfg::epaper::POLL_PERIOD_MS);
+  }
+  return true;
 }
 
 size_t depth() { return stackDepth; }
@@ -246,7 +255,7 @@ const App *at(size_t index) {
 
 void invalidate() { dirty = true; }
 
-bool idle() { return !paused_ && !sending && !(dirty && oled::isPresent()); }
+bool idle() { return !paused_ && !sending && !(dirty && epaper::isPresent()); }
 
 bool isHeld(buttons::Id id) {
   return heldMask & (1u << static_cast<uint8_t>(id));
@@ -258,8 +267,8 @@ void setPaused(bool value) {
   }
   paused_ = value;
   if (!paused_) {
-    // La consola pudo apagar o reconfigurar la pantalla, o cancelar el cuadro.
-    oled::init();
+    // La consola pudo dormir o resetear la pantalla, o cancelar el cuadro:
+    // epaper::show() la despierta y el cuadro siguiente es completo.
     sending = false;
     dirty = true;
     lastInputAt = millis(); // Los botones de la prueba no cuentan
@@ -289,7 +298,7 @@ const gfx::Framebuffer &frame() { return fb; }
 
 Stats stats() {
   Stats s = counters;
-  s.display = oled::isPresent();
+  s.display = epaper::isPresent();
   return s;
 }
 
@@ -306,7 +315,7 @@ void update() {
   if (app->tick != nullptr) {
     app->tick();
   }
-  if (sending && !oled::busy()) {
+  if (sending && !epaper::busy()) {
     sending = false;
     counters.maxFrameMs = max(counters.maxFrameMs,
                               static_cast<uint32_t>(millis() - frameStartedAt));
@@ -314,13 +323,14 @@ void update() {
   if (app->statusBar && currentMinute() != shownMinute) {
     dirty = true; // Cambió el minuto del reloj
   }
-  if (!dirty || sending || !oled::isPresent()) {
+  // Un refresco de la consola (`epd`, `gfx`, `qr`) también ocupa el panel.
+  if (!dirty || sending || !epaper::isPresent() || epaper::busy()) {
     return;
   }
   dirty = false;
   frameStartedAt = millis();
   render();
-  sending = oled::startFrame(pixels);
+  sending = epaper::show(pixels);
 }
 
 } // namespace app_manager
