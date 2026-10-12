@@ -223,10 +223,12 @@ constexpr const char *HELP =
     "  pwr usb <0|1>     1 = light sleep aun con el cable USB (pruebas;\r\n"
     "                    al reabrir, el primer comando puede perderse)\r\n"
     "  pwr wake <gpio>   el próximo light sleep fuerza el pin a despertar:\r\n"
-    "                    0 = BOOT (pull-down), 17 = IR (IO18 sin salida)\r\n"
+    "                    0 = BOOT (pull-down), 17 = IR (IO18 sin salida);\r\n"
+    "                    en `pwr deep`, el ULP baja el botón\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
+    "                    (deep: también despierta con un botón, F4.3)\r\n"
     "Protocolo USB (F2.9, en MAYÚSCULAS; services/usb_protocol.h): INFO,\r\n"
     "  UPLD <n> + imagen, SHOW <n>, READ <n>, CLR, DBG\r\n";
 
@@ -1244,6 +1246,8 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
 //       ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms>
 //       ligero=<sueños> pin=<despertares por pin> dormido=<ms>
 //       respuesta=<ms del último despertar por pin a la entrada, -1 = nunca>
+//       profundo=<deep sleeps> causa=<-|timer|boton:<gpio>|int1|otra>
+//       arranque=<ms del fin del deep sleep al LED, -1 = no se sabe>
 void printPowerState() {
   Serial.printf("POWER estado=%s holds=", power::stateName(power::state()));
   const uint8_t holds = power::holds();
@@ -1261,11 +1265,14 @@ void printPowerState() {
                   static_cast<unsigned long>(power::timeInMs(state)));
   }
   const power::SleepStats sleep = power::sleepStats();
-  Serial.printf(" ligero=%lu pin=%lu dormido=%lu respuesta=%ld\r\n",
+  Serial.printf(" ligero=%lu pin=%lu dormido=%lu respuesta=%ld",
                 static_cast<unsigned long>(sleep.sleeps),
                 static_cast<unsigned long>(sleep.pinWakes),
                 static_cast<unsigned long>(sleep.sleptMs),
                 static_cast<long>(sleep.responseMs));
+  Serial.printf(" profundo=%lu causa=%s arranque=%ld\r\n",
+                static_cast<unsigned long>(sleep.deepSleeps), sleep.wakeCause,
+                static_cast<long>(sleep.wakeMs));
 }
 
 void startPower(const char *mode, long value) {
@@ -1318,10 +1325,12 @@ void updatePower() {
   app_manager::showRoot(); // El gafete es la última imagen (F2.11)
   epaper::sleep();         // Estado real de reposo; `epd` la reinicializa
   Serial.flush();
-  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(pwrSeconds) * 1000000ULL);
   if (pwrDeep) {
-    esp_deep_sleep_start(); // Despierta con un reinicio (reset=DEEPSLEEP)
+    // Despierta con un reinicio (reset=DEEPSLEEP) por el timer, un botón o
+    // el ULP de `pwr wake <botón>` (F4.3).
+    power::deepSleepNow(pwrSeconds * 1000);
   }
+  esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(pwrSeconds) * 1000000ULL);
   esp_light_sleep_start();
   Serial.println("despierto tras light sleep");
 }
