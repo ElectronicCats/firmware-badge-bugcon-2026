@@ -33,10 +33,12 @@ constexpr uint8_t AUTO_INC =
     0x80; // Bit de autoincremento en lecturas múltiples
 } // namespace reg
 
-constexpr uint8_t CTRL1_100HZ_XYZ = 0x57; // ODR = 100 Hz, modo normal, X/Y/Z on
-constexpr uint8_t CTRL4_BDU_HR_2G = 0x88; // BDU, alta resolución, ±2 g
-constexpr uint8_t CTRL2_HP_IA1 = 0x01;    // Filtro pasa-altos hacia INT1
-constexpr uint8_t CTRL3_I1_IA1 = 0x40;    // Evento IA1 enrutado a INT1
+// Low-power a 10 Hz (F4.4): ~3 µA contra ~11 µA a 100 Hz en alta resolución
+// (VERIFICAR en F1.3); basta para el movimiento de INT1 y la gravedad de `acc`.
+constexpr uint8_t CTRL1_10HZ_LP_XYZ = 0x2F; // ODR = 10 Hz, LPen, X/Y/Z on
+constexpr uint8_t CTRL4_BDU_2G = 0x80;      // BDU, ±2 g (sin alta resolución)
+constexpr uint8_t CTRL2_HP_IA1 = 0x01;      // Filtro pasa-altos hacia INT1
+constexpr uint8_t CTRL3_I1_IA1 = 0x40;      // Evento IA1 enrutado a INT1
 constexpr uint8_t INT1_CFG_XYZ_HIGH = 0x2A; // OR de XH, YH, ZH
 constexpr uint16_t THS_MG_PER_LSB = 16;     // A ±2 g
 
@@ -93,8 +95,8 @@ bool init() {
     return false;
   }
 
-  const bool ok = writeRegister(reg::CTRL_REG1, CTRL1_100HZ_XYZ) &&
-                  writeRegister(reg::CTRL_REG4, CTRL4_BDU_HR_2G);
+  const bool ok = writeRegister(reg::CTRL_REG1, CTRL1_10HZ_LP_XYZ) &&
+                  writeRegister(reg::CTRL_REG4, CTRL4_BDU_2G);
   pinMode(cfg::pins::ACCEL_INT1, INPUT);
   LOG_I(TAG, "LIS2DH en 0x%02X %s", i2cAddress,
         ok ? "listo" : "con error de config");
@@ -112,8 +114,8 @@ bool verifyConfig() {
   return isPresent() && readRegisters(i2cAddress, reg::WHO_AM_I, &id, 1) &&
          readRegisters(i2cAddress, reg::CTRL_REG1, &ctrl1, 1) &&
          readRegisters(i2cAddress, reg::CTRL_REG4, &ctrl4, 1) &&
-         id == cfg::accel::WHO_AM_I_VALUE && ctrl1 == CTRL1_100HZ_XYZ &&
-         ctrl4 == CTRL4_BDU_HR_2G;
+         id == cfg::accel::WHO_AM_I_VALUE && ctrl1 == CTRL1_10HZ_LP_XYZ &&
+         ctrl4 == CTRL4_BDU_2G;
 }
 
 bool read(Sample &out) {
@@ -122,7 +124,8 @@ bool read(Sample &out) {
       !readRegisters(i2cAddress, reg::OUT_X_L, raw, sizeof(raw))) {
     return false;
   }
-  // Alta resolución: 12 bits justificados a la izquierda, 1 mg/dígito a ±2 g.
+  // Low-power: 8 bits justificados a la izquierda, 16 mg/dígito a ±2 g; el
+  // valor de 16 bits / 16 da mg (igual en alta resolución, 12 bits a 1 mg).
   out.xMg = static_cast<int16_t>(raw[0] | (raw[1] << 8)) >> 4;
   out.yMg = static_cast<int16_t>(raw[2] | (raw[3] << 8)) >> 4;
   out.zMg = static_cast<int16_t>(raw[4] | (raw[5] << 8)) >> 4;

@@ -4,7 +4,8 @@
  *
  * Responsabilidades:
  *  - Detectar el chip (dirección 0x18 o 0x19) y verificar WHO_AM_I.
- *  - Configurarlo a 100 Hz, ±2 g, alta resolución.
+ *  - Configurarlo en low-power a 10 Hz, ±2 g (F4.4): la misma configuración
+ *    sirve despierto y en deep sleep, donde INT1 despierta al badge (ext0).
  *  - Leer muestras en mg.
  *  - Configurar INT1 (IO6) como detector de movimiento. La ISR solo publica
  *    EventType::MotionDetected; la lectura se hace fuera de la interrupción.
