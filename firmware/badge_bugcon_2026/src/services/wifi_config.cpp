@@ -17,6 +17,7 @@
 #include "../utils/log.h"
 #include "card.h"
 #include "identity.h"
+#include "power.h"
 #include "wifi_page.h"
 
 namespace wifi_config {
@@ -230,7 +231,7 @@ bool start() {
     stop();
     return false;
   }
-  // TODO(F4.1): power::holdAwake() mientras active(): sin light sleep con AP.
+  power::holdAwake(power::Hold::Wifi); // Sin sueño con el AP encendido
   LOG_I(TAG, "AP %s en el canal %u", ssidText, cfg::wifi::CHANNEL);
   return true;
 }
@@ -255,6 +256,7 @@ void stop() {
   closing = false;
   ssidText[0] = '\0';
   passwordText[0] = '\0';
+  power::release(power::Hold::Wifi);
   LOG_I(TAG, "radio apagado (%lu guardadas)",
         static_cast<unsigned long>(savedCount));
 }

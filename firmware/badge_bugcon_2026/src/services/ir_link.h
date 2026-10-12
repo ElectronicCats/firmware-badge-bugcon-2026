@@ -25,8 +25,8 @@
  * verificarlos.
  *
  * Energía (F4): el TSOP siempre está alimentado (sin gating, H-4); escuchar
- * no cuesta más. Cuando exista services/power, una búsqueda o un intercambio
- * en curso deben impedir el sueño (holdAwake).
+ * no cuesta más. Una búsqueda o un intercambio en curso impiden el sueño
+ * (power::holdAwake(Hold::Ir)).
  */
 #pragma once
 

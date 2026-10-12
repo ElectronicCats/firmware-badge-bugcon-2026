@@ -15,6 +15,7 @@
 #include "../utils/log.h"
 #include "card.h"
 #include "identity.h"
+#include "power.h"
 
 namespace ir_link {
 namespace {
@@ -93,6 +94,12 @@ void notify(bool force) {
   }
   if (!changed && !finished && !force) {
     return;
+  }
+  // Una búsqueda o un intercambio no deben quedarse a medias por el sueño.
+  if (mine.state() == State::Searching || mine.state() == State::Exchanging) {
+    power::holdAwake(power::Hold::Ir);
+  } else {
+    power::release(power::Hold::Ir);
   }
   Result result = Result::None;
   if (finished) {
