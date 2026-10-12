@@ -6,7 +6,9 @@
 
 #include <Arduino.h>
 #include <driver/gpio.h>
+#include <driver/ledc.h>
 #include <esp_sleep.h>
+#include <hal/gpio_ll.h>
 #include <soc/gpio_struct.h>
 
 #include "../config/badge_config.h"
@@ -47,11 +49,58 @@ SleepStats sleepStats_ = {0, 0, 0, -1};
 uint32_t pinWokeAt = 0;
 bool awaitingInput = false; // Despertó un pin y aún no llega la entrada
 
+bool sleepOnUsb = false; // `pwr usb 1`: el DevKit siempre está en USB
+
+int8_t testPin = -1;
+bool testForced = false;
+uint32_t testWokeAt = 0;
+
 void onInput(const Event &, void *) {
   lastInputAt = millis();
   if (awaitingInput) {
     awaitingInput = false;
     sleepStats_.responseMs = static_cast<int32_t>(lastInputAt - pinWokeAt);
+  }
+}
+
+// `pwr wake`: un LEDC con RC_FAST (sigue corriendo en light sleep) maneja la
+// línea: medio periodo en el nivel actual y luego en el de despertar, así el
+// cambio llega ya dormido. IR_RX se maneja desde IO18 (puente del DevKit).
+uint32_t testOutSel = 0;
+
+void forceTestLevel(bool on) {
+  const int8_t drive = testPin == cfg::pins::IR_RX ? cfg::pins::IR_TX : testPin;
+  ledc_timer_config_t timer = {};
+  timer.speed_mode = LEDC_LOW_SPEED_MODE;
+  timer.duty_resolution = LEDC_TIMER_14_BIT;
+  timer.timer_num = LEDC_TIMER_3;
+  timer.freq_hz = 1000 / (2 * cfg::power::TEST_WAKE_DELAY_MS);
+  timer.clk_cfg = LEDC_USE_RC_FAST_CLK;
+  if (on) {
+    testOutSel = GPIO.func_out_sel_cfg[drive].val;
+    ledc_channel_config_t channel = {};
+    channel.gpio_num = drive;
+    channel.speed_mode = LEDC_LOW_SPEED_MODE;
+    channel.channel = LEDC_CHANNEL_7;
+    channel.timer_sel = LEDC_TIMER_3;
+    channel.duty = 1u << 13; // Alto la segunda mitad del periodo
+    channel.hpoint = 1u << 13;
+    channel.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE;
+    channel.flags.output_invert = digitalRead(testPin); // Botón: bajar
+    ledc_timer_config(&timer);
+    ledc_channel_config(&channel);
+    gpio_input_enable(static_cast<gpio_num_t>(drive)); // El botón se lee
+    return;
+  }
+  ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_7, 0);
+  ledc_timer_pause(LEDC_LOW_SPEED_MODE, LEDC_TIMER_3);
+  timer.deconfigure = true;
+  ledc_timer_config(&timer);
+  // IO18 regresa al RMT (también el control de su driver); un botón deja de
+  // ser salida.
+  GPIO.func_out_sel_cfg[drive].val = testOutSel;
+  if (drive != cfg::pins::IR_TX) {
+    gpio_ll_output_disable(&GPIO, drive);
   }
 }
 
@@ -113,6 +162,13 @@ uint32_t timeInMs(State state) {
 
 void update() {
   const uint32_t now = millis();
+  if (testForced && testWokeAt != 0 &&
+      now - testWokeAt >= cfg::power::TEST_WAKE_HOLD_MS) {
+    forceTestLevel(false);
+    testForced = false;
+    testWokeAt = 0;
+    testPin = -1;
+  }
   // Con USB tampoco corre el tiempo: al desconectarse empieza en ACTIVO.
   if (holdMask || current == State::Usb) {
     lastInputAt = now;
@@ -133,7 +189,7 @@ bool lightSleep() {
   // Con el bus USB vivo (SOF del host aunque el puerto esté cerrado) no se
   // duerme (R-13): el S3 no despierta por USB y el host esperaría al timer.
   if (holdMask || (next != State::Idle && next != State::Sleep) ||
-      Serial.isPlugged() ||
+      (Serial.isPlugged() && !sleepOnUsb) ||
       (awaitingInput && now - pinWokeAt < cfg::power::WAKE_GRACE_MS)) {
     return false;
   }
@@ -155,6 +211,10 @@ bool lightSleep() {
   }
   esp_sleep_enable_gpio_wakeup();
   esp_sleep_enable_timer_wakeup(cfg::power::LIGHT_SLEEP_MAX_MS * 1000ULL);
+  if (testPin >= 0 && !testForced) {
+    forceTestLevel(true);
+    testForced = true;
+  }
 
   // Rechazado = un pin ya estaba en su nivel de despertar al entrar.
   const bool rejected = esp_light_sleep_start() != ESP_OK;
@@ -173,9 +233,24 @@ bool lightSleep() {
     pinWokeAt = woke;
     awaitingInput = true;
   }
+  if (testForced && testWokeAt == 0) {
+    testWokeAt = woke;
+  }
   return true;
 }
 
 SleepStats sleepStats() { return sleepStats_; }
+
+void allowSleepOnUsb(bool allow) { sleepOnUsb = allow; }
+
+bool testWake(int8_t pin) {
+  for (int8_t wakePin : WAKE_PINS) {
+    if (pin == wakePin && !testForced) {
+      testPin = pin;
+      return true;
+    }
+  }
+  return false;
+}
 
 } // namespace power

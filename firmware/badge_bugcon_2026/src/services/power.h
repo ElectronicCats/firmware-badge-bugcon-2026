@@ -78,4 +78,21 @@ struct SleepStats {
 };
 SleepStats sleepStats();
 
+/**
+ * Solo pruebas (`pwr usb 1`): light sleep también con el bus USB vivo, para
+ * probar en el DevKit, que siempre está conectado. Al abrir el puerto, los
+ * comandos del primer segundo pueden perderse. Se olvida al reiniciar.
+ */
+void allowSleepOnUsb(bool allow);
+
+/**
+ * Prueba de F4.2 sin nadie que presione (consola `pwr wake`): en el próximo
+ * light sleep, ya armado el despertar, lleva `pin` a su nivel de despertar y
+ * lo suelta cfg::power::TEST_WAKE_HOLD_MS después. Un botón: salida en bajo
+ * (como presionarlo). IR_RX: IO18 deja de ser salida y el pull-up de IO17
+ * sube la línea (solo con el puente IO18 → IO17 del DevKit).
+ * @return false si `pin` no despierta al badge.
+ */
+bool testWake(int8_t pin);
+
 } // namespace power

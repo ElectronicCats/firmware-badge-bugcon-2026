@@ -356,6 +356,12 @@ constexpr uint32_t LIGHT_SLEEP_MAX_MS = 1000;
 // (buttons::DEBOUNCE_MS) confirma la pulsación y los flancos IR abren la
 // trama, que luego sostiene ir_receiver::busy().
 constexpr uint32_t WAKE_GRACE_MS = 100;
+// `pwr wake`: el pin cambia a su nivel de despertar TEST_WAKE_DELAY_MS después
+// de entrar al sueño y se suelta TEST_WAKE_HOLD_MS después de despertar (más
+// que el antirrebote, para que cuente como pulsación; menos que
+// TEST_WAKE_DELAY_MS, cuando el LEDC regresaría al nivel de reposo).
+constexpr uint32_t TEST_WAKE_DELAY_MS = 250;
+constexpr uint32_t TEST_WAKE_HOLD_MS = 100;
 } // namespace power
 
 // ---------------------------------------------------------------------------
