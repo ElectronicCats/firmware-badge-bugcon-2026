@@ -87,8 +87,8 @@ void finish() {
     LOG_W(TAG, "no se guardó %s", FILE_NAME);
   }
   LOG_I(TAG, "fin %s %u-%u atajadas=%u semilla=%lu partidas=%u ganadas=%u",
-        won ? "ganada" : "perdida", match.goals[0], match.goals[1],
-        match.saves, static_cast<unsigned long>(seed), rec.played, rec.won);
+        won ? "ganada" : "perdida", match.goals[0], match.goals[1], match.saves,
+        static_cast<unsigned long>(seed), rec.played, rec.won);
   led_fx::play(won ? led_fx::Effect::Goal : led_fx::Effect::Error);
   enter(Phase::Final);
   // Después de Final: el aviso de la estampa (apps/album) queda encima.
@@ -249,9 +249,9 @@ void tick() {
 // --- Dibujo ------------------------------------------------------------------
 // Balón de 10×10 (filas de 2 bytes, MSB primero).
 constexpr int16_t BALL = 10;
-const uint8_t BALL_BITS[] = {0x1E, 0x00, 0x7F, 0x80, 0x7F, 0x80, 0xFF, 0xC0,
-                             0xFF, 0xC0, 0xFF, 0xC0, 0xFF, 0xC0, 0x7F, 0x80,
-                             0x7F, 0x80, 0x1E, 0x00};
+const uint8_t BALL_BITS[] = {0x1E, 0x00, 0x7F, 0x80, 0x7F, 0x80, 0xFF,
+                             0xC0, 0xFF, 0xC0, 0xFF, 0xC0, 0xFF, 0xC0,
+                             0x7F, 0x80, 0x7F, 0x80, 0x1E, 0x00};
 constexpr int16_t MARK = 8; // Marca de un tiro en el marcador
 constexpr uint8_t MARKS = penalty::KICKS;
 
@@ -276,12 +276,12 @@ void drawMarks(gfx::Framebuffer &fb, int16_t x, int16_t y, const char *label,
 }
 
 // Portero parado al centro de una columna, o lanzado (acostado) en ella.
-void drawKeeper(gfx::Framebuffer &fb, int16_t cx, int16_t ground,
-                int16_t goalH, bool diving, bool toLeft) {
+void drawKeeper(gfx::Framebuffer &fb, int16_t cx, int16_t ground, int16_t goalH,
+                bool diving, bool toLeft) {
   if (!diving) {
-    fb.fillRect(cx - 5, ground - 26, 10, 26, Color::Black);  // Cuerpo
-    fb.fillRect(cx - 4, ground - 35, 8, 8, Color::Black);    // Cabeza
-    fb.fillRect(cx - 12, ground - 24, 24, 3, Color::Black);  // Brazos
+    fb.fillRect(cx - 5, ground - 26, 10, 26, Color::Black); // Cuerpo
+    fb.fillRect(cx - 4, ground - 35, 8, 8, Color::Black);   // Cabeza
+    fb.fillRect(cx - 12, ground - 24, 24, 3, Color::Black); // Brazos
     return;
   }
   const int16_t y = ground - goalH / 2 - 5;
@@ -297,8 +297,8 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, title);
   body = theme::drawSoftkeys(
       fb, body,
-      now == Phase::Aim    ? "Tirar"
-      : now == Phase::Dive ? "Lanzarse"
+      now == Phase::Aim     ? "Tirar"
+      : now == Phase::Dive  ? "Lanzarse"
       : now == Phase::Shown ? "Seguir"
                             : nullptr,
       now == Phase::Meter || now == Phase::Shot ? nullptr : "Salir");
@@ -407,12 +407,17 @@ void drawIntro(gfx::Framebuffer &fb, const Area &area) {
     snprintf(glove, sizeof(glove), "Guante de Oro: %u atajadas",
              cfg::game::GOLDEN_GLOVE_SAVES);
   }
-  const char *const lines[] = {"Tú contra la CPU", "5 tiros por lado", "",
-                               played, streak, saves, "", glove};
+  const char *const lines[] = {"Tú contra la CPU",
+                               "5 tiros por lado",
+                               "",
+                               played,
+                               streak,
+                               saves,
+                               "",
+                               glove};
   constexpr uint8_t count = sizeof(lines) / sizeof(lines[0]);
-  drawLines(fb, body,
-            body.y + (body.h - count * theme::FONT.lineHeight) / 2, lines,
-            count);
+  drawLines(fb, body, body.y + (body.h - count * theme::FONT.lineHeight) / 2,
+            lines, count);
 }
 
 void drawFinal(gfx::Framebuffer &fb, const Area &area) {
@@ -424,8 +429,8 @@ void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   snprintf(score, sizeof(score), "%u - %u", match.goals[0], match.goals[1]);
   snprintf(saves, sizeof(saves), "Atajadas: %u", match.saves);
   int16_t y = body.y + 16;
-  theme::drawCentered(fb, body, y, won ? "¡GANASTE!" : "PERDISTE",
-                      Color::Black, big);
+  theme::drawCentered(fb, body, y, won ? "¡GANASTE!" : "PERDISTE", Color::Black,
+                      big);
   y += big.lineHeight + 4;
   theme::drawCentered(fb, body, y, score, Color::Black, big);
   y += big.lineHeight + 12;

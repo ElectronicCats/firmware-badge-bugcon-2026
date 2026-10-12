@@ -29,7 +29,8 @@ constexpr uint8_t CENTER = 1;
 constexpr uint8_t KICKS = 5; // Por lado; luego muerte súbita
 
 // Potencia del medidor (0-255).
-constexpr uint8_t WEAK = 70;    // Debajo: el portero llega desde la columna de al lado
+constexpr uint8_t WEAK =
+    70; // Debajo: el portero llega desde la columna de al lado
 constexpr uint8_t CORNER = 200; // Arriba en una esquina y desde aquí: imparable
 constexpr uint8_t OVER = 230;   // Arriba de esto: afuera
 
@@ -90,10 +91,9 @@ struct Match {
    * lado, o la ronda de muerte súbita en curso).
    */
   bool over() const {
-    const uint8_t round =
-        taken[0] > KICKS || taken[1] > KICKS
-            ? (taken[0] > taken[1] ? taken[0] : taken[1])
-            : KICKS;
+    const uint8_t round = taken[0] > KICKS || taken[1] > KICKS
+                              ? (taken[0] > taken[1] ? taken[0] : taken[1])
+                              : KICKS;
     const int left0 = round - taken[0];
     const int left1 = round - taken[1];
     return goals[0] + left0 < goals[1] || goals[1] + left1 < goals[0];

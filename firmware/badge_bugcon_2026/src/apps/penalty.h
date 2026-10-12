@@ -36,7 +36,7 @@ struct Records {
   uint16_t won;
   uint8_t streak; // Ganadas seguidas
   uint8_t bestStreak;
-  uint8_t bestSaves;                // Más atajadas en una tanda
+  uint8_t bestSaves;              // Más atajadas en una tanda
   uint8_t seen[penalty::COLUMNS]; // Lo que aprendió el portero (penalty::Cpu)
 };
 
