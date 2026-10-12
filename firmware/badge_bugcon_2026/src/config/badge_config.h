@@ -102,19 +102,6 @@ constexpr uint8_t PARTIALS_PER_FULL = 20;
 } // namespace epaper
 
 // ---------------------------------------------------------------------------
-// OLED SSD1306 de 128x64 por I²C: pantalla de la UI en el DevKit mientras no
-// hay panel e-paper (D-03), y opcional en el SAO de la PCB.
-// ---------------------------------------------------------------------------
-namespace oled {
-constexpr uint8_t ADDRESS = 0x3C;
-constexpr uint16_t WIDTH = 128;
-constexpr uint16_t HEIGHT = 64;
-// Bytes de RAM por transacción: el búfer de Wire es de 128 B y cada
-// transacción lleva además el byte de control.
-constexpr size_t CHUNK_BYTES = 32;
-} // namespace oled
-
-// ---------------------------------------------------------------------------
 // UI: ui/app_manager (F2.5) y ui/theme (F2.6)
 // ---------------------------------------------------------------------------
 namespace ui {
@@ -402,8 +389,6 @@ constexpr uint32_t IR_XCHG_MAX_MS = 3000;
 // `ircar`: marca continua contada con el PCNT en el pin del LED.
 constexpr uint32_t IR_CARRIER_MARK_US = 30000;
 constexpr uint32_t IR_CARRIER_TOL_PERMIL = 10; // ±1 %
-// `oled`: la SSD1306 de cfg::oled. Pantalla completa antes del tablero.
-constexpr uint32_t OLED_STEP_MS = 1000;
 // Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este
 // tiempo para desconectarlo antes de dormir y medir en J1.
 constexpr uint32_t PWR_UNPLUG_DELAY_MS = 10000;

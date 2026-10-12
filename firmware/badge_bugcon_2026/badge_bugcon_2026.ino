@@ -13,9 +13,8 @@
  *
  * Aplicaciones:
  *  - La UI (ui/app_manager, F2.5; tema ui/theme, F2.6): pila de apps de
- *    APPS[] en la pantalla (por ahora la SSD1306 del DevKit). Arranca con la
- *    pantalla de bienvenida encima de la raíz. Agregar una app = agregar una
- *    línea.
+ *    APPS[] en la e-paper de 200×200. Arranca con la pantalla de bienvenida
+ *    encima de la raíz. Agregar una app = agregar una línea.
  *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano; las
  *    apps de apps/ir_share muestran el intercambio de estampas y
  *    services/album (F5.2) guarda las recibidas. La app apps/album (F5.3) es
@@ -51,7 +50,6 @@
 #include "src/peripherals/ir_receiver.h"
 #include "src/peripherals/ir_transmitter.h"
 #include "src/peripherals/leds.h"
-#include "src/peripherals/oled.h"
 #include "src/sensors/accelerometer.h"
 #include "src/services/album.h"
 #include "src/services/card.h"
@@ -90,7 +88,6 @@ const Module MODULES[] = {
     {"album", album::init},
     // Especiales (F5.5): hitos con el álbum ya cargado.
     {"specials", specials::init},
-    {"oled", oled::init}, // Opcional: DevKit o SAO
     // AP + HTTP de configuración (F6.11): solo bajo demanda; el radio sigue
     // apagado.
     {"wifi_config", wifi_config::init},
@@ -155,7 +152,6 @@ void setup() {
   scheduler::add("epaper", epaper::update, cfg::epaper::POLL_PERIOD_MS);
   scheduler::add("led_fx", led_fx::update, cfg::leds::FX_FRAME_MS);
   scheduler::add("ui", app_manager::update, cfg::ui::POLL_PERIOD_MS);
-  scheduler::add("oled", oled::update, 0); // Una página por vuelta
   scheduler::add("usb", usb_protocol::update, cfg::usb::POLL_PERIOD_MS);
   scheduler::add("wifi", wifi_config::update, cfg::wifi::POLL_PERIOD_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);

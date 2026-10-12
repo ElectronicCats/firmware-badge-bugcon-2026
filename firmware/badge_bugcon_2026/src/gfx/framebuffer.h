@@ -9,7 +9,7 @@
  * así que `data()` se envía tal cual a la pantalla (epaper::writeFrame).
  *
  * Es una clase, no un namespace como los periféricos, porque puede haber
- * varios (la e-paper, la OLED de prueba, un búfer fuera de pantalla). No
+ * varios (la e-paper, una escena de prueba, un búfer fuera de pantalla). No
  * reserva memoria: el búfer lo da quien lo crea, de tamaño
  * epaper::frameSize(width, height) = (width + 7) / 8 * height bytes.
  *
