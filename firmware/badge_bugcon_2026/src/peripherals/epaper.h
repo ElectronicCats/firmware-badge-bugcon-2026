@@ -1,17 +1,23 @@
 /**
  * @file epaper.h
- * @brief Capa de transporte de la pantalla e-paper (J4, FPC de 24 pines).
+ * @brief E-paper de 1.54" 200×200 con controlador SSD1681 (D-03), por SPI.
  *
- * Alcance de este módulo (base de la arquitectura):
+ * Es la pantalla de la UI: el panel de J4 en la PCB y el módulo WeAct en el
+ * DevKit, con los mismos pines (cfg::pins::EPD_*, IO15/IO16 compartidos con
+ * el I²C vía shared_bus).
+ *
  *  - Control de pines CS#, D/C#, RES#, BUSY y alimentación opcional (IO5).
  *  - Envío de comandos y datos por SPI usando shared_bus en modo SPI.
- *  - Secuencia de reset, espera de BUSY y refresco NO bloqueante: al
+ *  - Secuencia de reset, init del SSD1681 y refresco NO bloqueante: al
  *    terminar se publica EventType::DisplayRefreshDone.
  *
- * Fuera de alcance: framebuffer, fuentes y la secuencia de inicialización
- * específica del panel (LUT, ventana de RAM, etc.). El modelo exacto del
- * panel no está en el esquema; los comandos usados son los comunes a los
- * controladores SSD16xx y deben VERIFICARSE con el datasheet del panel.
+ * El cuadro va en el formato de gfx::Framebuffer (filas, MSB primero,
+ * 1 = blanco), igual que la RAM del controlador.
+ *
+ * Para la UI: show() escribe el cuadro y lo refresca (parcial, o completo
+ * cada cfg::epaper::PARTIALS_PER_FULL); el búfer debe seguir vivo hasta que
+ * busy() sea false, porque al terminar se copia a la RAM de referencia (0x26)
+ * del siguiente refresco parcial.
  */
 #pragma once
 
@@ -20,9 +26,15 @@
 
 namespace epaper {
 
-/** Configura GPIOs, enciende el panel (si aplica), lo resetea y envía SW reset.
+/**
+ * Configura GPIOs, enciende el panel (si aplica), lo resetea y carga la
+ * configuración del SSD1681. Cancela el refresco en curso; el siguiente
+ * show() es completo.
  */
 bool init();
+
+/** true si el último init() encontró el panel. */
+bool isPresent();
 
 /** Pulso de reset por hardware en RES#. */
 void hardwareReset();
@@ -44,16 +56,24 @@ bool sendData(const uint8_t *data, size_t length);
 /** Escribe un plano completo (ancho × alto / 8 bytes) en la RAM del panel. */
 bool writeFrame(const uint8_t *frame, size_t length);
 
-/** Llena la RAM de blanco. No refresca; llamar después a startRefresh(). */
-bool clear();
-
 /** Inicia un refresco completo y regresa de inmediato. */
 bool startRefresh();
+
+/**
+ * Muestra un cuadro completo (cfg::epaper::WIDTH × HEIGHT) sin bloquear.
+ * full = refresco completo (sin fantasmas); si no, parcial cuando se puede.
+ * Despierta el panel si estaba dormido. false si no hay panel, hay otro
+ * refresco en curso o falló el SPI.
+ */
+bool show(const uint8_t *frame, bool full = false);
+
+/** true mientras hay un refresco en curso. */
+bool busy();
 
 /** Vigila el fin del refresco. Registrar en el scheduler. */
 void update();
 
-/** Pone el controlador en sueño profundo (requiere reset para despertar). */
+/** Pone el controlador en sueño profundo; show() o init() lo despiertan. */
 bool sleep();
 
 /** Niveles leídos del pin BUSY (diagnóstico `DBG` del keychain). */
@@ -66,7 +86,8 @@ struct BusyDiag {
 /**
  * Diagnóstico del cableado de BUSY y RES#. BUSY en nivel activo en reposo es
  * normal si el panel está en deep sleep; solo es falla si sigue activo
- * después del reset. Deja el panel reseteado: llamar a init() antes de usarlo.
+ * después del reset. Deja el panel reseteado: init() o show() lo vuelven a
+ * configurar.
  */
 BusyDiag diagnoseBusy();
 

@@ -1,6 +1,6 @@
 /**
  * @file epaper.cpp
- * @brief Implementación del transporte SPI de la e-paper (comandos SSD16xx).
+ * @brief Driver SPI del SSD1681 (e-paper 1.54" de 200×200, D-03).
  */
 #include "epaper.h"
 
@@ -17,26 +17,50 @@ namespace {
 
 constexpr const char *TAG = "epd";
 
-// Comandos comunes de controladores SSD16xx. VERIFICAR con el panel real.
+// Comandos del SSD1681 (datasheet de Solomon Systech).
 namespace cmd {
+constexpr uint8_t DRIVER_OUTPUT = 0x01;
 constexpr uint8_t DEEP_SLEEP = 0x10;
+constexpr uint8_t DATA_ENTRY = 0x11;
 constexpr uint8_t SW_RESET = 0x12;
+constexpr uint8_t TEMP_SENSOR = 0x18;
 constexpr uint8_t MASTER_ACTIVATION = 0x20;
 constexpr uint8_t UPDATE_CONTROL_2 = 0x22;
 constexpr uint8_t WRITE_RAM_BW = 0x24;
+constexpr uint8_t WRITE_RAM_RED = 0x26; // Referencia del refresco parcial
+constexpr uint8_t BORDER = 0x3C;
+constexpr uint8_t RAM_X_RANGE = 0x44;
+constexpr uint8_t RAM_Y_RANGE = 0x45;
+constexpr uint8_t RAM_X_COUNTER = 0x4E;
+constexpr uint8_t RAM_Y_COUNTER = 0x4F;
 } // namespace cmd
 
-constexpr uint8_t UPDATE_FULL = 0xF7; // Secuencia completa de refresco
-constexpr uint8_t DEEP_SLEEP_MODE1 = 0x01;
-constexpr size_t CHUNK_BYTES = 64;
+// Secuencias de 0x22: reloj y analógico on, temperatura, LUT, refresco y
+// analógico/reloj off. Modo 1 = completo; modo 2 = parcial (solo cambia lo
+// que difiere de la RAM 0x26).
+constexpr uint8_t UPDATE_FULL = 0xF7;
+constexpr uint8_t UPDATE_PARTIAL = 0xFF;    // VERIFICAR fantasmas en el panel
+constexpr uint8_t DATA_ENTRY_XY_INC = 0x03; // X+ y Y+, avanza en X: filas
+constexpr uint8_t BORDER_WHITE = 0x05;      // VERIFICAR el color del borde
+constexpr uint8_t TEMP_INTERNAL = 0x80;
+constexpr uint8_t DEEP_SLEEP_MODE1 = 0x01; // Conserva la RAM
+constexpr uint8_t ROW_BYTES = (cfg::epaper::WIDTH + 7) / 8;
+constexpr uint16_t LAST_ROW = cfg::epaper::HEIGHT - 1;
+constexpr size_t FRAME_BYTES =
+    frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT);
 constexpr uint32_t BUSY_SETTLE_MS =
     10; // BUSY tarda en subir tras MASTER_ACTIVATION
 constexpr uint32_t DIAG_AFTER_RESET_MS = 50; // Igual que el DBG del keychain
 
 const SPISettings spiSettings(cfg::epaper::SPI_FREQ_HZ, MSBFIRST, SPI_MODE0);
 
+bool present = false;
+bool asleep = false;  // Deep sleep o reset sin configurar: requiere init()
+bool needFull = true; // La RAM 0x26 no tiene lo que está en pantalla
+uint8_t partials = 0; // Refrescos parciales desde el último completo
 bool refreshing = false;
 uint32_t refreshStartMs = 0;
+const uint8_t *shown = nullptr; // Cuadro de show() en pantalla: va a 0x26
 
 // Una transacción completa con el bus tomado. dc = LOW comando, HIGH datos.
 bool transfer(uint8_t dc, const uint8_t *data, size_t length) {
@@ -67,9 +91,28 @@ bool busyFloating() {
   return up == HIGH && down == LOW;
 }
 
-} // namespace
+// Toda la RAM, desde la esquina superior izquierda.
+bool writeRam(uint8_t command, const uint8_t *data, size_t length) {
+  static const uint8_t origin[] = {0x00, 0x00};
+  return sendCommand(cmd::RAM_X_COUNTER, origin, 1) &&
+         sendCommand(cmd::RAM_Y_COUNTER, origin, 2) &&
+         sendCommand(command, data, length);
+}
 
-bool init() {
+bool refresh(uint8_t sequence) {
+  if (refreshing) {
+    return false;
+  }
+  if (!sendCommand(cmd::UPDATE_CONTROL_2, &sequence, 1) ||
+      !sendCommand(cmd::MASTER_ACTIVATION)) {
+    return false;
+  }
+  refreshing = true;
+  refreshStartMs = millis();
+  return true;
+}
+
+bool initPanel() {
   pinMode(cfg::pins::EPD_CS, OUTPUT);
   digitalWrite(cfg::pins::EPD_CS, HIGH);
   pinMode(cfg::pins::EPD_DC, OUTPUT);
@@ -100,12 +143,38 @@ bool init() {
     return false;
   }
 
-  // TODO(panel): secuencia de init propia del panel (driver output control,
-  // data entry mode, ventana de RAM, borde, sensor de temperatura...).
+  // 200 compuertas (filas) y la ventana de RAM del panel completo, recorrida
+  // en el mismo orden que gfx::Framebuffer.
+  const uint8_t driverOutput[] = {lowByte(LAST_ROW), highByte(LAST_ROW), 0x00};
+  const uint8_t xRange[] = {0x00, ROW_BYTES - 1};
+  const uint8_t yRange[] = {0x00, 0x00, lowByte(LAST_ROW), highByte(LAST_ROW)};
+  if (!sendCommand(cmd::DRIVER_OUTPUT, driverOutput, sizeof(driverOutput)) ||
+      !sendCommand(cmd::DATA_ENTRY, &DATA_ENTRY_XY_INC, 1) ||
+      !sendCommand(cmd::RAM_X_RANGE, xRange, sizeof(xRange)) ||
+      !sendCommand(cmd::RAM_Y_RANGE, yRange, sizeof(yRange)) ||
+      !sendCommand(cmd::BORDER, &BORDER_WHITE, 1) ||
+      !sendCommand(cmd::TEMP_SENSOR, &TEMP_INTERNAL, 1)) {
+    LOG_E(TAG, "fallo SPI al configurar el panel");
+    return false;
+  }
 
   LOG_I(TAG, "e-paper lista (%ux%u)", cfg::epaper::WIDTH, cfg::epaper::HEIGHT);
   return true;
 }
+
+} // namespace
+
+bool init() {
+  refreshing = false;
+  shown = nullptr;
+  needFull = true;
+  partials = 0;
+  asleep = false;
+  present = initPanel();
+  return present;
+}
+
+bool isPresent() { return present; }
 
 void hardwareReset() {
   digitalWrite(cfg::pins::EPD_RST, LOW);
@@ -141,41 +210,39 @@ bool sendData(const uint8_t *data, size_t length) {
 }
 
 bool writeFrame(const uint8_t *frame, size_t length) {
-  return sendCommand(cmd::WRITE_RAM_BW, frame, length);
-}
-
-bool clear() {
-  // Se envía por bloques para no reservar un framebuffer completo en RAM.
-  uint8_t white[CHUNK_BYTES];
-  memset(white, 0xFF, sizeof(white));
-
-  if (!sendCommand(cmd::WRITE_RAM_BW)) {
-    return false;
-  }
-  size_t remaining = frameSize(cfg::epaper::WIDTH, cfg::epaper::HEIGHT);
-  while (remaining > 0) {
-    const size_t chunk = min(remaining, sizeof(white));
-    if (!sendData(white, chunk)) {
-      return false;
-    }
-    remaining -= chunk;
-  }
-  return true;
+  return writeRam(cmd::WRITE_RAM_BW, frame, length);
 }
 
 bool startRefresh() {
-  if (refreshing) {
+  if (!refresh(UPDATE_FULL)) {
     return false;
   }
-  if (!sendCommand(cmd::UPDATE_CONTROL_2, &UPDATE_FULL, 1) ||
-      !sendCommand(cmd::MASTER_ACTIVATION)) {
-    return false;
-  }
-  refreshing = true;
-  refreshStartMs = millis();
+  shown = nullptr; // Cuadro ajeno a show(): el siguiente show() es completo
   return true;
 }
 
+bool show(const uint8_t *frame, bool full) {
+  if (!present || refreshing || frame == nullptr) {
+    return false;
+  }
+  if (asleep && !init()) {
+    return false;
+  }
+  full = full || needFull || partials >= cfg::epaper::PARTIALS_PER_FULL;
+  if (!writeFrame(frame, FRAME_BYTES) ||
+      !refresh(full ? UPDATE_FULL : UPDATE_PARTIAL)) {
+    return false;
+  }
+  partials = full ? 0 : partials + 1;
+  shown = frame;
+  return true;
+}
+
+bool busy() { return refreshing; }
+
+// ponytail: el panel no entra en deep sleep tras cada refresco (F2.1): 0xF7 y
+// 0xFF ya apagan el analógico, y despertar exige reset, init y un refresco
+// completo. Decidirlo con la medición de consumo de F4.
 void update() {
   if (!refreshing) {
     return;
@@ -186,20 +253,34 @@ void update() {
   }
   if (!isBusy()) {
     refreshing = false;
+    // Lo que quedó en pantalla es la referencia del siguiente parcial.
+    needFull =
+        shown == nullptr || !writeRam(cmd::WRITE_RAM_RED, shown, FRAME_BYTES);
+    shown = nullptr;
     event_bus::publish(EventType::DisplayRefreshDone, 0, elapsed);
   } else if (elapsed >= cfg::epaper::BUSY_TIMEOUT_MS) {
     refreshing = false;
+    shown = nullptr;
+    needFull = true;
     LOG_E(TAG, "timeout en refresco");
   }
 }
 
-bool sleep() { return sendCommand(cmd::DEEP_SLEEP, &DEEP_SLEEP_MODE1, 1); }
+bool sleep() {
+  refreshing = false;
+  shown = nullptr;
+  asleep = true;
+  return sendCommand(cmd::DEEP_SLEEP, &DEEP_SLEEP_MODE1, 1);
+}
 
 BusyDiag diagnoseBusy() {
   BusyDiag diag;
   diag.idle = digitalRead(cfg::pins::EPD_BUSY);
   diag.floating = busyFloating();
   hardwareReset();
+  refreshing = false;
+  shown = nullptr;
+  asleep = true; // El reset borró la configuración
   delay(DIAG_AFTER_RESET_MS);
   diag.afterReset = digitalRead(cfg::pins::EPD_BUSY);
   return diag;

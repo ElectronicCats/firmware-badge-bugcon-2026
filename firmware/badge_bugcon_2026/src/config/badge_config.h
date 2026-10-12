@@ -83,19 +83,22 @@ constexpr uint16_t MOTION_THRESHOLD_MG = 250; // Umbral de la interrupción INT1
 } // namespace accel
 
 // ---------------------------------------------------------------------------
-// Pantalla e-paper
+// Pantalla e-paper: 1.54" de 200×200, controlador SSD1681 (D-03). En el
+// DevKit, módulo WeAct con los mismos pines.
 // ---------------------------------------------------------------------------
 namespace epaper {
 constexpr uint32_t SPI_FREQ_HZ =
-    4000000;                     // Conservador por los pull-ups del bus
-constexpr uint16_t WIDTH = 122;  // VERIFICAR: modelo de panel no definido
-constexpr uint16_t HEIGHT = 250; // VERIFICAR: modelo de panel no definido
-constexpr uint8_t BUSY_ACTIVE_LEVEL =
-    HIGH; // VERIFICAR: SSD16xx = alto mientras trabaja
+    4000000; // Conservador por los pull-ups del bus
+constexpr uint16_t WIDTH = 200;
+constexpr uint16_t HEIGHT = 200;
+constexpr uint8_t BUSY_ACTIVE_LEVEL = HIGH; // SSD1681: alto mientras trabaja
 constexpr bool USE_POWER_PIN = false; // true solo si JP1 se puentea en 2-3
 constexpr uint32_t RESET_PULSE_MS = 10;
 constexpr uint32_t BUSY_TIMEOUT_MS = 5000;
 constexpr uint32_t POLL_PERIOD_MS = 20;
+// Refrescos parciales seguidos antes de forzar uno completo, que limpia los
+// fantasmas. VERIFICAR en el panel.
+constexpr uint8_t PARTIALS_PER_FULL = 20;
 } // namespace epaper
 
 // ---------------------------------------------------------------------------
@@ -275,8 +278,7 @@ constexpr size_t BITMAP_BYTES = (ATTENDEES + 7) / 8;
 namespace slots {
 constexpr uint8_t COUNT = 4; // Igual que el keychain
 // Imagen tal como la ve la UI, en el formato del keychain (1 bpp, filas
-// completas, MSB primero, 1 = blanco). VERIFICAR con D-03: si F2.1 gira la UI
-// 90° respecto al panel, aquí van el ancho y el alto ya girados.
+// completas, MSB primero, 1 = blanco), del tamaño del panel.
 constexpr uint16_t WIDTH = epaper::WIDTH;
 constexpr uint16_t HEIGHT = epaper::HEIGHT;
 constexpr size_t BYTES = static_cast<size_t>((WIDTH + 7) / 8) * HEIGHT;
