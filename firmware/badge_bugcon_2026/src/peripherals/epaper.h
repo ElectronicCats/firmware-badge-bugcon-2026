@@ -15,9 +15,12 @@
  * 1 = blanco), igual que la RAM del controlador.
  *
  * Para la UI: show() escribe el cuadro y lo refresca (parcial, o completo
- * cada cfg::epaper::PARTIALS_PER_FULL); el búfer debe seguir vivo hasta que
- * busy() sea false, porque al terminar se copia a la RAM de referencia (0x26)
- * del siguiente refresco parcial.
+ * cada cfg::epaper::PARTIALS_PER_FULL); guarda una copia (5 KB), que es la
+ * referencia (RAM 0x26) del siguiente parcial.
+ *
+ * Energía (F4.4): al terminar cada refresco el panel entra en deep sleep
+ * (modo 1, < 1 µA); el siguiente show() lo despierta con un reset y lo
+ * vuelve a configurar (~30 ms). Dormido, BUSY queda en alto.
  */
 #pragma once
 
@@ -77,7 +80,11 @@ bool busy();
 /** Vigila el fin del refresco. Registrar en el scheduler. */
 void update();
 
-/** Pone el controlador en sueño profundo; show() o init() lo despiertan. */
+/**
+ * Pone el controlador en sueño profundo (update() lo hace al terminar cada
+ * refresco; aquí no hace nada si ya duerme); show() o init() lo despiertan.
+ * Corta el refresco en curso.
+ */
 bool sleep();
 
 /** Niveles leídos del pin BUSY (diagnóstico `DBG` del keychain). */

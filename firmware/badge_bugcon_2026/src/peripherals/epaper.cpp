@@ -8,6 +8,7 @@
 #include <SPI.h>
 #include <driver/gpio.h>
 #include <esp_rom_crc.h>
+#include <string.h>
 
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
@@ -58,11 +59,15 @@ const SPISettings spiSettings(cfg::epaper::SPI_FREQ_HZ, MSBFIRST, SPI_MODE0);
 
 bool present = false;
 bool asleep = false;  // Deep sleep o reset sin configurar: requiere init()
-bool needFull = true; // La RAM 0x26 no tiene lo que está en pantalla
+bool needFull = true; // `onScreen` no es lo que está en pantalla
 uint8_t partials = 0; // Refrescos parciales desde el último completo
 bool refreshing = false;
 uint32_t refreshStartMs = 0;
-const uint8_t *shown = nullptr; // Cuadro de show() en pantalla: va a 0x26
+bool ownFrame = false; // El refresco en curso es de show(): deja `onScreen`
+// Lo que muestra el panel: referencia del parcial (RAM 0x26). El panel duerme
+// tras cada refresco (F4.4) y show() la vuelve a cargar al despertarlo, así
+// que no depende de que el SSD1681 conserve su RAM durante el reset.
+uint8_t onScreen[FRAME_BYTES];
 
 // CRC del cuadro en pantalla (0 = no se sabe). En la memoria RTC: tras un deep
 // sleep del badge (F4.3) el panel sigue mostrándolo, así que el primer show()
@@ -173,7 +178,6 @@ bool initPanel() {
     return false;
   }
 
-  LOG_I(TAG, "e-paper lista (%ux%u)", cfg::epaper::WIDTH, cfg::epaper::HEIGHT);
   return true;
 }
 
@@ -181,11 +185,15 @@ bool initPanel() {
 
 bool init() {
   refreshing = false;
-  shown = nullptr;
+  ownFrame = false;
   needFull = true;
   partials = 0;
   asleep = false;
   present = initPanel();
+  if (present) {
+    LOG_I(TAG, "e-paper lista (%ux%u)", cfg::epaper::WIDTH,
+          cfg::epaper::HEIGHT);
+  }
   return present;
 }
 
@@ -233,7 +241,7 @@ bool startRefresh() {
     return false;
   }
   panelCrc = 0;
-  shown = nullptr; // Cuadro ajeno a show(): el siguiente show() es completo
+  ownFrame = false; // Cuadro ajeno a show(): el siguiente show() es completo
   return true;
 }
 
@@ -241,42 +249,45 @@ bool show(const uint8_t *frame, bool full) {
   if (!present || refreshing || frame == nullptr) {
     return false;
   }
-  if (asleep && !init()) {
-    return false;
-  }
-  // Tras un deep sleep, el panel ya muestra este cuadro: solo se carga como
-  // referencia del siguiente parcial (ambas RAM), sin refrescar.
+  // Tras un deep sleep, el panel ya muestra este cuadro: solo se toma como
+  // referencia del siguiente parcial, sin refrescar ni despertar el panel.
   const bool adopt = firstShow && esp_reset_reason() == ESP_RST_DEEPSLEEP &&
                      panelCrc != 0 && crcOf(frame) == panelCrc;
   firstShow = false;
   if (adopt) {
     LOG_I(TAG, "el panel ya muestra el cuadro: sin refresco");
-    needFull = !writeFrame(frame, FRAME_BYTES) ||
-               !writeRam(cmd::WRITE_RAM_RED, frame, FRAME_BYTES);
+    memcpy(onScreen, frame, FRAME_BYTES);
+    needFull = false;
     partials = 0;
-    return !needFull;
+    return sleep(); // init() lo despertó al arrancar
+  }
+  // Despertar = reset y configuración (initPanel); la RAM 0x26 se recarga
+  // abajo. Del parcial al completo también hace falta (secuencia de Good
+  // Display): si no, el completo repite la imagen anterior.
+  if (asleep) {
+    if (!initPanel()) {
+      return false;
+    }
+    asleep = false;
   }
   panelCrc = 0; // Mientras refresca, la pantalla no es ni uno ni otro
   full = full || needFull || partials >= cfg::epaper::PARTIALS_PER_FULL;
-  // Del parcial al completo el SSD1681 se reinicializa (como la secuencia de
-  // Good Display): si no, el refresco completo repite la imagen anterior.
-  if (full && partials > 0 && !initPanel()) {
-    return false;
-  }
-  if (!writeFrame(frame, FRAME_BYTES) ||
+  if ((!full && !writeRam(cmd::WRITE_RAM_RED, onScreen, FRAME_BYTES)) ||
+      !writeFrame(frame, FRAME_BYTES) ||
       !refresh(full ? UPDATE_FULL : UPDATE_PARTIAL)) {
     return false;
   }
+  memcpy(onScreen, frame, FRAME_BYTES);
+  ownFrame = true;
   partials = full ? 0 : partials + 1;
-  shown = frame;
   return true;
 }
 
 bool busy() { return refreshing; }
 
-// ponytail: el panel no entra en deep sleep tras cada refresco (F2.1): 0xF7 y
-// 0xFF ya apagan el analógico, y despertar exige reset, init y un refresco
-// completo. Decidirlo con la medición de consumo de F4.
+// Al terminar cada refresco el panel entra en deep sleep (F4.4). Despertarlo
+// (reset y configuración) le suma ~26 ms al siguiente show(), medido en el
+// DevKit: un parcial pasa de ~20 a 46 ms antes de un refresco de ~640 ms.
 void update() {
   if (!refreshing) {
     return;
@@ -287,23 +298,28 @@ void update() {
   }
   if (!isBusy()) {
     refreshing = false;
-    // Lo que quedó en pantalla es la referencia del siguiente parcial.
-    needFull =
-        shown == nullptr || !writeRam(cmd::WRITE_RAM_RED, shown, FRAME_BYTES);
-    panelCrc = needFull ? 0 : crcOf(shown);
-    shown = nullptr;
+    needFull = !ownFrame;
+    panelCrc = ownFrame ? crcOf(onScreen) : 0;
+    ownFrame = false;
+    sleep();
     event_bus::publish(EventType::DisplayRefreshDone, 0, elapsed);
   } else if (elapsed >= cfg::epaper::BUSY_TIMEOUT_MS) {
     refreshing = false;
-    shown = nullptr;
+    ownFrame = false;
     needFull = true;
     LOG_E(TAG, "timeout en refresco");
   }
 }
 
 bool sleep() {
-  refreshing = false;
-  shown = nullptr;
+  if (refreshing) { // Cortado: no se sabe qué quedó en pantalla
+    refreshing = false;
+    needFull = true;
+  }
+  ownFrame = false;
+  if (asleep) {
+    return true; // Dormido no atiende comandos: el reset lo despierta
+  }
   asleep = true;
   return sendCommand(cmd::DEEP_SLEEP, &DEEP_SLEEP_MODE1, 1);
 }
@@ -314,7 +330,7 @@ BusyDiag diagnoseBusy() {
   diag.floating = busyFloating();
   hardwareReset();
   refreshing = false;
-  shown = nullptr;
+  ownFrame = false;
   asleep = true; // El reset borró la configuración
   delay(DIAG_AFTER_RESET_MS);
   diag.afterReset = digitalRead(cfg::pins::EPD_BUSY);
