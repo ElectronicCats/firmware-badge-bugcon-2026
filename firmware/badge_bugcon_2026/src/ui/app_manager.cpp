@@ -314,6 +314,7 @@ void update() {
   }
   if (app->tick != nullptr) {
     app->tick();
+    app = top(); // El tick pudo cerrar la app (p. ej. boot deja el gafete)
   }
   if (sending && !epaper::busy()) {
     sending = false;
