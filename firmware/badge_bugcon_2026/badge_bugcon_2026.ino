@@ -35,7 +35,9 @@
  *    el teléfono") o `wifi on` en la consola.
  *  - Energía (services/power, F4.1): estado ACTIVO/REPOSO/SUEÑO/USB según
  *    la entrada, el host USB y los holdAwake() del Wi-Fi y del IR. En
- *    REPOSO, loop() hace light sleep entre vueltas (F4.2).
+ *    REPOSO, loop() hace light sleep entre vueltas (F4.2); en SUEÑO, deep
+ *    sleep con el gafete en pantalla (F4.3), del que se despierta con un
+ *    reinicio sin pantalla de bienvenida ni refresco de la e-paper.
  */
 #include "src/apps/about.h"
 #include "src/apps/album.h"
@@ -99,7 +101,8 @@ const Module MODULES[] = {
     // AP + HTTP de configuración (F6.11): solo bajo demanda; el radio sigue
     // apagado.
     {"wifi_config", wifi_config::init},
-    // Estados de energía (F4.1): solo se suscribe a la entrada.
+    // Estados de energía (F4.1): se suscribe a la entrada; tras un deep sleep
+    // (F4.3), destello en los LEDs.
     {"power", power::init},
 };
 
@@ -152,7 +155,11 @@ void setup() {
   if (!album_app::init()) {
     LOG_E(TAG, "no se pudo suscribir el aviso de especiales");
   }
-  app_manager::push(boot::APP); // Se cierra sola y deja la raíz
+  // Se cierra sola y deja la raíz. Tras un deep sleep, el gafete ya está en
+  // la e-paper (F4.3).
+  if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
+    app_manager::push(boot::APP);
+  }
 
   // 4. Tareas periódicas (no bloqueantes).
   scheduler::add("buttons", buttons::update, cfg::buttons::POLL_PERIOD_MS);
@@ -180,6 +187,11 @@ void loop() {
   const bool quiet = !dispatched && app_manager::idle() && !epaper::busy() &&
                      led_fx::current() == led_fx::Effect::None &&
                      !ir_transmitter::busy() && !ir_receiver::busy();
+  // SUEÑO (F4.3): deep sleep con el gafete en pantalla. Si duerme no regresa;
+  // si no puede, light sleep.
+  if (quiet && app_manager::depth() == 1) {
+    power::deepSleep();
+  }
   if (!quiet || !power::lightSleep()) {
     delay(1); // Cede la CPU a otras tareas de FreeRTOS
   }

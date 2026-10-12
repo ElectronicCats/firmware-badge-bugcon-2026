@@ -5,6 +5,7 @@
 #include "leds.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 
 #include "../config/badge_config.h"
 #include "../utils/log.h"
@@ -45,6 +46,8 @@ void encodeByte(uint8_t value, rmt_data_t *out) {
 } // namespace
 
 bool init() {
+  // power::deepSleepNow() la retiene en bajo durante el deep sleep.
+  gpio_hold_dis(static_cast<gpio_num_t>(cfg::pins::LED_DATA));
   ready = rmtInit(cfg::pins::LED_DATA, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1,
                   cfg::leds::RMT_RESOLUTION_HZ);
   if (!ready) {

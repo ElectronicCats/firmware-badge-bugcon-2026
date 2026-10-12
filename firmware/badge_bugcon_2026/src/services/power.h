@@ -10,9 +10,16 @@
  *   SUEÑO  IDLE_TO_SLEEP_MS en REPOSO. Cualquier entrada → ACTIVO.
  *
  * Lo que hace el badge en cada estado: en REPOSO, light sleep (F4.2,
- * lightSleep()); deep sleep con ext1, F4.3; periféricos, F4.4. SUEÑO todavía
- * no duerme profundo: es el estado lógico que F4.3 convertirá en deep sleep
- * (del que se sale con un reinicio); hasta entonces también hace light sleep.
+ * lightSleep()); en SUEÑO, deep sleep (F4.3, deepSleep()); periféricos, F4.4.
+ *
+ * Deep sleep (F4.3): con el gafete en la e-paper, LEDs en (0,0,0) y el panel
+ * en su sueño profundo. Despierta por ext1 (cualquier botón en bajo, con los
+ * pull-ups del dominio RTC: los botones no tienen externos) o ext0 (INT1 en
+ * alto, solo si hay acelerómetro); el TSOP no despierta. Al despertar el
+ * badge se reinicia (reset = DEEPSLEEP): init() da un destello en los LEDs,
+ * el .ino no pone la pantalla de bienvenida y la e-paper reconoce el gafete
+ * que ya muestra y no refresca (epaper::show()). Si deepSleep() no puede
+ * (botón presionado, INT1 activo, gafete no dibujado), SUEÑO hace light sleep.
  *
  * Light sleep (F4.2): el core Arduino viene sin CONFIG_PM_ENABLE (ni tickless
  * idle), así que esp_pm_configure() no sirve y loop() llama a lightSleep()
@@ -41,7 +48,11 @@ enum class Hold : uint8_t {
   Count
 };
 
-/** Se suscribe a la entrada (botones, movimiento, IR). */
+/**
+ * Se suscribe a la entrada (botones, movimiento, IR). Tras un deep sleep,
+ * anota la causa, regresa los botones al GPIO digital y enciende un LED
+ * (llamar después de leds::init()).
+ */
 bool init();
 
 State state();
@@ -70,11 +81,35 @@ void update();
  */
 bool lightSleep();
 
+/**
+ * Deep sleep si toca: SUEÑO sin hold y sin USB (como lightSleep()), ningún
+ * botón presionado ni INT1 activo (despertaría de inmediato). Llamar desde
+ * loop() en las mismas condiciones que lightSleep() y con el gafete ya
+ * dibujado (la raíz de la UI). Si duerme, no regresa.
+ * @return false si no tocaba.
+ */
+bool deepSleep();
+
+/**
+ * Deep sleep ya, sin revisar el estado (consola `pwr deep`). timerMs > 0 =
+ * despierta también por timer. Con `pwr wake <botón>` armado, el ULP baja
+ * ese botón cfg::power::TEST_WAKE_DELAY_MS después (prueba de ext1 sin
+ * nadie). No regresa.
+ */
+[[noreturn]] void deepSleepNow(uint32_t timerMs);
+
 struct SleepStats {
-  uint32_t sleeps;    // Light sleeps
-  uint32_t pinWakes;  // De ellos, terminados por un pin (no por el timer)
-  uint32_t sleptMs;   // Tiempo dormido
-  int32_t responseMs; // Último despertar por pin → primera entrada; -1 = nunca
+  uint32_t sleeps;     // Light sleeps
+  uint32_t pinWakes;   // De ellos, terminados por un pin (no por el timer)
+  uint32_t sleptMs;    // Tiempo dormido
+  int32_t responseMs;  // Último despertar por pin → primera entrada; -1 = nunca
+  uint32_t deepSleeps; // Deep sleeps desde que se encendió
+  // Causa del último arranque: "-" (no fue deep sleep), "timer",
+  // "boton:<gpio>", "int1" u "otra".
+  const char *wakeCause;
+  // Fin del deep sleep → LED encendido, con el despertar programado (timer
+  // o el ULP de `pwr wake`); -1 = no se sabe.
+  int32_t wakeMs;
 };
 SleepStats sleepStats();
 
@@ -90,7 +125,8 @@ void allowSleepOnUsb(bool allow);
  * light sleep, ya armado el despertar, lleva `pin` a su nivel de despertar y
  * lo suelta cfg::power::TEST_WAKE_HOLD_MS después. Un botón: salida en bajo
  * (como presionarlo). IR_RX: IO18 deja de ser salida y el pull-up de IO17
- * sube la línea (solo con el puente IO18 → IO17 del DevKit).
+ * sube la línea (solo con el puente IO18 → IO17 del DevKit). En deep sleep
+ * (deepSleepNow()), un botón lo baja el ULP; IR_RX e INT1 no aplican.
  * @return false si `pin` no despierta al badge.
  */
 bool testWake(int8_t pin);

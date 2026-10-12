@@ -7,13 +7,20 @@
 #include <Arduino.h>
 #include <driver/gpio.h>
 #include <driver/ledc.h>
+#include <driver/rtc_io.h>
 #include <esp_sleep.h>
 #include <hal/gpio_ll.h>
 #include <soc/gpio_struct.h>
+#include <soc/rtc_io_reg.h>
+#include <sys/time.h>
+#include <ulp.h>
 
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
+#include "../peripherals/epaper.h"
+#include "../peripherals/leds.h"
 #include "../sensors/accelerometer.h"
+#include "../ui/led_fx.h"
 #include "../utils/log.h"
 #include "usb_protocol.h"
 
@@ -45,7 +52,7 @@ constexpr int8_t WAKE_PINS[] = {
     cfg::pins::BTN_BOOT,  cfg::pins::IR_RX,    cfg::pins::ACCEL_INT1};
 constexpr size_t WAKE_PIN_COUNT = sizeof(WAKE_PINS) / sizeof(WAKE_PINS[0]);
 
-SleepStats sleepStats_ = {0, 0, 0, -1};
+SleepStats sleepStats_ = {0, 0, 0, -1, 0, "-", -1};
 uint32_t pinWokeAt = 0;
 bool awaitingInput = false; // Despertó un pin y aún no llega la entrada
 
@@ -54,6 +61,96 @@ bool sleepOnUsb = false; // `pwr usb 1`: el DevKit siempre está en USB
 int8_t testPin = -1;
 bool testForced = false;
 uint32_t testWokeAt = 0;
+
+// Deep sleep (F4.3). En la memoria RTC: sobreviven al deep sleep, no a un
+// encendido ni a un reset.
+RTC_DATA_ATTR uint32_t deepSleeps = 0;
+RTC_DATA_ATTR int64_t plannedWakeUs = 0; // Despertar programado; 0 = ninguno
+char wakeCause[12] = "-";
+int32_t wakeMs = -1;
+
+// Retenidos durante el deep sleep para que no floten: datos de los WS2812 en
+// bajo (el reposo del RMT; con ruido se encenderían) y RES#/CS# de la e-paper
+// en alto (un reset la sacaría de su sueño). leds/epaper los sueltan al
+// iniciar.
+constexpr int8_t HELD_PINS[] = {cfg::pins::LED_DATA, cfg::pins::EPD_RST,
+                                cfg::pins::EPD_CS};
+
+// Despiertan del deep sleep por ext1 (todos en bajo); el TSOP no.
+bool isButton(int8_t pin) {
+  return pin != cfg::pins::IR_RX && pin != cfg::pins::ACCEL_INT1;
+}
+
+// Hora del RTC: sigue corriendo en deep sleep.
+int64_t rtcNowUs() {
+  timeval tv;
+  gettimeofday(&tv, nullptr);
+  return static_cast<int64_t>(tv.tv_sec) * 1000000 + tv.tv_usec;
+}
+
+// `pwr wake <botón>` en deep sleep: el ULP sigue corriendo dormido; espera
+// TEST_WAKE_DELAY_MS y baja el botón como salida RTC, como presionarlo.
+constexpr uint32_t ULP_CLOCK_HZ = 17500000;   // RC_FAST nominal, sin calibrar
+constexpr uint16_t ULP_DELAY_CYCLES = 0xFFFF; // Tope de I_DELAY: ~3.7 ms
+
+bool armUlpPress(int8_t pin) {
+  const int rtcIo = rtc_io_number_get(static_cast<gpio_num_t>(pin));
+  if (rtcIo < 0) {
+    return false;
+  }
+  const uint32_t outBit =
+      RTC_GPIO_OUT_DATA_W1TC_S + static_cast<uint32_t>(rtcIo);
+  const uint32_t enableBit =
+      RTC_GPIO_ENABLE_W1TS_S + static_cast<uint32_t>(rtcIo);
+  const uint16_t loops = static_cast<uint64_t>(cfg::power::TEST_WAKE_DELAY_MS) *
+                         ULP_CLOCK_HZ / 1000 / ULP_DELAY_CYCLES;
+  const ulp_insn_t program[] = {
+      I_MOVI(R0, loops),
+      M_LABEL(1),
+      I_DELAY(ULP_DELAY_CYCLES),
+      I_SUBI(R0, R0, 1),
+      M_BG(1, 0),
+      I_WR_REG_BIT(RTC_GPIO_OUT_W1TC_REG, outBit, 1),
+      I_WR_REG_BIT(RTC_GPIO_ENABLE_W1TS_REG, enableBit, 1),
+      I_END(), // Sin esto el timer del ULP lo vuelve a correr
+      I_HALT(),
+  };
+  size_t size = sizeof(program) / sizeof(program[0]);
+  return ulp_process_macros_and_load(0, program, &size) == ESP_OK &&
+         ulp_set_wakeup_period(0, 1000) == ESP_OK && ulp_run(0) == ESP_OK;
+}
+
+// Arranque tras un deep sleep: causa, botones de vuelta al GPIO digital y un
+// destello (la e-paper no cambia: ya tiene el gafete).
+void onDeepSleepWake() {
+  for (int8_t pin : WAKE_PINS) {
+    if (isButton(pin)) {
+      // ext1 los dejó como RTC IO; el ULP de `pwr wake`, como salida en bajo.
+      rtc_gpio_set_direction(static_cast<gpio_num_t>(pin),
+                             RTC_GPIO_MODE_INPUT_ONLY);
+      rtc_gpio_deinit(static_cast<gpio_num_t>(pin));
+    }
+  }
+  led_fx::play(led_fx::Effect::Tap);
+  const int64_t now = rtcNowUs();
+  if (plannedWakeUs != 0) {
+    wakeMs = static_cast<int32_t>((now - plannedWakeUs) / 1000);
+    plannedWakeUs = 0;
+  }
+  const uint32_t causes = esp_sleep_get_wakeup_causes();
+  if (causes & BIT(ESP_SLEEP_WAKEUP_EXT1)) {
+    const uint64_t status = esp_sleep_get_ext1_wakeup_status();
+    snprintf(wakeCause, sizeof(wakeCause), "boton:%d",
+             status ? __builtin_ctzll(status) : -1);
+  } else if (causes & BIT(ESP_SLEEP_WAKEUP_EXT0)) {
+    strcpy(wakeCause, "int1");
+  } else if (causes & BIT(ESP_SLEEP_WAKEUP_TIMER)) {
+    strcpy(wakeCause, "timer");
+  } else {
+    strcpy(wakeCause, "otra");
+  }
+  LOG_I(TAG, "despierta de deep sleep: %s", wakeCause);
+}
 
 void onInput(const Event &, void *) {
   lastInputAt = millis();
@@ -121,6 +218,9 @@ State decide(uint32_t now) {
 
 bool init() {
   lastInputAt = enteredAt = millis();
+  if (esp_reset_reason() == ESP_RST_DEEPSLEEP) {
+    onDeepSleepWake();
+  }
   // ButtonLongPress siempre llega después de su ButtonPressed.
   return event_bus::subscribe(EventType::ButtonPressed, onInput) &&
          event_bus::subscribe(EventType::ButtonReleased, onInput) &&
@@ -239,7 +339,70 @@ bool lightSleep() {
   return true;
 }
 
-SleepStats sleepStats() { return sleepStats_; }
+bool deepSleep() {
+  if (holdMask || decide(millis()) != State::Sleep ||
+      (Serial.isPlugged() && !sleepOnUsb)) {
+    return false;
+  }
+  // Un botón presionado o INT1 activo lo despertarían de inmediato: mientras,
+  // light sleep (arma el nivel contrario).
+  for (int8_t pin : WAKE_PINS) {
+    if (isButton(pin) && digitalRead(pin) == LOW) {
+      return false;
+    }
+  }
+  if (accelerometer::isPresent() && digitalRead(cfg::pins::ACCEL_INT1)) {
+    return false;
+  }
+  deepSleepNow(0);
+}
+
+void deepSleepNow(uint32_t timerMs) {
+  LOG_I(TAG, "deep sleep");
+  leds::clear();
+  leds::show();
+  epaper::sleep();
+  for (int8_t pin : HELD_PINS) {
+    gpio_hold_en(static_cast<gpio_num_t>(pin));
+  }
+
+  // Los botones no tienen pull-up externo: el del dominio RTC, encendido.
+  uint64_t buttons = 0;
+  for (int8_t pin : WAKE_PINS) {
+    if (isButton(pin)) {
+      buttons |= BIT64(pin);
+      rtc_gpio_pullup_en(static_cast<gpio_num_t>(pin));
+      rtc_gpio_pulldown_dis(static_cast<gpio_num_t>(pin));
+    }
+  }
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+  esp_sleep_enable_ext1_wakeup_io(buttons, ESP_EXT1_WAKEUP_ANY_LOW);
+  if (accelerometer::isPresent()) {
+    esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(cfg::pins::ACCEL_INT1),
+                                 1);
+  }
+
+  const int64_t now = rtcNowUs();
+  plannedWakeUs = 0;
+  if (timerMs > 0) {
+    esp_sleep_enable_timer_wakeup(timerMs * 1000ULL);
+    plannedWakeUs = now + timerMs * 1000LL;
+  }
+  if (testPin >= 0 && isButton(testPin) && armUlpPress(testPin)) {
+    esp_sleep_pd_config(ESP_PD_DOMAIN_RC_FAST, ESP_PD_OPTION_ON); // Reloj ULP
+    plannedWakeUs = now + cfg::power::TEST_WAKE_DELAY_MS * 1000LL;
+  }
+  ++deepSleeps;
+  esp_deep_sleep_start();
+}
+
+SleepStats sleepStats() {
+  SleepStats stats = sleepStats_;
+  stats.deepSleeps = deepSleeps;
+  stats.wakeCause = wakeCause;
+  stats.wakeMs = wakeMs;
+  return stats;
+}
 
 void allowSleepOnUsb(bool allow) { sleepOnUsb = allow; }
 

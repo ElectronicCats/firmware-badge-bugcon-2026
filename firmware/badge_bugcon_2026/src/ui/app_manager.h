@@ -14,9 +14,10 @@
  * redibuja la pantalla.
  *
  * Reposo: tras cfg::ui::IDLE_ROOT_MS sin botones se regresa a la raíz (el
- * gafete, F2.11), y showRoot() la deja en pantalla antes de dormir. Así la
- * e-paper siempre se queda con el gafete, aunque se apague con SW1. Cuando
- * exista services/power (F4.3), una app ocupada (holdAwake) lo impedirá.
+ * gafete, F2.11), y showRoot() la deja en pantalla antes de un sueño de la
+ * consola. Así la e-paper siempre se queda con el gafete, aunque se apague
+ * con SW1. El deep sleep de services/power (F4.3) solo entra con la raíz en
+ * pantalla; una app ocupada (holdAwake) lo impide.
  *
  * Respuesta inmediata (§3.1, < 50 ms): al presionar un botón se enciende su
  * LED con led_fx::tap() antes de pasar el evento a la app y de dibujar. No
