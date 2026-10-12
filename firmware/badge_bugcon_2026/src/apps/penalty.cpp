@@ -275,18 +275,19 @@ void drawMarks(gfx::Framebuffer &fb, int16_t x, int16_t y, const char *label,
   }
 }
 
-// Portero parado al centro de una columna, o lanzado (acostado) en ella.
-void drawKeeper(gfx::Framebuffer &fb, int16_t cx, int16_t ground, int16_t goalH,
-                bool diving, bool toLeft) {
+// Portero parado (`jump` px arriba del suelo) o lanzado (acostado) a la
+// altura `y`, con la cabeza hacia su lado.
+void drawKeeper(gfx::Framebuffer &fb, int16_t cx, int16_t ground, int16_t jump,
+                bool diving, bool toLeft, int16_t y) {
   if (!diving) {
+    ground -= jump;
     fb.fillRect(cx - 5, ground - 26, 10, 26, Color::Black); // Cuerpo
     fb.fillRect(cx - 4, ground - 35, 8, 8, Color::Black);   // Cabeza
     fb.fillRect(cx - 12, ground - 24, 24, 3, Color::Black); // Brazos
     return;
   }
-  const int16_t y = ground - goalH / 2 - 5;
-  fb.fillRect(cx - 15, y, 30, 10, Color::Black);
-  fb.fillRect(toLeft ? cx - 24 : cx + 16, y + 1, 8, 8, Color::Black);
+  fb.fillRect(cx - 15, y - 5, 30, 10, Color::Black);
+  fb.fillRect(toLeft ? cx - 24 : cx + 16, y - 4, 8, 8, Color::Black);
 }
 
 void drawPitch(gfx::Framebuffer &fb, const Area &area) {
@@ -329,11 +330,18 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
   const uint8_t last = SHOT_FRAMES - 1;
   const uint8_t frame = now == Phase::Shown ? last : frames.index();
 
-  // El portero se lanza en el último cuadro. Mientras el jugador elige, una
-  // flecha bajo la columna a la que se lanzará.
-  const bool dived = shooting && frame == last;
-  drawKeeper(fb, zoneX(dived ? dive : penalty::CENTER), ground, goalH,
-             dived && dive != penalty::CENTER, dive < penalty::CENTER);
+  // El portero se lanza en el último cuadro a keeperZone() (al centro salta
+  // si va arriba). Mientras el jugador elige, una flecha bajo la columna a la
+  // que se lanzará.
+  if (shooting && frame == last) {
+    const uint8_t zone = penalty::keeperZone(shot, dive, result);
+    const uint8_t col = penalty::column(zone);
+    const uint8_t r = penalty::row(zone);
+    drawKeeper(fb, zoneX(col), ground, r == 0 ? zoneH / 2 : 0,
+               col != penalty::CENTER, col < penalty::CENTER, zoneY(r));
+  } else {
+    drawKeeper(fb, zoneX(penalty::CENTER), ground, 0, false, false, 0);
+  }
   if (now == Phase::Dive) {
     const int16_t x = zoneX(dive);
     for (int16_t i = 0; i < 6; ++i) {
