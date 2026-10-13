@@ -218,6 +218,8 @@ constexpr const char *HELP =
     "  wifi on|off       enciende o apaga el AP y el servidor HTTP\r\n"
     "  wifi http <M> <ruta> [hex]  petición al propio servidor (GET /card,\r\n"
     "                    POST /card + 48 B en hex); responde 'HTTP <hex>'\r\n"
+    "  wifi dns <nombre> [tipo]  consulta al DNS del portal cautivo (tipo 1\r\n"
+    "                    = A, 28 = AAAA); responde 'DNS <hex>'\r\n"
     "  pwr               estado de energía (F4.1), holds, ms sin entrada,\r\n"
     "                    ms en cada estado y light sleeps (F4.2)\r\n"
     "  pwr usb <0|1>     1 = light sleep aun con el cable USB (pruebas;\r\n"
@@ -2525,11 +2527,13 @@ void runId(size_t argc, char **argv) {
 // --- wifi --------------------------------------------------------------------
 // Prueba del servidor HTTP sin teléfono: el propio badge se conecta a su
 // servidor desde otra tarea (la petición espera al loop). Por 127.0.0.1: lwIP
-// no regresa por loopback lo que va a la IP del AP (192.168.4.1 da
-// EHOSTUNREACH); `wifi` muestra si esa interfaz está arriba con DHCP.
+// no regresa por loopback lo que va a la IP del AP (4.3.2.1 da
+// EHOSTUNREACH); `wifi` muestra si esa interfaz está arriba con DHCP. `dns`:
+// la misma prueba por UDP al DNS del portal cautivo (una respuesta).
 struct HttpTest {
   char request[cfg::usb::MAX_LINE];
   size_t length;
+  bool dns;
 };
 HttpTest httpTest;
 std::atomic<bool> httpBusy{false};
@@ -2538,10 +2542,11 @@ constexpr size_t HTTP_REPLY_MAX = sizeof(wifi_page::GZ) + 512; // + cabecera
 void httpTask(void *) {
   uint8_t *reply = static_cast<uint8_t *>(malloc(HTTP_REPLY_MAX));
   size_t got = 0;
-  const int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  const bool dns = httpTest.dns;
+  const int sock = socket(AF_INET, dns ? SOCK_DGRAM : SOCK_STREAM, 0);
   sockaddr_in addr = {};
   addr.sin_family = AF_INET;
-  addr.sin_port = htons(80);
+  addr.sin_port = htons(dns ? 53 : 80);
   addr.sin_addr.s_addr = inet_addr("127.0.0.1");
   const timeval timeout = {10, 0};
   setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
@@ -2552,11 +2557,14 @@ void httpTask(void *) {
           static_cast<int>(httpTest.length) &&
       // El servidor ignora "Connection: close" (keep-alive): sin esto, recv
       // esperaría al timeout. Con el fin de envío, cierra tras responder.
-      shutdown(sock, SHUT_WR) == 0;
+      (dns || shutdown(sock, SHUT_WR) == 0);
   int n = 0;
   while (ok && got < HTTP_REPLY_MAX &&
          (n = recv(sock, reply + got, HTTP_REPLY_MAX - got, 0)) > 0) {
     got += n;
+    if (dns) {
+      break; // Un datagrama
+    }
   }
   if (sock >= 0) {
     close(sock);
@@ -2564,9 +2572,10 @@ void httpTask(void *) {
   // Toda la respuesta en una sola escritura: los logs del loop no la parten.
   char *hex = static_cast<char *>(malloc(2 * got + 16));
   if (!ok || hex == nullptr) {
-    Serial.printf("ERR HTTP sin conexión (errno=%d)\r\n", errno);
+    Serial.printf("ERR %s sin conexión (errno=%d)\r\n", dns ? "DNS" : "HTTP",
+                  errno);
   } else {
-    int length = snprintf(hex, 16, "HTTP ");
+    int length = snprintf(hex, 16, dns ? "DNS " : "HTTP ");
     for (size_t i = 0; i < got; ++i) {
       length += sprintf(hex + length, "%02X", reply[i]);
     }
@@ -2604,6 +2613,14 @@ void printWifi() {
                 static_cast<unsigned long>(ESP.getMinFreeHeap()));
 }
 
+void startHttpTest() {
+  httpBusy = true;
+  if (xTaskCreate(httpTask, "http_test", 4096, nullptr, 1, nullptr) != pdPASS) {
+    httpBusy = false;
+    Serial.println("ERR sin memoria para la tarea");
+  }
+}
+
 void runWifi(size_t argc, char **argv) {
   const char *mode = argc > 1 ? argv[1] : "";
   if (argc == 1) {
@@ -2619,7 +2636,7 @@ void runWifi(size_t argc, char **argv) {
     const size_t bodyBytes = strlen(body) / 2;
     const int head =
         snprintf(httpTest.request, sizeof(httpTest.request),
-                 "%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nConnection: close\r\n"
+                 "%s %s HTTP/1.1\r\nHost: 4.3.2.1\r\nConnection: close\r\n"
                  "Content-Length: %u\r\n\r\n",
                  argv[2], argv[3], static_cast<unsigned>(bodyBytes));
     if (!wifi_config::active() || httpBusy || head < 0 ||
@@ -2630,14 +2647,40 @@ void runWifi(size_t argc, char **argv) {
       return;
     }
     httpTest.length = head + bodyBytes;
-    httpBusy = true;
-    if (xTaskCreate(httpTask, "http_test", 4096, nullptr, 1, nullptr) !=
-        pdPASS) {
-      httpBusy = false;
-      Serial.println("ERR sin memoria para la tarea");
+    httpTest.dns = false;
+    startHttpTest();
+  } else if (strcmp(mode, "dns") == 0 && argc >= 3 && argc <= 4) {
+    // wifi dns <nombre> [tipo]: consulta estándar con RD, id 0x4242
+    if (!wifi_config::active() || httpBusy) {
+      Serial.println("ERR sin AP o prueba en curso");
+      return;
     }
+    const uint16_t type = argc == 4 ? atoi(argv[3]) : 1;
+    uint8_t *q = reinterpret_cast<uint8_t *>(httpTest.request);
+    const uint8_t header[12] = {0x42, 0x42, 0x01, 0, 0, 1, 0, 0, 0, 0, 0, 0};
+    memcpy(q, header, sizeof(header));
+    size_t at = sizeof(header);
+    for (char *label = strtok(argv[2], "."); label != nullptr;
+         label = strtok(nullptr, ".")) {
+      const size_t n = strlen(label);
+      if (n > 63 || at + 1 + n + 5 > sizeof(httpTest.request)) {
+        Serial.println("ERR nombre inválido");
+        return;
+      }
+      q[at++] = n;
+      memcpy(q + at, label, n);
+      at += n;
+    }
+    const uint8_t tail[5] = {0, static_cast<uint8_t>(type >> 8),
+                             static_cast<uint8_t>(type), 0, 1}; // Clase IN
+    memcpy(q + at, tail, sizeof(tail));
+    httpTest.length = at + sizeof(tail);
+    httpTest.dns = true;
+    startHttpTest();
   } else {
-    Serial.println("ERR uso: wifi [on | off | http <MÉTODO> <ruta> [hex]]");
+    Serial.println(
+        "ERR uso: wifi [on | off | http <MÉTODO> <ruta> [hex] | dns <nombre> "
+        "[tipo]]");
   }
 }
 
