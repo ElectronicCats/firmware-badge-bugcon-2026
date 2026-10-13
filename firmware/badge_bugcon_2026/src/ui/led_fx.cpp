@@ -35,7 +35,7 @@ static_assert(sizeof(METER_COLORS) / sizeof(METER_COLORS[0]) == N,
               "un color por LED");
 constexpr Color TRICOLOR[] = {GREEN, WHITE, RED};
 
-constexpr const char *NAMES[] = {"off",  "wave", "radar", "goal", "error",
+constexpr const char *NAMES[] = {"off",  "wave", "radar", "goal",  "error",
                                  "load", "tap",  "meter", "morse", "fill"};
 static_assert(sizeof(NAMES) / sizeof(NAMES[0]) ==
                   static_cast<size_t>(Effect::Count),
