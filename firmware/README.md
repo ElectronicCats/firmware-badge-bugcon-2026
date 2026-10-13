@@ -773,8 +773,13 @@ Todas las funciones son opcionales.
   Título con el estado: "Escanea el QR" (sin teléfono), "Abre la página"
   (teléfono unido) y "¡Guardada!" (gol en los LEDs). QR (D-18, propuesta):
   sin teléfono, `WIFI:T:WPA;S:<ssid>;P:<contraseña>;;` (lo leen las cámaras
-  de Android e iOS); unido, `http://192.168.4.1/` (sin portal cautivo el
-  teléfono no abre la página solo). A la derecha, SSID, contraseña, IP y el
+  de Android e iOS); unido, `http://4.3.2.1/` de respaldo, porque el portal
+  cautivo ya abre la página solo: `services/wifi_config` responde todo
+  nombre DNS con la IP del AP (`services/captive_dns.h`) y redirige con 302
+  las sondas de conectividad (`/generate_204`, `/hotspot-detect.html`…) a
+  la página. La IP del AP es pública a propósito (`cfg::wifi::ADDRESS`):
+  con una privada, Android marca "sin Internet" sin mandar la sonda. Consola:
+  `wifi dns <nombre> [tipo]` consulta ese DNS. A la derecha, SSID, contraseña, IP y el
   tiempo restante en pasos de 10 s (`cfg::wifi::COUNTDOWN_STEP_MS`: cada
   cambio es un refresco de la e-paper). Mientras el AP está encendido no
   regresa al gafete por inactividad (`app_manager::holdOpen()`). Fin de la
