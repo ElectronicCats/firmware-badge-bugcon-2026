@@ -33,6 +33,7 @@ firmware/
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
         │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por selección, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
+        │   ├── settings.h/.cpp       Ajustes: borrar el progreso o todos los datos, con confirmación
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, teclado en pantalla, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
@@ -730,6 +731,22 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
 - **Prueba sin sensor:** `acc sim 0 1200 1000` (|a| ≈ 1560 mg) es una
   sacudida y `acc sim 0 0 1000`, reposo. `SHAKE_MG` es **VERIFICAR** en la
   PCB: caminar con el badge colgado no debe llegar, una sacudida sí.
+
+### Ajustes (`src/apps/settings`)
+
+| Opción | Borra | Se queda |
+|---|---|---|
+| Borrar progreso | `games.bin` (récords de los penales) y `album.bin` (todas las estampas, especiales y de retos incluidas) | Mi estampa, identidad, slots |
+| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión | Identidad (dorsal y `K_dev` en NVS), slots |
+
+- **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
+  LEDs parpadeando en rojo (`Error` en bucle). Solo borra **A sostenida**
+  (`ButtonLongPress`) presionada ya en esa pantalla: una A sostenida desde la
+  lista no cuenta. B, B sostenido o los 60 s sin botones cancelan sin tocar
+  nada. El resultado sale al pie de la lista y en el log
+  (`[ajustes] Borrar progreso: ok`).
+- **Después de borrar:** como un badge nuevo, el siguiente botón vuelve a dar
+  "Debut" y, tras reiniciar, se abren las luces de N1.
 
 ### Secretos de N2 (`src/services/secrets`, F9.3)
 
