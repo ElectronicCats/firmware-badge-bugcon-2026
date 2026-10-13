@@ -42,7 +42,10 @@ State current = State::Active;
 uint8_t holdMask = 0;
 uint32_t lastInputAt = 0;
 uint32_t enteredAt = 0;
-uint32_t timeIn[static_cast<size_t>(State::Count)] = {};
+// F4.7: en la memoria RTC, como los de abajo (desde el encendido, no desde el
+// último deep sleep); el deep sleep cuenta como SUEÑO.
+RTC_DATA_ATTR uint32_t timeIn[static_cast<size_t>(State::Count)] = {};
+RTC_DATA_ATTR int64_t deepSleptAtUs = 0;
 
 // Despiertan del light sleep al cambiar de nivel (botones a GND, TSOP activo
 // en bajo, INT1 activo en alto; con el puente del DevKit IO17 reposa en bajo).
@@ -52,7 +55,7 @@ constexpr int8_t WAKE_PINS[] = {
     cfg::pins::BTN_BOOT,  cfg::pins::IR_RX,    cfg::pins::ACCEL_INT1};
 constexpr size_t WAKE_PIN_COUNT = sizeof(WAKE_PINS) / sizeof(WAKE_PINS[0]);
 
-SleepStats sleepStats_ = {0, 0, 0, -1, 0, "-", -1};
+RTC_DATA_ATTR SleepStats sleepStats_ = {0, 0, 0, -1, 0, "-", -1};
 uint32_t pinWokeAt = 0;
 bool awaitingInput = false; // Despertó un pin y aún no llega la entrada
 
@@ -133,6 +136,8 @@ void onDeepSleepWake() {
   }
   led_fx::play(led_fx::Effect::Tap);
   const int64_t now = rtcNowUs();
+  timeIn[static_cast<size_t>(State::Sleep)] +=
+      static_cast<uint32_t>((now - deepSleptAtUs) / 1000);
   if (plannedWakeUs != 0) {
     wakeMs = static_cast<int32_t>((now - plannedWakeUs) / 1000);
     plannedWakeUs = 0;
@@ -417,6 +422,8 @@ void deepSleepNow(uint32_t timerMs) {
   }
 
   const int64_t now = rtcNowUs();
+  timeIn[static_cast<size_t>(current)] += millis() - enteredAt;
+  deepSleptAtUs = now;
   plannedWakeUs = 0;
   if (timerMs > 0) {
     esp_sleep_enable_timer_wakeup(timerMs * 1000ULL);

@@ -79,7 +79,10 @@ uint8_t holds();
 /** ms desde la última entrada; no corre con un hold ni con USB. */
 uint32_t idleMs();
 
-/** ms acumulados en cada estado desde el arranque (F4.5/F4.7). */
+/**
+ * ms acumulados en cada estado desde el encendido o un reset (F4.5/F4.7):
+ * sobreviven al deep sleep, que cuenta como SUEÑO.
+ */
 uint32_t timeInMs(State state);
 
 /** Recalcula el estado. Registrar en el scheduler. */
@@ -110,6 +113,7 @@ bool deepSleep();
  */
 [[noreturn]] void deepSleepNow(uint32_t timerMs);
 
+/** Contadores desde el encendido o un reset (sobreviven al deep sleep). */
 struct SleepStats {
   uint32_t sleeps;     // Light sleeps
   uint32_t pinWakes;   // De ellos, terminados por un pin (no por el timer)
