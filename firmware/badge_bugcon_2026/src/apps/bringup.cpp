@@ -232,7 +232,9 @@ constexpr const char *HELP =
     "USB\r\n"
     "                    (deep: también despierta con un botón, F4.3)\r\n"
     "Protocolo USB (F2.9, en MAYÚSCULAS; services/usb_protocol.h): INFO,\r\n"
-    "  UPLD <n> + imagen, SHOW <n>, READ <n>, CLR, DBG\r\n";
+    "  UPLD <n> + imagen, SHOW <n>, READ <n>, CLR, DBG, PWR; QA (prueba de\r\n"
+    "  producción, F12.3; también A+B al encender) y QA GOLD (badge "
+    "dorado)\r\n";
 
 // Resultados del init() de cada módulo (recordModule).
 struct ModuleStatus {

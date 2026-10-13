@@ -249,6 +249,27 @@ void runPower(const char *) {
   Serial.print("\r\n");
 }
 
+// App qa (F12.3): `QA` abre la prueba guiada y `QA GOLD` el badge dorado; si
+// ya está arriba, la reinicia. Los resultados llegan después en líneas
+// `RESULT qa_<bloque> …` y `RESULT qa …`.
+void runQa(const char *arg) {
+  const bool gold = strcmp(arg, "GOLD") == 0;
+  if (!gold && arg[0] != '\0') {
+    replyErr("badcmd");
+    return;
+  }
+  const char *name = gold ? "qa_gold" : "qa";
+  const app_manager::App *top = app_manager::at(app_manager::depth() - 1);
+  if (top != nullptr && strcmp(top->name, name) == 0) {
+    app_manager::pop();
+  }
+  if (app_manager::open(name)) {
+    replyOk();
+  } else {
+    replyErr("busy");
+  }
+}
+
 enum class Arg : uint8_t {
   None, // Sin argumentos
   Slot, // Un número de slot (validado antes de run)
@@ -267,7 +288,7 @@ const Command COMMANDS[] = {
     {"CLR", Arg::None, runClear},   {"DBG", Arg::None, runDebug},
     {"NICK", Arg::Text, runNick},   {"CARD", Arg::None, runCard},
     {"AVTR", Arg::None, runAvatar}, {"ALBM", Arg::None, runAlbum},
-    {"PWR", Arg::None, runPower},
+    {"PWR", Arg::None, runPower},   {"QA", Arg::Text, runQa},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.
