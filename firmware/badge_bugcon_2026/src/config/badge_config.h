@@ -444,6 +444,19 @@ constexpr uint32_t FS_TEST_CYCLES = 100;
 } // namespace bringup
 
 // ---------------------------------------------------------------------------
+// App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y
+// rangos de cfg::bringup.
+// ---------------------------------------------------------------------------
+namespace qa {
+constexpr uint32_t POLL_PERIOD_MS = 10; // Respuestas del badge dorado
+// IR: PINGs al badge dorado, que los devuelve. PASS con IR_ECHOES ecos en a
+// lo más IR_TRIES envíos (uno perdido no tira el badge).
+constexpr uint8_t IR_ECHOES = 3;
+constexpr uint8_t IR_TRIES = 6;
+constexpr uint32_t IR_REPLY_MS = 1500; // Espera por eco (2 tramas cortas)
+} // namespace qa
+
+// ---------------------------------------------------------------------------
 // Sistema: eventos, planificador y depuración
 // ---------------------------------------------------------------------------
 namespace sys {

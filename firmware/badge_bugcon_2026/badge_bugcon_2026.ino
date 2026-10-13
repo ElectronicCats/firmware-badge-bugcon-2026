@@ -24,6 +24,8 @@
  *    y apps/album las anuncia.
  *  - Juegos (F7): apps/penalty, penales contra la CPU (F7.2), sobre el motor
  *    y las reglas de src/games/.
+ *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
+ *    comando USB `QA`; `QA GOLD` abre el badge dorado que devuelve los PING.
  *  - El puerto USB (services/usb_protocol, F2.9; Hardware CDC, D-06) atiende
  *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...);
  *    las imágenes que llegan las muestra apps/frame. Las demás líneas van a
@@ -49,6 +51,7 @@
 #include "src/apps/ir_share.h"
 #include "src/apps/menu.h"
 #include "src/apps/penalty.h"
+#include "src/apps/qa.h"
 #include "src/apps/wifi_setup.h"
 #include "src/config/badge_config.h"
 #include "src/core/event_bus.h"
@@ -110,7 +113,8 @@ const Module MODULES[] = {
 const app_manager::App *const APPS[] = {
     &home::APP,      &menu::APP,       &card_app::APP,     &album_app::APP,
     &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE, &about::APP,
-    &frame::APP,     &wifi_setup::APP, &penalty_app::APP,
+    &frame::APP,     &wifi_setup::APP, &penalty_app::APP,  &qa::APP,
+    &qa::GOLDEN,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
@@ -157,10 +161,17 @@ void setup() {
   if (!album_app::init()) {
     LOG_E(TAG, "no se pudo suscribir el aviso de especiales");
   }
+  if (!qa::init()) { // Después de bringup: se encadena a su observador IR
+    LOG_E(TAG, "no se pudo suscribir la app qa");
+  }
   // Se cierra sola y deja la raíz. Tras un deep sleep, el gafete ya está en
-  // la e-paper (F4.3).
+  // la e-paper (F4.3). A+B al encender: QA de producción (F12.3).
   if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
-    app_manager::push(boot::APP);
+    if (qa::bootCombo()) {
+      app_manager::open("qa");
+    } else {
+      app_manager::push(boot::APP);
+    }
   }
 
   // 4. Tareas periódicas (no bloqueantes).
@@ -175,6 +186,7 @@ void setup() {
   scheduler::add("wifi", wifi_config::update, cfg::wifi::POLL_PERIOD_MS);
   scheduler::add("power", power::update, cfg::power::POLL_PERIOD_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
+  scheduler::add("qa", qa::update, cfg::qa::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
   LOG_I(TAG, "consola de bring-up lista: escribe 'help'");
