@@ -24,6 +24,10 @@ namespace cfg {
 namespace fw {
 constexpr const char *NAME = "Badge BugCon 2026";
 constexpr const char *VERSION = "0.1.0";
+// Licencia y código fuente (GPL-3.0): se muestran en "Acerca de". El '\n'
+// parte la URL en dos líneas para que quepa en los 200 px del panel.
+constexpr const char *LICENSE = "Licencia GPL-3.0";
+constexpr const char *SOURCE = "github.com/ElectronicCats/\nbadge-bugcon-2026";
 } // namespace fw
 
 // ---------------------------------------------------------------------------

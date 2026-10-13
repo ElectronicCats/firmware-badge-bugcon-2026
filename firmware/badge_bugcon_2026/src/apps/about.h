@@ -1,6 +1,7 @@
 /**
  * @file about.h
- * @brief "Acerca de": nombre, versión del firmware y MAC del badge.
+ * @brief "Acerca de": nombre, versión del firmware, MAC del badge, licencia y
+ *        URL del código fuente.
  */
 #pragma once
 

@@ -31,6 +31,10 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
   fb.drawText(area.x, area.y, cfg::fw::NAME, font, Color::Black);
   fb.drawText(area.x, area.y + font.lineHeight, version, font, Color::Black);
   fb.drawText(area.x, area.y + 2 * font.lineHeight, mac, font, Color::Black);
+  fb.drawText(area.x, area.y + 4 * font.lineHeight, cfg::fw::LICENSE, font,
+              Color::Black);
+  fb.drawText(area.x, area.y + 5 * font.lineHeight, cfg::fw::SOURCE, font,
+              Color::Black);
   theme::drawSoftkeys(fb, area, nullptr, "Atrás");
 }
 
