@@ -93,6 +93,11 @@ bool onEvent(const Event &event) {
     menuArmed = false;
     return app_manager::open("menu");
   }
+  // El D-pad abre las luces de N1 (F9.2).
+  if (event.type == EventType::ButtonPressed &&
+      event.source <= static_cast<uint8_t>(Id::Right)) {
+    return app_manager::open("luces");
+  }
   return false;
 }
 

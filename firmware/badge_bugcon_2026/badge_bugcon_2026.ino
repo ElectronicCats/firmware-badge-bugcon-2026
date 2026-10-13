@@ -25,6 +25,8 @@
  *  - Retos de N3 (F9.1): services/challenge_engine verifica por hash la flag
  *    de `FLAG` (USB) y pega la estampa de la etapa; apps/challenges ("Retos"
  *    en el menú) muestra las etapas y sus pistas.
+ *  - N1 (F9.2): apps/lights, "Presiona cualquier botón" en el primer arranque
+ *    y con el D-pad desde el gafete: colores, ola, apagar y porra.
  *  - Secretos de N2 (F9.3): services/secrets pega su estampa especial con el
  *    código Konami, el comando oculto de la consola o el Morse de cabeza.
  *  - Juegos (F7): apps/penalty, penales contra la CPU (F7.2), sobre el motor
@@ -55,6 +57,7 @@
 #include "src/apps/frame.h"
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
+#include "src/apps/lights.h"
 #include "src/apps/menu.h"
 #include "src/apps/penalty.h"
 #include "src/apps/qa.h"
@@ -123,7 +126,7 @@ const app_manager::App *const APPS[] = {
     &home::APP,      &menu::APP,       &card_app::APP,     &album_app::APP,
     &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE, &about::APP,
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,  &qa::APP,
-    &qa::GOLDEN,     &challenges::APP,
+    &qa::GOLDEN,     &challenges::APP, &lights::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
@@ -174,11 +177,15 @@ void setup() {
     LOG_E(TAG, "no se pudo suscribir la app qa");
   }
   // Se cierra sola y deja la raíz. Tras un deep sleep, el gafete ya está en
-  // la e-paper (F4.3). A+B al encender: QA de producción (F12.3).
+  // la e-paper (F4.3). A+B al encender: QA de producción (F12.3). Hasta el
+  // primer botón (Debut), debajo queda "Presiona cualquier botón" (N1, F9.2).
   if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
     if (qa::bootCombo()) {
       app_manager::open("qa");
     } else {
+      if (!specials::owned(specials::Id::Debut)) {
+        app_manager::open("luces");
+      }
       app_manager::push(boot::APP);
     }
   }

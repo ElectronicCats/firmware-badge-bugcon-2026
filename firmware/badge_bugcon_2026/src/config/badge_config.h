@@ -464,6 +464,17 @@ constexpr uint32_t UPSIDE_CONFIRM_MS = 1000; // Sostenido antes del Morse
 } // namespace secrets
 
 // ---------------------------------------------------------------------------
+// N1, app de luces (F9.2, apps/lights)
+// ---------------------------------------------------------------------------
+namespace lights {
+constexpr uint32_t SHAKE_POLL_MS = 100; // Lectura del acelerómetro
+// Sacudida = |a| sobre SHAKE_MG (en reposo ~1000 mg; a ±2 g, el máximo es
+// ~3460). VERIFICAR en F1.2 con la PCB: caminar con el badge colgado no debe
+// llegar, una sacudida de la mano sí.
+constexpr int16_t SHAKE_MG = 1500;
+} // namespace lights
+
+// ---------------------------------------------------------------------------
 // App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y
 // rangos de cfg::bringup.
 // ---------------------------------------------------------------------------
