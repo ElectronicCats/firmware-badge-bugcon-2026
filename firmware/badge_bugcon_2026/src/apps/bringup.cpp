@@ -40,6 +40,7 @@
 #include "../services/identity.h"
 #include "../services/ir_link.h"
 #include "../services/power.h"
+#include "../services/secrets.h"
 #include "../services/specials.h"
 #include "../services/storage.h"
 #include "../services/usb_protocol.h"
@@ -99,6 +100,16 @@ constexpr leds::Color LED_COLORS[] = {
     {255, 0, 0}, {0, 255, 0}, {0, 0, 255}, WHITE};
 constexpr size_t LED_COLOR_STEPS = sizeof(LED_COLORS) / sizeof(LED_COLORS[0]);
 
+// Al abrir el puerto (N2, F9.3: la consola es parte de los secretos). Ninguna
+// línea empieza con OK/ERR: los clientes del protocolo la saltan como un log.
+constexpr const char *BANNER =
+    "\r\n"
+    "  _____\r\n"
+    " / ___ \\    Copa BugCon 2026\r\n"
+    "| (o o) |   %s v%s\r\n"
+    " \\_____/    Consola serie: escribe 'help'.\r\n"
+    "            No todo lo que hay está en la ayuda...\r\n";
+
 constexpr const char *HELP =
     "Bring-up por bloques (F1.1). Cada prueba termina con 'RESULT <bloque> "
     "PASS|FAIL'.\r\n"
@@ -111,6 +122,8 @@ constexpr const char *HELP =
     "s/n\r\n"
     "  led R G B [br]    color fijo (0-255) para medir consumo; 'led off'\r\n"
     "  acc               WHO_AM_I, |g| en reposo e INT1 al sacudir (5 s)\r\n"
+    "  acc sim <x> <y> <z>  lectura simulada en mg para quien lee el\r\n"
+    "                    acelerómetro (sin sensor); 'acc sim' la quita\r\n"
     "  i2c [addr]        escaneo del bus I2C; PASS si responde addr (sin "
     "addr:\r\n"
     "                    el LIS2DH)\r\n"
@@ -2764,7 +2777,7 @@ void handleLine(char *line) {
   }
 
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
-  // `card`, `album` e `ir`, el botón de `key`, `led off`, el texto de
+  // `card`, `album`, `ir` y `acc`, el botón de `key`, `led off`, el texto de
   // `card nick` y `qr`, `id` (lee sus argumentos: claves y nonces de 32
   // bits), `wifi` y el down|up de `key`.
   long numbers[MAX_ARGS] = {};
@@ -2781,7 +2794,7 @@ void handleLine(char *line) {
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
               strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
               strcmp(cmd, "album") == 0 || strcmp(cmd, "ir") == 0 ||
-              strcmp(cmd, "game") == 0 ||
+              strcmp(cmd, "game") == 0 || strcmp(cmd, "acc") == 0 ||
               (strcmp(cmd, "led") == 0 && argc == 2 &&
                strcmp(argv[1], "off") == 0)
           ? 2
@@ -2814,8 +2827,18 @@ void handleLine(char *line) {
                 arg(4, cfg::leds::DEFAULT_BRIGHTNESS));
   } else if (strcmp(cmd, "led") == 0) {
     startLeds();
-  } else if (strcmp(cmd, "acc") == 0) {
+  } else if (strcmp(cmd, "acc") == 0 && argc == 1) {
     startAccel();
+  } else if (strcmp(cmd, "acc") == 0 && strcmp(argv[1], "sim") == 0 &&
+             (argc == 2 || argc == 5)) {
+    const accelerometer::Sample sample = {
+        static_cast<int16_t>(constrain(arg(2, 0), -2000L, 2000L)),
+        static_cast<int16_t>(constrain(arg(3, 0), -2000L, 2000L)),
+        static_cast<int16_t>(constrain(arg(4, 0), -2000L, 2000L))};
+    accelerometer::simulate(argc == 5 ? &sample : nullptr);
+    Serial.printf("OK acc sim %s\r\n", argc == 5 ? "on" : "off");
+  } else if (strcmp(cmd, "acc") == 0) {
+    Serial.println("ERR uso: acc | acc sim [<x> <y> <z>]");
   } else if (strcmp(cmd, "i2c") == 0) {
     runI2cScan(constrain(arg(1, 0), 0L, 0x7FL));
   } else if (strcmp(cmd, "gfx") == 0) {
@@ -2876,6 +2899,13 @@ void handleLine(char *line) {
     runWifi(argc, argv);
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
+  } else if (strcasecmp(cmd, "golazo") == 0) {
+    // Comando oculto de N2 (services/secrets): no va en HELP. Funciona en un
+    // badge provisionado, como FLAG.
+    Serial.print("     o      ___\r\n"
+                 "    /|\\_ o|   |  ¡GOOOOL!\r\n"
+                 "    / \\    |___|\r\n");
+    Serial.printf("GOLAZO %s\r\n", album::resultName(secrets::hiddenCommand()));
   } else {
     Serial.printf("ERR comando desconocido '%s' (usa 'help')\r\n", cmd);
   }
@@ -2979,6 +3009,11 @@ bool init() {
 }
 
 void update() {
+  static bool host = false;
+  if (usb_protocol::hostConnected() && !host) {
+    Serial.printf(BANNER, cfg::fw::NAME, cfg::fw::VERSION);
+  }
+  host = usb_protocol::hostConnected();
   updateTest();
   // Sin pausa, la UI respondería a los mismos botones y pisaría los LEDs y la
   // pantalla de la prueba.
