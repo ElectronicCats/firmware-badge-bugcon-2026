@@ -37,7 +37,7 @@ firmware/
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
         │   ├── wifi_setup.h/.cpp     Editar desde el teléfono: Wi-Fi del badge, QR de la red/página y tiempo restante
-        │   └── about.h/.cpp          "Acerca de": nombre, versión y MAC
+        │   └── about.h/.cpp          "Acerca de": nombre, versión, MAC, licencia y URL
         ├── config/
         │   └── badge_config.h        Pines, direcciones I²C, tiempos y constantes
         ├── core/
@@ -977,7 +977,8 @@ Todas cubren Latin-1 completo (191 glifos). Las que nadie usa no ocupan flash
 app pasó de 423 KB a 460 KB (13 % de `app0`). La licencia OFL
 y el aviso de Terminus Font están en `src/gfx/fonts/LICENSE-OFL.txt` (al ser un
 subconjunto convertido, las fuentes no usan el nombre reservado "Terminus
-Font").
+Font"). Los avisos de todo el código de terceros del firmware están en
+`THIRD_PARTY.md`, en la raíz del repositorio.
 
 `tools/fontgen.py` (raíz del repositorio, solo biblioteca estándar de Python)
 lee PCF de X11 y PSF1/PSF2 de la consola de Linux; de las PSF recorta cada
