@@ -25,6 +25,8 @@
  *  - Retos de N3 (F9.1): services/challenge_engine verifica por hash la flag
  *    de `FLAG` (USB) y pega la estampa de la etapa; apps/challenges ("Retos"
  *    en el menú) muestra las etapas y sus pistas.
+ *  - Secretos de N2 (F9.3): services/secrets pega su estampa especial con el
+ *    código Konami, el comando oculto de la consola o el Morse de cabeza.
  *  - Juegos (F7): apps/penalty, penales contra la CPU (F7.2), sobre el motor
  *    y las reglas de src/games/.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
@@ -72,6 +74,7 @@
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
 #include "src/services/power.h"
+#include "src/services/secrets.h"
 #include "src/services/specials.h"
 #include "src/services/storage.h"
 #include "src/services/usb_protocol.h"
@@ -105,6 +108,8 @@ const Module MODULES[] = {
     {"album", album::init},
     // Especiales (F5.5): hitos con el álbum ya cargado.
     {"specials", specials::init},
+    // Secretos de N2 (F9.3): Konami, comando oculto y Morse de cabeza.
+    {"secrets", secrets::init},
     // AP + HTTP de configuración (F6.11): solo bajo demanda; el radio sigue
     // apagado.
     {"wifi_config", wifi_config::init},
@@ -191,6 +196,7 @@ void setup() {
   scheduler::add("power", power::update, cfg::power::POLL_PERIOD_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
   scheduler::add("qa", qa::update, cfg::qa::POLL_PERIOD_MS);
+  scheduler::add("secrets", secrets::update, cfg::secrets::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
   LOG_I(TAG, "consola de bring-up lista: escribe 'help'");

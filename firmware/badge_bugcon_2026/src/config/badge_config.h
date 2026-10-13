@@ -449,6 +449,21 @@ constexpr uint32_t FS_TEST_CYCLES = 100;
 } // namespace bringup
 
 // ---------------------------------------------------------------------------
+// Secretos de N2 (F9.3, services/secrets)
+// ---------------------------------------------------------------------------
+namespace secrets {
+constexpr uint32_t POLL_PERIOD_MS = 200; // Lectura del acelerómetro (10 Hz)
+// "De cabeza" = la gravedad en el eje UPSIDE_AXIS (0 = X, 1 = Y, 2 = Z) por
+// UPSIDE_SIGN baja de -UPSIDE_MG; se endereza al subir de -UPSIDE_MG / 2.
+// VERIFICAR en F1.2 con `acc` en la PCB colgada del lanyard: el eje que lee
+// ~+1000 mg con la pantalla derecha, con su signo.
+constexpr uint8_t UPSIDE_AXIS = 1;
+constexpr int8_t UPSIDE_SIGN = 1;
+constexpr int16_t UPSIDE_MG = 700;
+constexpr uint32_t UPSIDE_CONFIRM_MS = 1000; // Sostenido antes del Morse
+} // namespace secrets
+
+// ---------------------------------------------------------------------------
 // App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y
 // rangos de cfg::bringup.
 // ---------------------------------------------------------------------------
