@@ -27,6 +27,7 @@ firmware/
     └── src/                          arduino-cli compila src/ de forma recursiva
         ├── apps/
         │   ├── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
+        │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
@@ -61,7 +62,7 @@ firmware/
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -201,6 +202,27 @@ arrancar el firmware.
 > ESP32-S3. Si compilas a mano con `arduino-cli`, usa
 > `--build-property "build.defines=-DBADGE_LOG_LEVEL=4"`.
 
+## App qa de producción
+
+`src/apps/qa` guía al operador por cinco bloques, en la e-paper y por serie
+(una línea `RESULT` por bloque y una final):
+
+| Bloque | Prueba | Operador |
+|---|---|---|
+| `btn` | Los 7 botones presionados **y soltados** en 30 s (uno en corto nunca se suelta) | Presiona cada botón |
+| `led` | Rojo, verde y azul en los 6 LEDs, en ciclo | A = se ven bien, B = no |
+| `acc` | `WHO_AM_I` y configuración del LIS2DH | — |
+| `epd` | Reset del panel y tablero en un refresco completo cronometrado (300–4000 ms; fuera de rango = BUSY/RST defectuoso) | A = tablero completo, B = no |
+| `ir` | PINGs al badge dorado, que los devuelve: 3 ecos en ≤ 6 envíos | Apunta el badge al dorado |
+
+En la pantalla final A repite y B sale; B no sale a media prueba. No hay
+prueba de batería: el badge no mide VBAT (H-3).
+
+El **badge dorado** es un badge bueno con este mismo firmware y `QA GOLD`
+abierto (pantalla "Badge dorado" con los ecos devueltos; B sale). En el DevKit,
+con el puente IO18 → IO17 y `ir carrier 0`, un solo badge es el probado y el
+dorado: `QA GOLD` y luego `QA`.
+
 ## Consola de bring-up
 
 La consola de bring-up por bloques (`src/apps/bringup`) corre en paralelo con
@@ -269,6 +291,8 @@ hasta tener la respuesta.
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
 | `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
 | `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> ir=<n> apps=<app>:<ms>,…` | Energía (F4.7): tiempo en cada estado, sueños, refrescos de la e-paper, transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
+| `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción (F12.3); también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
+| `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -310,7 +334,7 @@ estampa no cambia.
   del HWCDC.
 - **Mayúsculas = protocolo:** una línea cuya primera palabra va toda en
   mayúsculas es del protocolo (`INFO`); las demás son de la consola (`info`).
-  Agregar un comando (`TIME`, `FLAG`, `QA`) es una línea en `COMMANDS[]`.
+  Agregar un comando (`TIME`, `FLAG`) es una línea en `COMMANDS[]`.
 - **Al abrir el puerto** el host espera ≥ 0.3 s (lo que llega antes se
   descarta, como en la consola) y deja **DTR en alto**: DTR bajo con RTS alto,
   aunque sea un instante, es la señal con la que esptool reinicia el ESP32-S3.
