@@ -77,6 +77,16 @@ bool show(const uint8_t *frame, bool full = false);
 /** true mientras hay un refresco en curso. */
 bool busy();
 
+/**
+ * Refrescos iniciados desde el encendido o un reset (sobreviven al deep sleep
+ * del badge; F4.7). Incluyen los de la consola.
+ */
+struct Stats {
+  uint32_t full;
+  uint32_t partial;
+};
+Stats stats();
+
 /** Vigila el fin del refresco. Registrar en el scheduler. */
 void update();
 

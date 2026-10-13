@@ -75,6 +75,8 @@ uint8_t onScreen[FRAME_BYTES];
 RTC_DATA_ATTR uint32_t panelCrc = 0;
 bool firstShow = true;
 
+RTC_DATA_ATTR Stats stats_ = {}; // F4.7: sobreviven al deep sleep
+
 uint32_t crcOf(const uint8_t *frame) {
   return esp_rom_crc32_le(0, frame, FRAME_BYTES);
 }
@@ -126,6 +128,7 @@ bool refresh(uint8_t sequence) {
   }
   refreshing = true;
   refreshStartMs = millis();
+  ++(sequence == UPDATE_FULL ? stats_.full : stats_.partial);
   return true;
 }
 
@@ -284,6 +287,8 @@ bool show(const uint8_t *frame, bool full) {
 }
 
 bool busy() { return refreshing; }
+
+Stats stats() { return stats_; }
 
 // Al terminar cada refresco el panel entra en deep sleep (F4.4). Despertarlo
 // (reset y configuración) le suma ~26 ms al siguiente show(), medido en el
