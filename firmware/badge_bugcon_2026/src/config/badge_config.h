@@ -473,8 +473,8 @@ constexpr size_t SERIAL_TX_BUFFER = 2048; // Cabe el log de arranque completo
 // su comando y alguna línea más.
 constexpr size_t SERIAL_RX_BUFFER = slots::BYTES + 2 * usb::MAX_LINE;
 constexpr size_t EVENT_QUEUE_LENGTH = 32;
-constexpr size_t MAX_SUBSCRIBERS = 24;
-constexpr size_t MAX_SCHEDULED_TASKS = 12;
+constexpr size_t MAX_SUBSCRIBERS = 32;
+constexpr size_t MAX_SCHEDULED_TASKS = 16;
 constexpr size_t EVENTS_PER_LOOP =
     8; // Eventos despachados por vuelta de loop()
 } // namespace sys
