@@ -72,6 +72,8 @@ using Observer = void (*)(const uint16_t *durations, size_t length,
                           ir_frame::Status status,
                           const ir_frame::Frame &frame);
 void setObserver(Observer observer);
+/** El observador actual, para encadenarse a él (app qa). */
+Observer observer();
 
 /** Transmite una trama suelta (PING); false si el IR está ocupado. */
 bool sendFrame(const ir_frame::Frame &frame);

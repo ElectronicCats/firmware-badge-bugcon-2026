@@ -45,7 +45,7 @@ bool transmitting_ = false;
 Sender txFrom = CONSOLE;
 bool portActive_ = false;
 uint32_t portUntil = 0;
-Observer observer = nullptr;
+Observer observer_ = nullptr;
 Stats counters = {};
 
 uint32_t randomWord() { return esp_random(); }
@@ -141,8 +141,8 @@ void onFrame(const Event &, void *) {
     ++counters.notBeam;
     break;
   }
-  if (observer != nullptr) {
-    observer(rxDurations, length, status, rxFrame);
+  if (observer_ != nullptr) {
+    observer_(rxDurations, length, status, rxFrame);
   }
   if (status != ir_frame::Status::Ok) {
     return;
@@ -245,7 +245,9 @@ Result result() { return mine.result(); }
 const ir_session::Peer &peer() { return mine.peer(); }
 uint32_t lastExchangeMs() { return mine.lastDurationMs(); }
 
-void setObserver(Observer value) { observer = value; }
+void setObserver(Observer value) { observer_ = value; }
+
+Observer observer() { return observer_; }
 
 bool sendFrame(const ir_frame::Frame &frame) {
   return !ir_transmitter::busy() && transmit(frame, CONSOLE);
