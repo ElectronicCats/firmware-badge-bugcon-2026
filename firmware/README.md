@@ -31,6 +31,7 @@ firmware/
         │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
+        │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por selección, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, teclado en pantalla, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
@@ -262,7 +263,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `info` / `sum` / `stop` | Chip, MAC, motivo del reinicio e `init()` de cada módulo / resumen / cancelar |
 | `btn` | Presionar los 7 botones en 30 s |
 | `led` · `led R G B [brillo]` · `led off` | Secuencia visual · color fijo para medir consumo (sin los límites de `led_fx`) |
-| `fx` · `fx <efecto> [brillo]` · `fx off` · `fx stat` | Demo de `led_fx` con confirmación visual · efecto en segundo plano (`wave`, `radar`, `goal`, `error`, `load`) · apagar · brillo, mA estimados y peor `update()` |
+| `fx` · `fx <efecto> [brillo]` · `fx off` · `fx stat` | Demo de `led_fx` con confirmación visual · efecto en segundo plano (`wave`, `radar`, `goal`, `error`, `load`, `fill`) · apagar · brillo, mA estimados, peor `update()` y color del LED 0 (`led0=rrggbb`, antes del brillo) |
 | `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
 | `acc sim <x> <y> <z>` · `acc sim` | Lectura simulada en mg para quien lee el acelerómetro (`accelerometer::read()`; el DevKit no tiene LIS2DH) · volver al sensor |
 | `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
@@ -705,6 +706,31 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   `BB26{dev-vestidor}` y `BB26{dev-tanda}`; F9.4 los cambia por los de las
   flags reales antes del RC.
 
+### N1, luces (`src/apps/lights`, F9.2)
+
+Para quien nunca ha visto el badge: "Presiona cualquier botón" y cada botón
+enciende los LEDs (meta: ≤ 30 s sin instrucciones).
+
+| Entrada | LEDs |
+|---|---|
+| D-pad | Los 6 del color de una selección (→/↓ la siguiente, ←/↑ la anterior) y su nombre en la pantalla; el primer toque enciende la de mi estampa (o Red Team) |
+| A | Ola de estadio (`Wave`) |
+| B | Apagar; B sostenido regresa al gafete, como en todas las apps |
+| Sacudir | Porra: el gol de `led_fx` (`Goal`), al cruzar |a| > `cfg::lights::SHAKE_MG` (1500 mg, leído cada 100 ms); otra hasta bajar de él |
+
+- **Dónde:** en el primer arranque queda debajo de la bienvenida mientras el
+  badge no tenga "Debut" (el primer botón, `services/specials`), así que el
+  asistente la ve al sacar el badge de la caja (la QA de la provisión no da
+  Debut). Después, el D-pad desde el gafete la abre.
+- **Pilas:** al salir apaga sus LEDs (`Fill`/`Wave`) y tras `IDLE_ROOT_MS`
+  (60 s) sin botones la UI regresa al gafete, así que no quedan encendidos.
+- **Colores** (orden de `card::teamName()`): Red Team rojo, Blue Team azul,
+  Purple Team morado, Hardware verde, AppSec naranja, OSINT amarillo, Forense
+  cian, Cripto blanco.
+- **Prueba sin sensor:** `acc sim 0 1200 1000` (|a| ≈ 1560 mg) es una
+  sacudida y `acc sim 0 0 1000`, reposo. `SHAKE_MG` es **VERIFICAR** en la
+  PCB: caminar con el badge colgado no debe llegar, una sacudida sí.
+
 ### Secretos de N2 (`src/services/secrets`, F9.3)
 
 Tres secretos para curiosos; cada uno pega su estampa especial
@@ -742,6 +768,7 @@ envía a la cadena los cuadros que cambian.
 | `Loading` | bucle | Los LEDs se encienden uno por uno en azul |
 | `Tap` | una vez (0.2 s) | Un LED se enciende y se desvanece: respuesta a un botón (`led_fx::tap(led, color)`) |
 | `Morse` | una vez | Un texto en Morse con los 6 LEDs en blanco (`led_fx::morse(texto)`, devuelve la duración; secreto de N2) |
+| `Fill` | fijo hasta `stop()` | Los 6 LEDs de un color (`led_fx::fill(color)`; luces de N1) |
 
 - **Brillo:** `setBrightness()` no pasa de `MAX_BRIGHTNESS` (64).
 - **Corriente:** si la estimación del cuadro (`CHANNEL_MA` por canal a 255)
@@ -806,7 +833,8 @@ Todas las funciones son opcionales.
   al pie la posición y el dorsal. Todo sale del área: probado en la PC a
   128×64, 250×122 y 122×250. A abre el menú **al soltarlo**, para que A+B (en
   cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
-  `app_manager::isHeld()` dice qué botones están presionados.
+  `app_manager::isHeld()` dice qué botones están presionados. El D-pad abre
+  las luces de N1 (ver [N1](#n1-luces-srcappslights-f92)).
 - **Álbum** (`apps/album`, "Álbum" en el menú):
   - *Portada:* "Álbum x/400" y una lista con Todas, cada selección con cuántas
     tengo, "Sin selección" (solo si hay), Especiales y al final "Código QR"
