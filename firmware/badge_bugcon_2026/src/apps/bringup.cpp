@@ -36,6 +36,7 @@
 #include "../sensors/accelerometer.h"
 #include "../services/album.h"
 #include "../services/card.h"
+#include "../services/challenge_engine.h"
 #include "../services/identity.h"
 #include "../services/ir_link.h"
 #include "../services/power.h"
@@ -205,6 +206,8 @@ constexpr const char *HELP =
     "  album clear       borra album.bin\r\n"
     "  album qr          texto del QR del álbum (F5.6), versión y "
     "corrección\r\n"
+    "  chal              retos de N3 (F9.1): estado de cada etapa; la flag\r\n"
+    "                    se prueba con FLAG <texto>\r\n"
     "  id                identidad (F5.1): provisión, dorsal, id de la clave, "
     "MAC\r\n"
     "                    y mi estampa firmada en hex\r\n"
@@ -2860,6 +2863,13 @@ void handleLine(char *line) {
     runCard(argc > 1 ? argv[1] : "", argc, arg(2, 0), text);
   } else if (strcmp(cmd, "album") == 0) {
     runAlbum(argc > 1 ? argv[1] : "", argc, numbers);
+  } else if (strcmp(cmd, "chal") == 0) {
+    Serial.print("CHAL");
+    for (size_t i = 0; i < challenge_engine::count(); ++i) {
+      Serial.printf(" %u=%s", static_cast<unsigned>(i + 1),
+                    challenge_engine::stateName(challenge_engine::state(i)));
+    }
+    Serial.print("\r\n");
   } else if (strcmp(cmd, "id") == 0) {
     runId(argc, argv);
   } else if (strcmp(cmd, "wifi") == 0) {
