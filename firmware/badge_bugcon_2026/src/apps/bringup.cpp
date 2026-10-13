@@ -171,9 +171,9 @@ constexpr const char *HELP =
     "  fs clean          borra los archivos de prueba\r\n"
     "  fx                demo de led_fx: ola, radar, gol, error y carga;\r\n"
     "                    confirmar con A/B o s/n\r\n"
-    "  fx <efecto> [br]  wave|radar|goal|error|load|meter en segundo plano; "
-    "'fx off'\r\n"
-    "  fx stat           efecto, brillo, mA estimados y peor update()\r\n"
+    "  fx <efecto> [br]  wave|radar|goal|error|load|meter|fill en segundo\r\n"
+    "                    plano; 'fx off'\r\n"
+    "  fx stat           efecto, brillo, mA estimados, peor update() y LED 0\r\n"
     "  ui                pila de apps, pantalla y tiempos de la UI (F2.5)\r\n"
     "  ui bat <0-100|-1> batería de la barra de estado (-1 = desconocida)\r\n"
     "  ui ir <0|1>       icono de puerto IR activo\r\n"
@@ -1604,11 +1604,12 @@ size_t fxStep = 0;
 void printFxStats() {
   const led_fx::Stats s = led_fx::stats();
   Serial.printf("FX efecto=%s brillo=%u cuadro=%u mA~%u cuadros=%lu "
-                "peor_update=%luus\r\n",
+                "peor_update=%luus led0=%02x%02x%02x\r\n",
                 led_fx::name(led_fx::current()), led_fx::brightness(),
                 s.frameBrightness, s.estimatedMa,
                 static_cast<unsigned long>(s.frames),
-                static_cast<unsigned long>(s.maxUpdateUs));
+                static_cast<unsigned long>(s.maxUpdateUs), s.led0.r, s.led0.g,
+                s.led0.b);
 }
 
 void playFxStep() {
