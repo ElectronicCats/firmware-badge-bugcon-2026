@@ -57,6 +57,7 @@ enum class State : uint8_t { Active, Idle, Sleep, Usb, Count };
 enum class Hold : uint8_t {
   Wifi, // SoftAP de configuración encendido (F6.11)
   Ir,   // Búsqueda o intercambio IR en curso (F3)
+  Qa,   // App qa o badge dorado (F12.3)
   Count
 };
 

@@ -33,7 +33,7 @@ constexpr const char *STATE_NAMES[] = {"ACTIVO", "REPOSO", "SUENO", "USB"};
 static_assert(sizeof(STATE_NAMES) / sizeof(STATE_NAMES[0]) ==
                   static_cast<size_t>(State::Count),
               "un nombre por estado");
-constexpr const char *HOLD_NAMES[] = {"wifi", "ir"};
+constexpr const char *HOLD_NAMES[] = {"wifi", "ir", "qa"};
 static_assert(sizeof(HOLD_NAMES) / sizeof(HOLD_NAMES[0]) ==
                   static_cast<size_t>(Hold::Count),
               "un nombre por hold");
