@@ -60,6 +60,10 @@ constexpr int8_t LED_DATA = 21;
 // Infrarrojo
 constexpr int8_t IR_RX = 17; // TSOP34436, salida activa en bajo
 constexpr int8_t IR_TX = 18; // Gate de Q3, activo en alto
+
+// USB nativo (Hardware CDC): D+ solo se lee, para despertar del light sleep
+// cuando llega un host (F4.6)
+constexpr int8_t USB_DP = 20;
 } // namespace pins
 
 // ---------------------------------------------------------------------------

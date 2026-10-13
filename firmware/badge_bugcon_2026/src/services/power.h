@@ -9,7 +9,8 @@
  *          pilas. Al desconectarse → ACTIVO. Un cargador sin datos no manda
  *          SOF: el badge se comporta como con pilas (limitación aceptada).
  *          Conectar el cable en deep sleep no lo despierta (hace falta un
- *          botón); en light sleep lo nota al siguiente timer (≤ 1 s).
+ *          botón); en light sleep despierta por D+ (IO20): el host reinicia
+ *          el bus y, si nadie contesta, deja de enumerarlo.
  *   ACTIVO hubo entrada en los últimos cfg::power::ACTIVE_MS, o alguien pidió
  *          holdAwake(). Entrada = botón, movimiento (INT1) o trama IR.
  *   REPOSO ACTIVE_MS sin entrada. Cualquier entrada → ACTIVO.

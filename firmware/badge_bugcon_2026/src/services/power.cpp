@@ -235,6 +235,9 @@ State decide(uint32_t now) {
 bool init() {
   lastInputAt = enteredAt = millis();
   lastPluggedAt = lastInputAt - cfg::power::USB_UNPLUG_MS; // Sin SOF aún
+  // Solo el buffer de entrada de D+ (despertar del light sleep); el pad sigue
+  // en manos del PHY USB.
+  gpio_input_enable(static_cast<gpio_num_t>(cfg::pins::USB_DP));
   // Arranca a 240 MHz (los init() y el despertar del deep sleep, más
   // rápidos) y sigue a CPU_MHZ (F4.4).
   if (!setCpuFrequencyMhz(cfg::power::CPU_MHZ)) {
@@ -330,6 +333,16 @@ bool lightSleep() {
                        digitalRead(pin) ? GPIO_INTR_LOW_LEVEL
                                         : GPIO_INTR_HIGH_LEVEL);
   }
+  // Un host que llega mientras duerme reinicia el bus (SE0: D+ en bajo); si
+  // nadie contesta en unos ms, deja de enumerarlo hasta que se reconecte el
+  // cable (F4.6). Sin SOF, D+ reposa en alto (pull-up del PHY). Con
+  // `pwr usb 1` no: los SOF lo despertarían cada ms.
+  const uint32_t savedDp = GPIO.pin[cfg::pins::USB_DP].val;
+  if (!sleepOnUsb) {
+    gpio_wakeup_enable(static_cast<gpio_num_t>(cfg::pins::USB_DP),
+                       digitalRead(cfg::pins::USB_DP) ? GPIO_INTR_LOW_LEVEL
+                                                      : GPIO_INTR_HIGH_LEVEL);
+  }
   esp_sleep_enable_gpio_wakeup();
   esp_sleep_enable_timer_wakeup(cfg::power::LIGHT_SLEEP_MAX_MS * 1000ULL);
   if (testPin >= 0 && !testForced) {
@@ -347,6 +360,7 @@ bool lightSleep() {
   for (size_t i = 0; i < WAKE_PIN_COUNT; ++i) {
     GPIO.pin[WAKE_PINS[i]].val = saved[i];
   }
+  GPIO.pin[cfg::pins::USB_DP].val = savedDp;
   ++sleepStats_.sleeps;
   sleepStats_.sleptMs += woke - now;
   if (rejected || esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_GPIO)) {
