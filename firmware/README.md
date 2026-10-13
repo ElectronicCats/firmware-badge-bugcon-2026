@@ -223,6 +223,27 @@ abierto (pantalla "Badge dorado" con los ecos devueltos; B sale). En el DevKit,
 con el puente IO18 → IO17 y `ir carrier 0`, un solo badge es el probado y el
 dorado: `QA GOLD` y luego `QA`.
 
+Los botones de la QA no dan la especial "Debut" (primer botón del asistente).
+
+### Línea de provisión
+
+`tools/provision.py` hace todo con un badge conectado: lee la MAC (esptool),
+asigna el dorsal (el que ya tenga esa MAC en el CSV o el menor libre de
+1..400), graba el `merged.bin` de `firmware/build/` hasta el final de la app y
+borra `littlefs` (~23 s; los 8 MB completos tardan ~90 s), escribe
+`K_dev = HMAC-SHA256(K_master, MAC || dorsal)` en NVS con `id prov`, lo
+confirma con `id`, corre `QA` y anota el resultado en `provision.csv`
+(`no,mac,fecha,puerto,resultado,segundos,detalle`, que también lee
+`verify_album.py --macs`). Con PASS reinicia el badge; con FAIL deja el FAIL
+en pantalla.
+
+```bash
+./tools/provision.py -p /dev/ttyACM0 --master <K_master hex>
+# Varios puertos: una instancia por puerto con el mismo CSV
+# --no 17 fija el dorsal · --no-flash solo provisiona y corre la QA
+# DevKit: --before "ir carrier 0" --before "QA GOLD"
+```
+
 ## Consola de bring-up
 
 La consola de bring-up por bloques (`src/apps/bringup`) corre en paralelo con
