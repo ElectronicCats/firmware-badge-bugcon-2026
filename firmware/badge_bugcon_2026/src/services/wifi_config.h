@@ -10,8 +10,8 @@
  * IDLE_TIMEOUT_MS sin peticiones. Nunca hay modo estación. Quien lo abre y
  * muestra la red (QR, texto, tiempo restante) es la app de F6.13.
  *
- * Rutas (en 192.168.4.1:80); solo la estampa, nunca K_dev, la identidad, el
- * álbum ni la consola (§3.3):
+ * Rutas (en cfg::wifi::ADDRESS = 4.3.2.1, puerto 80); solo la estampa, nunca
+ * K_dev, la identidad, el álbum ni la consola (§3.3):
  *
  *   GET  /       -> la página del teléfono (wifi_page.h, gzip; F6.12)
  *   GET  /card   -> 64 B: mi estampa firmada (card::Card, little endian)
@@ -20,6 +20,12 @@
  *                   o "ERR <motivo>" (400) con los motivos de CARD
  *                   (card::editReason) o "badsize" si el cuerpo no mide 48 B.
  *   "ERR busy" (503): el loop no atendió la petición en JOB_TIMEOUT_MS.
+ *   Cualquier otra ruta -> 302 a http://4.3.2.1/ (portal cautivo).
+ *
+ * Portal cautivo (D-17, D-18): un DNS en el puerto 53 (captive_dns.h)
+ * resuelve todo nombre a la IP del AP; las sondas de conectividad del
+ * teléfono reciben la redirección y el sistema abre la página solo, sin que
+ * el usuario escriba la IP. El QR y el texto de la URL quedan de respaldo.
  *
  * El avatar por Wi-Fi depende de D-20 (sería otra ruta a card::setAvatar).
  *

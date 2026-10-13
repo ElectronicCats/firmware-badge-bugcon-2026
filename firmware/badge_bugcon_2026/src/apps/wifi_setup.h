@@ -11,8 +11,8 @@
  *    los SAVED_LINGER_MS).
  *  - QR (D-18, propuesta): sin teléfono, el de unirse a la red
  *    (`WIFI:T:WPA;S:<ssid>;P:<contraseña>;;`, lo leen las cámaras de Android
- *    e iOS); con el teléfono unido, el de la página (`http://192.168.4.1/`),
- *    porque sin portal cautivo (D-17) el teléfono no la abre solo.
+ *    e iOS); con el teléfono unido, el de la página (`http://4.3.2.1/`), de
+ *    respaldo: con el portal cautivo (D-17) el teléfono la abre solo.
  *  - A la derecha, en texto: SSID, contraseña, IP y el tiempo restante (en
  *    pasos de cfg::wifi::COUNTDOWN_STEP_MS para no refrescar la e-paper cada
  *    segundo).

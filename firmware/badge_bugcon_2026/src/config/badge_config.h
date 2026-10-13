@@ -337,9 +337,12 @@ constexpr int STATIC_TX_BUFFERS = 4;  // 1..64 (core: 8)
 constexpr int MGMT_SHORT_BUFFERS = 8; // 6..32 (core: 32)
 constexpr bool AMPDU = false;         // core: RX y TX
 constexpr uint32_t POLL_PERIOD_MS = 10;
-// IP del AP (la de omisión de esp_netif), en el texto y el QR de la página
-// (apps/wifi_setup, F6.13).
-constexpr const char *ADDRESS = "192.168.4.1";
+// IP del AP (red /24), en el texto y el QR de la página (apps/wifi_setup,
+// F6.13). Pública a propósito, no la 192.168.4.1 de omisión: Android (11+)
+// marca "sin Internet" sin mandar su sonda HTTP si el DNS le da una IP
+// privada, y entonces no abre el portal cautivo (visto en un Galaxy S24+). El
+// teléfono no sale a esa red: la ve como su subred local.
+constexpr const char *ADDRESS = "4.3.2.1";
 // El tiempo restante en pantalla avanza en pasos de este tamaño: cada cambio
 // es un refresco de la e-paper.
 constexpr uint32_t COUNTDOWN_STEP_MS = 10000;

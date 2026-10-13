@@ -11,10 +11,12 @@
 #include <esp_http_server.h>
 #include <esp_netif.h>
 #include <esp_wifi.h>
+#include <lwip/sockets.h>
 #include <string.h>
 
 #include "../config/badge_config.h"
 #include "../utils/log.h"
+#include "captive_dns.h"
 #include "card.h"
 #include "identity.h"
 #include "power.h"
@@ -36,6 +38,8 @@ card::Edit jobResult = card::Edit::Ok;
 
 esp_netif_t *netif = nullptr;
 httpd_handle_t server = nullptr;
+int dnsSocket = -1;
+uint8_t apIp[4] = {}; // Lo que responde el DNS del portal cautivo
 char ssidText[sizeof(wifi_ap_config_t::ssid) + 1] = "";
 char passwordText[cfg::wifi::PASSWORD_LENGTH + 1] = "";
 std::atomic<uint32_t> lastRequestAt{0};
@@ -101,6 +105,32 @@ void serveJob() {
   xSemaphoreGive(jobDone);
 }
 
+// Diagnóstico del portal (BADGE_LOG_LEVEL=4): qué pide el teléfono al unirse.
+void logRequest(httpd_req_t *req, int status) {
+#if BADGE_LOG_LEVEL >= BADGE_LOG_DEBUG
+  char host[64] = "-";
+  httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+  LOG_D(TAG, "HTTP %d %s%s", status, host, req->uri);
+#endif
+}
+
+void logQuery(const uint8_t *packet, size_t length) {
+#if BADGE_LOG_LEVEL >= BADGE_LOG_DEBUG
+  char name[96] = "";
+  size_t used = 0;
+  size_t at = 12;
+  while (at < length && packet[at] != 0 && packet[at] < 64 &&
+         at + 1 + packet[at] <= length && used < sizeof(name) - 1) {
+    used += snprintf(name + used, sizeof(name) - used, "%.*s.", packet[at],
+                     reinterpret_cast<const char *>(packet + at + 1));
+    at += 1 + packet[at];
+  }
+  const unsigned type =
+      at + 3 <= length ? (packet[at + 1] << 8) | packet[at + 2] : 0;
+  LOG_D(TAG, "DNS %s tipo %u", name, type);
+#endif
+}
+
 esp_err_t sendText(httpd_req_t *req, const char *status, const char *text) {
   httpd_resp_set_status(req, status);
   httpd_resp_set_type(req, "text/plain");
@@ -110,6 +140,7 @@ esp_err_t sendText(httpd_req_t *req, const char *status, const char *text) {
 
 esp_err_t getPage(httpd_req_t *req) {
   lastRequestAt = millis();
+  logRequest(req, 200);
   httpd_resp_set_type(req, "text/html");
   httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
   return httpd_resp_send(req, reinterpret_cast<const char *>(wifi_page::GZ),
@@ -152,6 +183,21 @@ esp_err_t postCard(httpd_req_t *req) {
   return sendText(req, "400 Bad Request", reply);
 }
 
+// Portal cautivo (D-17): con el DNS de abajo, las sondas de conectividad del
+// teléfono llegan aquí con rutas que no existen (/generate_204,
+// /hotspot-detect.html…); la redirección le dice que hay que "iniciar
+// sesión" y abre la página sola. No cuenta como actividad: el teléfono sondea
+// solo, sin que nadie esté en la página.
+esp_err_t redirect(httpd_req_t *req, httpd_err_code_t) {
+  logRequest(req, 302);
+  char url[24];
+  snprintf(url, sizeof(url), "http://%s/", cfg::wifi::ADDRESS);
+  httpd_resp_set_status(req, "302 Found");
+  httpd_resp_set_hdr(req, "Location", url);
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_send(req, nullptr, 0);
+}
+
 const httpd_uri_t ROUTES[] = {
     {"/", HTTP_GET, getPage, nullptr},
     {"/card", HTTP_GET, getCard, nullptr},
@@ -169,6 +215,22 @@ bool startRadio() {
     }
   }
   netif = esp_netif_create_default_wifi_ap();
+  // IP del AP (cfg::wifi::ADDRESS); el DHCP da direcciones de esa /24 y la
+  // anuncia como DNS y router.
+  esp_netif_ip_info_t ip = {};
+  esp_netif_set_ip4_addr(&ip.netmask, 255, 255, 255, 0);
+  if (netif == nullptr ||
+      esp_netif_str_to_ip4(cfg::wifi::ADDRESS, &ip.ip) != ESP_OK) {
+    return false;
+  }
+  ip.gw = ip.ip;
+  // Parar el DHCP para cambiar la IP; start() lo deja listo y arranca con el
+  // AP (si se queda parado, esp_wifi_start() ya no lo levanta).
+  esp_netif_dhcps_stop(netif);
+  if (esp_netif_set_ip_info(netif, &ip) != ESP_OK ||
+      esp_netif_dhcps_start(netif) != ESP_OK) {
+    return false;
+  }
   wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
   init.static_rx_buf_num = cfg::wifi::STATIC_RX_BUFFERS;
   init.static_tx_buf_num = cfg::wifi::STATIC_TX_BUFFERS;
@@ -204,7 +266,42 @@ bool startServer() {
       return false;
     }
   }
-  return true;
+  return httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, redirect) ==
+         ESP_OK;
+}
+
+bool startDns() {
+  esp_netif_ip_info_t info = {};
+  if (esp_netif_get_ip_info(netif, &info) != ESP_OK) {
+    return false;
+  }
+  memcpy(apIp, &info.ip.addr, sizeof(apIp)); // Ya en orden de red
+  dnsSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  sockaddr_in addr = {};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(captive_dns::PORT);
+  addr.sin_addr.s_addr = htonl(INADDR_ANY);
+  return dnsSocket >= 0 && bind(dnsSocket, reinterpret_cast<sockaddr *>(&addr),
+                                sizeof(addr)) == 0;
+}
+
+// En el loop, sin bloquear: un refresco de la e-paper retrasa las respuestas
+// (lwIP guarda las consultas) y el teléfono reintenta en ~1 s.
+void serveDns() {
+  uint8_t packet[captive_dns::MAX_PACKET];
+  sockaddr_in from = {};
+  socklen_t fromLength = sizeof(from);
+  int n;
+  while ((n = recvfrom(dnsSocket, packet, sizeof(packet), MSG_DONTWAIT,
+                       reinterpret_cast<sockaddr *>(&from), &fromLength)) > 0) {
+    logQuery(packet, n);
+    const size_t length = captive_dns::reply(packet, n, sizeof(packet), apIp);
+    if (length > 0) {
+      sendto(dnsSocket, packet, length, 0, reinterpret_cast<sockaddr *>(&from),
+             fromLength);
+    }
+    fromLength = sizeof(from);
+  }
 }
 
 } // namespace
@@ -226,8 +323,8 @@ bool start() {
   closing = false;
   savedCount = 0;
   lastRequestAt = millis();
-  if (!startRadio() || !startServer()) {
-    LOG_E(TAG, "no se pudo levantar el AP o el servidor HTTP");
+  if (!startRadio() || !startServer() || !startDns()) {
+    LOG_E(TAG, "no se pudo levantar el AP, el servidor HTTP o el DNS");
     stop();
     return false;
   }
@@ -245,6 +342,10 @@ void stop() {
     // aquí, así que no la atiende y la cancela).
     httpd_stop(server);
     server = nullptr;
+  }
+  if (dnsSocket >= 0) {
+    close(dnsSocket);
+    dnsSocket = -1;
   }
   esp_wifi_stop(); // Fallan sin daño si el radio no llegó a iniciarse
   esp_wifi_deinit();
@@ -292,6 +393,7 @@ void update() {
     return;
   }
   serveJob();
+  serveDns();
   if (remainingMs() == 0) {
     LOG_I(TAG, "%s", closing ? "estampa guardada" : "sin peticiones");
     stop();
