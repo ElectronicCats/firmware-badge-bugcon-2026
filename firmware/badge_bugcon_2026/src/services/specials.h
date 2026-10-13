@@ -12,7 +12,7 @@
  *   arrancar y con cada cambio del álbum (AlbumChanged); Debut, con el primer
  *   botón (N1, F9). Las demás las da quien detecta el logro con award():
  *   Guante de Oro (penales, F7.2), los secretos de N2 (F9.3) y los retos de
- *   N3 (F9.4).
+ *   N3 (services/challenge_engine, F9.1).
  * - Firma: con mi clave, como mi estampa (identity::signCard). Una especial
  *   no tiene a quién pedirle token: la firma con K_dev es la prueba de que la
  *   generó mi badge, y como la clave es por badge, no sirve en el álbum de
