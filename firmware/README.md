@@ -61,7 +61,7 @@ firmware/
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -268,6 +268,7 @@ hasta tener la respuesta.
 | `CARD` + 48 B | `OK` | Campos editables de mi estampa; el badge la firma |
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
 | `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
+| `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> ir=<n> apps=<app>:<ms>,…` | Energía (F4.7): tiempo en cada estado, sueños, refrescos de la e-paper, transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -389,7 +390,7 @@ queda para la actualización post-evento.
 `upload <n> <imagen.pbm|.bin>`, `show <n>`, `read <n> -o <archivo>`, `clr`,
 `dbg`, `nick "<texto>"`, `card [--nick --team --pos --stats a,b,c,d
 --handle]` (cambia solo los campos indicados), `avatar <96x96.pbm|.bin>`,
-`album -o <archivo>` (`.json` = el de "Guardar .json") y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo
+`album -o <archivo>` (`.json` = el de "Guardar .json"), `pwr` y `raw "<línea>"`. Las imágenes PBM (P4) deben medir lo
 que dice `panel`. `tools/verify_album.py` verifica una exportación
 (`album.bin`, el `.json` de "Guardar .json" o `-p <puerto>`) con `K_master` (`--master`; sin él,
 `DEV_MASTER` si el badge no está provisionado) y la MAC de cada dorsal

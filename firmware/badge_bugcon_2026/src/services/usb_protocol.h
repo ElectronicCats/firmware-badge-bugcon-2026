@@ -29,6 +29,10 @@
  *   CARD + 48 B      -> OK          campos editables de mi estampa (F5.7)
  *   AVTR + A B       -> OK          avatar (F5.7)
  *   ALBM             -> OK <bytes>\r\n + bytes   álbum con tokens (F5.7)
+ *   PWR              -> OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms>
+ *                       USB=<ms> ligero=<n> dormido=<ms> profundo=<n>
+ *                       completos=<n> parciales=<n> ir=<n>
+ *                       apps=<app>:<ms>,<app>:<ms>,...   energía (F4.7)
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle
@@ -62,6 +66,15 @@
  *   12  count         u16, entradas que siguen
  *   14  reservado     2 B en ceros
  *   16  mi estampa    64 B firmada; su badge_no es el receptor de los tokens
+ *
+ * PWR: contadores desde el encendido o un reset; sobreviven al deep sleep
+ * (cuyo tiempo cuenta como SUENO). <e> = ACTIVO | REPOSO | SUENO | USB (con
+ * el puerto abierto, siempre USB). ligero/dormido = light sleeps y ms
+ * dormido en ellos (dentro de REPOSO y SUENO); profundo = deep sleeps;
+ * completos/parciales = refrescos de la e-paper; ir = transmisiones IR de
+ * cualquier protocolo; apps = ms con cada app de APPS[] arriba (en ese orden;
+ * incluye el light sleep, no el deep sleep). Con la corriente medida de cada
+ * estado, refresco y app (F1.3) da el consumo (F4.5, F4.8).
  *
  * Las líneas cuya primera palabra va toda en MAYÚSCULAS son del protocolo (las
  * que no existen responden ERR badcmd); las demás van a la consola de

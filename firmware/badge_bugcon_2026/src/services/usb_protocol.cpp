@@ -11,10 +11,13 @@
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
 #include "../peripherals/epaper.h"
+#include "../peripherals/ir_transmitter.h"
+#include "../ui/app_manager.h"
 #include "../utils/log.h"
 #include "album.h"
 #include "card.h"
 #include "identity.h"
+#include "power.h"
 #include "slots.h"
 
 // D-06 / F2.10: el protocolo y hostConnected() suponen el Hardware CDC con
@@ -219,6 +222,33 @@ void runAlbum(const char *) {
   }
 }
 
+// Instrumentación de energía (F4.7). Una sola línea, ~300 B con 11 apps: cabe
+// en la cola TX (cfg::sys::SERIAL_TX_BUFFER).
+void runPower(const char *) {
+  Serial.printf("OK estado=%s", power::stateName(power::state()));
+  for (uint8_t i = 0; i < static_cast<uint8_t>(power::State::Count); ++i) {
+    const auto state = static_cast<power::State>(i);
+    Serial.printf(" %s=%lu", power::stateName(state),
+                  static_cast<unsigned long>(power::timeInMs(state)));
+  }
+  const power::SleepStats sleep = power::sleepStats();
+  const epaper::Stats epd = epaper::stats();
+  Serial.printf(" ligero=%lu dormido=%lu profundo=%lu completos=%lu "
+                "parciales=%lu ir=%lu apps=",
+                static_cast<unsigned long>(sleep.sleeps),
+                static_cast<unsigned long>(sleep.sleptMs),
+                static_cast<unsigned long>(sleep.deepSleeps),
+                static_cast<unsigned long>(epd.full),
+                static_cast<unsigned long>(epd.partial),
+                static_cast<unsigned long>(ir_transmitter::sent()));
+  for (size_t i = 0; i < app_manager::appCount(); ++i) {
+    const app_manager::AppTime app = app_manager::appTime(i);
+    Serial.printf("%s%s:%lu", i > 0 ? "," : "", app.name,
+                  static_cast<unsigned long>(app.ms));
+  }
+  Serial.print("\r\n");
+}
+
 enum class Arg : uint8_t {
   None, // Sin argumentos
   Slot, // Un número de slot (validado antes de run)
@@ -237,6 +267,7 @@ const Command COMMANDS[] = {
     {"CLR", Arg::None, runClear},   {"DBG", Arg::None, runDebug},
     {"NICK", Arg::Text, runNick},   {"CARD", Arg::None, runCard},
     {"AVTR", Arg::None, runAvatar}, {"ALBM", Arg::None, runAlbum},
+    {"PWR", Arg::None, runPower},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.
