@@ -36,6 +36,7 @@ enum class Effect : uint8_t {
   Loading, // Carga: los LEDs se encienden uno por uno en azul (bucle)
   Tap,     // Destello de un LED que se apaga en 200 ms (una vez; ver tap())
   Meter,   // Medidor de potencia de los juegos (fijo hasta stop(); ver meter())
+  Morse,   // Un texto en Morse con los 6 LEDs en blanco (una vez; ver morse())
   Count
 };
 
@@ -60,6 +61,14 @@ void tap(uint8_t index, leds::Color color);
  * play(Meter) repite el último nivel.
  */
 void meter(uint8_t level);
+
+/**
+ * Parpadea `text` en Morse (A–Z; cualquier otro carácter es un espacio entre
+ * palabras), un punto = cfg::leds::MORSE_UNIT_MS. Guarda el puntero: `text`
+ * debe vivir mientras dure. play(Morse) repite el último texto (al arrancar,
+ * ninguno). @return duración en ms, con la pausa final entre letras.
+ */
+uint32_t morse(const char *text);
 
 /** Detiene el efecto y apaga los LEDs. */
 void stop();

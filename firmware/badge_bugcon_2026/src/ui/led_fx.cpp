@@ -35,8 +35,8 @@ static_assert(sizeof(METER_COLORS) / sizeof(METER_COLORS[0]) == N,
               "un color por LED");
 constexpr Color TRICOLOR[] = {GREEN, WHITE, RED};
 
-constexpr const char *NAMES[] = {"off",   "wave", "radar", "goal",
-                                 "error", "load", "tap",   "meter"};
+constexpr const char *NAMES[] = {"off",  "wave", "radar", "goal", "error",
+                                 "load", "tap",  "meter", "morse"};
 static_assert(sizeof(NAMES) / sizeof(NAMES[0]) ==
                   static_cast<size_t>(Effect::Count),
               "un nombre por efecto");
@@ -60,6 +60,35 @@ uint8_t userBrightness = cfg::leds::DEFAULT_BRIGHTNESS;
 uint8_t tapLed = 0;
 Color tapColor = WHITE;
 uint8_t meterLevel = 0;
+const char *morseText = "";
+
+// Morse internacional de A a Z: '.' = punto, '-' = raya.
+constexpr const char *MORSE[26] = {
+    ".-",   "-...", "-.-.", "-..",  ".",   "..-.", "--.",  "....", "..",
+    ".---", "-.-",  ".-..", "--",   "-.",  "---",  ".--.", "--.-", ".-.",
+    "...",  "-",    "..-",  "...-", ".--", "-..-", "-.--", "--.."};
+
+// Recorre `text` en unidades: punto 1, raya 3, 1 entre símbolos, 3 entre
+// letras y 7 entre palabras. `on` = la unidad `at` cae en un punto o raya.
+// Devuelve el total de unidades.
+uint32_t morseWalk(const char *text, uint32_t at, bool &on) {
+  uint32_t unit = 0;
+  on = false;
+  for (const char *c = text; *c != '\0'; ++c) {
+    const char letter = toupper(*c);
+    if (letter < 'A' || letter > 'Z') {
+      unit += 4; // 3 de la letra anterior + 4 = 7
+      continue;
+    }
+    for (const char *s = MORSE[letter - 'A']; *s != '\0'; ++s) {
+      const uint32_t length = *s == '-' ? 3 : 1;
+      on |= at >= unit && at < unit + length;
+      unit += length + 1;
+    }
+    unit += 2; // 1 del último símbolo + 2 = 3
+  }
+  return unit;
+}
 
 Color shown[N] = {};
 uint8_t shownBrightness = 0;
@@ -148,6 +177,19 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
     }
     return true;
   }
+  case Effect::Morse: {
+    bool on = false;
+    const uint32_t unit = t / cfg::leds::MORSE_UNIT_MS;
+    if (unit >= morseWalk(morseText, unit, on)) {
+      return false;
+    }
+    if (on) {
+      for (Color &pixel : out) {
+        pixel = WHITE;
+      }
+    }
+    return true;
+  }
   default:
     return false;
   }
@@ -202,6 +244,13 @@ void meter(uint8_t level) {
   }
   meterLevel = level;
   update(); // Solo envía si el cuadro cambió
+}
+
+uint32_t morse(const char *text) {
+  morseText = text;
+  play(Effect::Morse);
+  bool on = false;
+  return morseWalk(text, 0, on) * cfg::leds::MORSE_UNIT_MS;
 }
 
 void stop() {

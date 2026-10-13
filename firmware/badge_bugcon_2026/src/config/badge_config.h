@@ -152,7 +152,8 @@ constexpr uint16_t CHANNEL_MA = 12;
 // Presupuesto de los LEDs encendidos (+5–15 mA de la tabla de F4): led_fx baja
 // el brillo del cuadro si la estimación lo rebasa.
 constexpr uint16_t MAX_CURRENT_MA = 15;
-constexpr uint32_t FX_FRAME_MS = 20; // 50 cuadros/s
+constexpr uint32_t FX_FRAME_MS = 20;    // 50 cuadros/s
+constexpr uint32_t MORSE_UNIT_MS = 150; // Un punto de led_fx::morse()
 } // namespace leds
 
 // ---------------------------------------------------------------------------
