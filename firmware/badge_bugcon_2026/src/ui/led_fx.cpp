@@ -36,7 +36,7 @@ static_assert(sizeof(METER_COLORS) / sizeof(METER_COLORS[0]) == N,
 constexpr Color TRICOLOR[] = {GREEN, WHITE, RED};
 
 constexpr const char *NAMES[] = {"off",  "wave", "radar", "goal", "error",
-                                 "load", "tap",  "meter", "morse"};
+                                 "load", "tap",  "meter", "morse", "fill"};
 static_assert(sizeof(NAMES) / sizeof(NAMES[0]) ==
                   static_cast<size_t>(Effect::Count),
               "un nombre por efecto");
@@ -61,6 +61,7 @@ uint8_t tapLed = 0;
 Color tapColor = WHITE;
 uint8_t meterLevel = 0;
 const char *morseText = "";
+Color fillColor = WHITE;
 
 // Morse internacional de A a Z: '.' = punto, '-' = raya.
 constexpr const char *MORSE[26] = {
@@ -190,6 +191,11 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
     }
     return true;
   }
+  case Effect::Fill:
+    for (Color &pixel : out) {
+      pixel = fillColor;
+    }
+    return true;
   default:
     return false;
   }
@@ -253,12 +259,18 @@ uint32_t morse(const char *text) {
   return morseWalk(text, 0, on) * cfg::leds::MORSE_UNIT_MS;
 }
 
+void fill(Color color) {
+  fillColor = color;
+  play(Effect::Fill);
+}
+
 void stop() {
   effect = Effect::None;
   leds::clear();
   leds::show();
   memset(shown, 0, sizeof(shown));
   counters.estimatedMa = 0;
+  counters.led0 = OFF;
 }
 
 Effect current() { return effect; }
@@ -297,6 +309,7 @@ void update() {
     ++counters.frames;
     counters.estimatedMa = estimatedMa;
     counters.frameBrightness = level;
+    counters.led0 = frame[0];
   }
   counters.maxUpdateUs =
       max(counters.maxUpdateUs, static_cast<uint32_t>(micros() - begin));

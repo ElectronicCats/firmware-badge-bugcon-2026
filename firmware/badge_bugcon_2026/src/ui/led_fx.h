@@ -37,6 +37,7 @@ enum class Effect : uint8_t {
   Tap,     // Destello de un LED que se apaga en 200 ms (una vez; ver tap())
   Meter,   // Medidor de potencia de los juegos (fijo hasta stop(); ver meter())
   Morse,   // Un texto en Morse con los 6 LEDs en blanco (una vez; ver morse())
+  Fill,    // Los 6 LEDs de un color fijo (hasta stop(); ver fill())
   Count
 };
 
@@ -70,6 +71,13 @@ void meter(uint8_t level);
  */
 uint32_t morse(const char *text);
 
+/**
+ * Los 6 LEDs de `color` (N1, F9.2), con los límites de brillo y corriente.
+ * Queda hasta stop() u otro play(); play(Fill) repite el último color (al
+ * arrancar, blanco).
+ */
+void fill(leds::Color color);
+
 /** Detiene el efecto y apaga los LEDs. */
 void stop();
 
@@ -86,6 +94,7 @@ struct Stats {
   uint16_t estimatedMa; // Corriente estimada del último cuadro
   // Brillo del último cuadro tras el límite de corriente
   uint8_t frameBrightness;
+  leds::Color led0; // Color del LED 0 en el último cuadro, antes del brillo
 };
 Stats stats();
 
