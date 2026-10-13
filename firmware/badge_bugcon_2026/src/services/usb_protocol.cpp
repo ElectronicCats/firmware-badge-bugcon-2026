@@ -16,6 +16,7 @@
 #include "../utils/log.h"
 #include "album.h"
 #include "card.h"
+#include "challenge_engine.h"
 #include "identity.h"
 #include "power.h"
 #include "slots.h"
@@ -270,6 +271,26 @@ void runQa(const char *arg) {
   }
 }
 
+// Retos de N3 (F9.1): la flag se verifica por su hash en el badge. OK trae
+// la etapa superada (también si ya la tenía).
+void runFlag(const char *arg) {
+  size_t stage = 0;
+  switch (challenge_engine::submit(arg, stage)) {
+  case challenge_engine::Result::Solved:
+    Serial.printf("OK %u\r\n", static_cast<unsigned>(stage + 1));
+    break;
+  case challenge_engine::Result::Wrong:
+    replyErr("wrong");
+    break;
+  case challenge_engine::Result::Locked:
+    replyErr("locked");
+    break;
+  case challenge_engine::Result::Error:
+    replyErr("flash");
+    break;
+  }
+}
+
 enum class Arg : uint8_t {
   None, // Sin argumentos
   Slot, // Un número de slot (validado antes de run)
@@ -289,6 +310,7 @@ const Command COMMANDS[] = {
     {"NICK", Arg::Text, runNick},   {"CARD", Arg::None, runCard},
     {"AVTR", Arg::None, runAvatar}, {"ALBM", Arg::None, runAlbum},
     {"PWR", Arg::None, runPower},   {"QA", Arg::Text, runQa},
+    {"FLAG", Arg::Text, runFlag},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.

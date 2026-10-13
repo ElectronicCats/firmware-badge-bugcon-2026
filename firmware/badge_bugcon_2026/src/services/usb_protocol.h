@@ -33,6 +33,10 @@
  *                       USB=<ms> ligero=<n> dormido=<ms> profundo=<n>
  *                       completos=<n> parciales=<n> ir=<n>
  *                       apps=<app>:<ms>,<app>:<ms>,...   energía (F4.7)
+ *   FLAG <texto>     -> OK <etapa>  flag de un reto de N3 (F9.1): verificada
+ *                                   por hash (services/challenge_engine);
+ *                                   ERR wrong | locked (falta la etapa
+ *                                   anterior) | flash (no se guardó)
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle
@@ -78,8 +82,8 @@
  *
  * Las líneas cuya primera palabra va toda en MAYÚSCULAS son del protocolo (las
  * que no existen responden ERR badcmd); las demás van a la consola de
- * bring-up (setConsole), que usa minúsculas. TIME, FLAG y QA llegan con sus
- * fases: agregar un comando = una línea en COMMANDS[].
+ * bring-up (setConsole), que usa minúsculas. TIME llega con su fase: agregar un
+ * comando = una línea en COMMANDS[].
  */
 #pragma once
 
