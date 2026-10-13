@@ -31,6 +31,8 @@
  *    código Konami, el comando oculto de la consola o el Morse de cabeza.
  *  - Juegos (F7): apps/penalty, penales contra la CPU (F7.2), sobre el motor
  *    y las reglas de src/games/.
+ *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
+ *    los datos (además, mi estampa), con confirmación.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
  *    comando USB `QA`; `QA GOLD` abre el badge dorado que devuelve los PING.
  *  - El puerto USB (services/usb_protocol, F2.9; Hardware CDC, D-06) atiende
@@ -61,6 +63,7 @@
 #include "src/apps/menu.h"
 #include "src/apps/penalty.h"
 #include "src/apps/qa.h"
+#include "src/apps/settings.h"
 #include "src/apps/wifi_setup.h"
 #include "src/config/badge_config.h"
 #include "src/core/event_bus.h"
@@ -126,7 +129,7 @@ const app_manager::App *const APPS[] = {
     &home::APP,      &menu::APP,       &card_app::APP,     &album_app::APP,
     &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE, &about::APP,
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,  &qa::APP,
-    &qa::GOLDEN,     &challenges::APP, &lights::APP,
+    &qa::GOLDEN,     &challenges::APP, &lights::APP,       &settings::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
