@@ -22,6 +22,9 @@
  *    el álbum y apps/card (F5.4), Mi Estampa: verla y editarla en el badge.
  *    services/specials (F5.5) pega las estampas especiales que gana el badge
  *    y apps/album las anuncia.
+ *  - Retos de N3 (F9.1): services/challenge_engine verifica por hash la flag
+ *    de `FLAG` (USB) y pega la estampa de la etapa; apps/challenges ("Retos"
+ *    en el menú) muestra las etapas y sus pistas.
  *  - Juegos (F7): apps/penalty, penales contra la CPU (F7.2), sobre el motor
  *    y las reglas de src/games/.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
@@ -46,6 +49,7 @@
 #include "src/apps/boot.h"
 #include "src/apps/bringup.h"
 #include "src/apps/card.h"
+#include "src/apps/challenges.h"
 #include "src/apps/frame.h"
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
@@ -114,7 +118,7 @@ const app_manager::App *const APPS[] = {
     &home::APP,      &menu::APP,       &card_app::APP,     &album_app::APP,
     &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE, &about::APP,
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,  &qa::APP,
-    &qa::GOLDEN,
+    &qa::GOLDEN,     &challenges::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
