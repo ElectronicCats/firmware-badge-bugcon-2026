@@ -43,6 +43,9 @@ struct Records {
 /** Récords (los lee de games.bin la primera vez). */
 const Records &records();
 
+/** Borra games.bin y los récords (Ajustes > Borrar progreso). */
+bool clearRecords();
+
 /** La próxima tanda usa esta semilla (consola, pruebas); 0 = al azar. */
 void setSeed(uint32_t seed);
 

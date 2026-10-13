@@ -467,6 +467,15 @@ const Records &records() {
   return rec;
 }
 
+bool clearRecords() {
+  if (storage::exists(FILE_NAME) && !storage::remove(FILE_NAME)) {
+    return false;
+  }
+  rec = {};
+  loaded = true;
+  return true;
+}
+
 void setSeed(uint32_t value) { nextSeed = value; }
 
 const app_manager::App APP = {"games", false, onEnter, onExit,
