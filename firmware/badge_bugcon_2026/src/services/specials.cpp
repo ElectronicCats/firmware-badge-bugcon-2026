@@ -11,6 +11,7 @@
 #include "../core/event_bus.h"
 #include "../utils/log.h"
 #include "identity.h"
+#include "power.h"
 
 namespace specials {
 namespace {
@@ -89,8 +90,11 @@ void checkMilestones() {
   }
 }
 
+// Los botones de la QA de fábrica (F12.3) no son el primer botón del
+// asistente; además el aviso de la especial taparía la QA.
 void onButton(const Event &, void *) {
-  if (!owned(Id::Debut)) {
+  const uint8_t qa = 1u << static_cast<uint8_t>(power::Hold::Qa);
+  if (!owned(Id::Debut) && !(power::holds() & qa)) {
     award(Id::Debut);
   }
 }
