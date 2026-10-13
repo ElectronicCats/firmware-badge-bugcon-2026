@@ -44,6 +44,12 @@ bool send(const uint16_t *durationsUs, size_t length);
 /** Hay una transmisión en curso. */
 bool busy();
 
+/**
+ * Transmisiones iniciadas desde el encendido o un reset, de cualquier
+ * protocolo (sobreviven al deep sleep; F4.7).
+ */
+uint32_t sent();
+
 /** Publica IrTxDone al terminar una transmisión. Registrar en el scheduler. */
 void update();
 

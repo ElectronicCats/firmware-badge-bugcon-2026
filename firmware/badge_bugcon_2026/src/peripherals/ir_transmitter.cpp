@@ -32,6 +32,7 @@ bool ready = false;
 bool sending = false;
 uint32_t carrierHz = cfg::ir::CARRIER_HZ;
 uint32_t startedAt = 0;
+RTC_DATA_ATTR uint32_t sent_ = 0; // F4.7: sobrevive al deep sleep
 
 bool pushHalf(uint8_t level, uint16_t ticks) {
   if (halves / 2 >= MAX_SYMBOLS) {
@@ -97,10 +98,13 @@ bool send(const uint16_t *durationsUs, size_t length) {
   }
   sending = true;
   startedAt = millis();
+  ++sent_;
   return true;
 }
 
 bool busy() { return sending; }
+
+uint32_t sent() { return sent_; }
 
 void update() {
   if (sending && rmtTransmitCompleted(cfg::pins::IR_TX)) {
