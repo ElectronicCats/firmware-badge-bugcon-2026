@@ -41,8 +41,14 @@ uint8_t address();
  */
 bool verifyConfig();
 
-/** Lee una muestra de los tres ejes en mili-g. */
+/** Lee una muestra de los tres ejes en mili-g (la simulada, si hay). */
 bool read(Sample &out);
+
+/**
+ * Pruebas sin sensor (consola `acc sim`, DevKit): read() devuelve `sample`
+ * en lugar de leer el LIS2DH; nullptr vuelve al sensor.
+ */
+void simulate(const Sample *sample);
 
 /**
  * Habilita la interrupción de movimiento en INT1 (filtro pasa-altos para

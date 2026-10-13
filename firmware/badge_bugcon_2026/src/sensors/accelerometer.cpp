@@ -43,6 +43,8 @@ constexpr uint8_t INT1_CFG_XYZ_HIGH = 0x2A; // OR de XH, YH, ZH
 constexpr uint16_t THS_MG_PER_LSB = 16;     // A ±2 g
 
 uint8_t i2cAddress = 0;
+bool simulated = false;
+Sample simulatedSample = {};
 
 bool writeRegister(uint8_t addr, uint8_t value) {
   if (!shared_bus::acquire(shared_bus::Mode::I2C)) {
@@ -119,6 +121,10 @@ bool verifyConfig() {
 }
 
 bool read(Sample &out) {
+  if (simulated) {
+    out = simulatedSample;
+    return true;
+  }
   uint8_t raw[6];
   if (!isPresent() ||
       !readRegisters(i2cAddress, reg::OUT_X_L, raw, sizeof(raw))) {
@@ -130,6 +136,13 @@ bool read(Sample &out) {
   out.yMg = static_cast<int16_t>(raw[2] | (raw[3] << 8)) >> 4;
   out.zMg = static_cast<int16_t>(raw[4] | (raw[5] << 8)) >> 4;
   return true;
+}
+
+void simulate(const Sample *sample) {
+  simulated = sample != nullptr;
+  if (simulated) {
+    simulatedSample = *sample;
+  }
 }
 
 bool enableMotionInterrupt(uint16_t thresholdMg) {
