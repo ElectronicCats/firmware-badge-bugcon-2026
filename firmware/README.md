@@ -63,8 +63,9 @@ firmware/
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1): etapas, estados, pistas y flags verificadas por hash
+        │   ├── secrets.h/.cpp        Secretos de N2 (F9.3): código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -251,7 +252,10 @@ en pantalla.
 La consola de bring-up por bloques (`src/apps/bringup`) corre en paralelo con
 la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 `led R G B`, hasta el siguiente comando). Abre el monitor
-(`./scripts/flash.sh -m`) y escribe `help`:
+(`./scripts/flash.sh -m`) y escribe `help`. Al abrir el puerto saluda con un
+banner (ninguna línea empieza con `OK`/`ERR`, así que los clientes del
+protocolo lo saltan como un log). Hay un comando que no sale en `help` (N2,
+ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 
 | Comando | Prueba |
 |---|---|
@@ -260,6 +264,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 | `led` · `led R G B [brillo]` · `led off` | Secuencia visual · color fijo para medir consumo (sin los límites de `led_fx`) |
 | `fx` · `fx <efecto> [brillo]` · `fx off` · `fx stat` | Demo de `led_fx` con confirmación visual · efecto en segundo plano (`wave`, `radar`, `goal`, `error`, `load`) · apagar · brillo, mA estimados y peor `update()` |
 | `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
+| `acc sim <x> <y> <z>` · `acc sim` | Lectura simulada en mg para quien lee el acelerómetro (`accelerometer::read()`; el DevKit no tiene LIS2DH) · volver al sensor |
 | `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
 | `oled [addr]` | SSD1306 128×64 (0x3C por omisión): init, pantalla completa y tablero; confirmar con A/B o `s`/`n` |
 | `gfx [rot] [inv]` | Escena de prueba del framebuffer en la SSD1306 (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
@@ -318,6 +323,7 @@ hasta tener la respuesta.
 | `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción (F12.3); también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
 | `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
 | `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3 (F9.1), verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91) |
+| `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2 (F9.3), igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -699,6 +705,27 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   `BB26{dev-vestidor}` y `BB26{dev-tanda}`; F9.4 los cambia por los de las
   flags reales antes del RC.
 
+### Secretos de N2 (`src/services/secrets`, F9.3)
+
+Tres secretos para curiosos; cada uno pega su estampa especial
+(`specials::award()`, aviso "¡Estampa especial!") y funciona en un badge
+provisionado. Están en el código público (GPL-3.0): leer el fuente también
+es descubrirlos.
+
+| Secreto | Cómo | Estampa |
+|---|---|---|
+| Código Konami | ↑↑↓↓←→←→BA en cualquier pantalla (los botones siguen haciendo lo suyo en la app de arriba; un ↑ de más no rompe la secuencia) | Especial 20 "Código Konami" |
+| Comando oculto | `golazo` en la consola (sin importar mayúsculas) o `GOLAZO` del protocolo; responde `GOLAZO nueva\|repetida\|…` (consola) u `OK` | Especial 21 "Consola oculta" |
+| Morse de cabeza | Badge de cabeza ≥ `UPSIDE_CONFIRM_MS` (1 s): los LEDs dicen `GOLAZO` en Morse (11.1 s, punto = `cfg::leds::MORSE_UNIT_MS` = 150 ms), que es el comando oculto. Verlo completo da la estampa; al enderezarlo se apaga y no se repite solo hasta otro volteo (un badge que queda de cabeza no gasta las pilas) | Especial 22 "Mensaje Morse" |
+
+- **De cabeza** = la gravedad en `cfg::secrets::UPSIDE_AXIS` por `UPSIDE_SIGN`
+  baja de −`UPSIDE_MG` (700 mg) y se endereza al subir de −350 mg
+  (histéresis); se lee cada `POLL_PERIOD_MS` = 200 ms. El eje y el signo
+  (Y, +) son **VERIFICAR** en la PCB con `acc` colgada del lanyard. No es el
+  "boca abajo" (eje Z) que F4 reserva para SUEÑO.
+- **Prueba sin sensor:** `acc sim 0 -1000 0` lo voltea, `acc sim 0 1000 0`
+  lo endereza, `acc sim` vuelve al sensor.
+
 ## Animaciones de LEDs (`src/ui/led_fx`)
 
 Las apps piden un efecto con `led_fx::play()` y siguen; `led_fx::update()`
@@ -714,6 +741,7 @@ envía a la cadena los cuadros que cambian.
 | `Error` | una vez (0.9 s) | Tres parpadeos rojos |
 | `Loading` | bucle | Los LEDs se encienden uno por uno en azul |
 | `Tap` | una vez (0.2 s) | Un LED se enciende y se desvanece: respuesta a un botón (`led_fx::tap(led, color)`) |
+| `Morse` | una vez | Un texto en Morse con los 6 LEDs en blanco (`led_fx::morse(texto)`, devuelve la duración; secreto de N2) |
 
 - **Brillo:** `setBrightness()` no pasa de `MAX_BRIGHTNESS` (64).
 - **Corriente:** si la estimación del cuadro (`CHANNEL_MA` por canal a 255)
