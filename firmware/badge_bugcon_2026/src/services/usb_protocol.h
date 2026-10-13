@@ -37,6 +37,9 @@
  *                                   por hash (services/challenge_engine);
  *                                   ERR wrong | locked (falta la etapa
  *                                   anterior) | flash (no se guardó)
+ *   GOLAZO           -> OK          comando oculto de N2 (F9.3,
+ *                                   services/secrets), como `golazo` en la
+ *                                   consola; ERR flash si no se guardó
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle

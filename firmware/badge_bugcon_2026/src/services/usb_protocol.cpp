@@ -19,6 +19,7 @@
 #include "challenge_engine.h"
 #include "identity.h"
 #include "power.h"
+#include "secrets.h"
 #include "slots.h"
 
 // D-06 / F2.10: el protocolo y hostConnected() suponen el Hardware CDC con
@@ -291,6 +292,17 @@ void runFlag(const char *arg) {
   }
 }
 
+// El comando oculto de N2 (services/secrets), por si lo escriben como lo
+// deletrea el Morse.
+void runGolazo(const char *) {
+  const album::Result result = secrets::hiddenCommand();
+  if (result == album::Result::Added || result == album::Result::Duplicate) {
+    replyOk();
+  } else {
+    replyErr("flash"); // Álbum lleno o sin guardar, como FLAG
+  }
+}
+
 enum class Arg : uint8_t {
   None, // Sin argumentos
   Slot, // Un número de slot (validado antes de run)
@@ -310,7 +322,7 @@ const Command COMMANDS[] = {
     {"NICK", Arg::Text, runNick},   {"CARD", Arg::None, runCard},
     {"AVTR", Arg::None, runAvatar}, {"ALBM", Arg::None, runAlbum},
     {"PWR", Arg::None, runPower},   {"QA", Arg::Text, runQa},
-    {"FLAG", Arg::Text, runFlag},
+    {"FLAG", Arg::Text, runFlag},   {"GOLAZO", Arg::None, runGolazo},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.
