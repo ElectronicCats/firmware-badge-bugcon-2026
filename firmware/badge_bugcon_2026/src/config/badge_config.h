@@ -352,6 +352,9 @@ constexpr uint32_t ACTIVE_MS = 30000; // Sin entrada → REPOSO
 // En REPOSO → SUEÑO (deep sleep desde F4.3).
 constexpr uint32_t IDLE_TO_SLEEP_MS = 20 * 60 * 1000;
 constexpr uint32_t POLL_PERIOD_MS = 100;
+// USB (F4.6): sin SOF del host este lapso = cable fuera (o cargador sin
+// datos). Cubre los parpadeos de Serial.isPlugged() con el enlace sano.
+constexpr uint32_t USB_UNPLUG_MS = 500;
 // Light sleep en REPOSO (F4.2): tope de cada sueño. Al vencer, el loop da una
 // vuelta (regreso al gafete, REPOSO → SUEÑO, fin del puerto IR) y vuelve a
 // dormir. Cada vuelta cuesta ~1–2 ms despierto.

@@ -77,8 +77,8 @@ using LineHandler = void (*)(char *line);
 void setConsole(LineHandler handler);
 
 /**
- * Hay un host con el puerto abierto (pide datos), no solo cable: sin VBUS en un
- * GPIO (H-3) es la forma de saber que hay USB (F4.6).
+ * Hay un host con el puerto abierto (pide datos), no solo cable. El estado USB
+ * de power (F4.6) también cuenta el bus vivo con el puerto cerrado.
  */
 bool hostConnected();
 

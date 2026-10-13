@@ -201,8 +201,24 @@ void forceTestLevel(bool on) {
   }
 }
 
+// Bus USB vivo: el host manda SOF cada 1 ms aunque el puerto esté cerrado. El
+// monitor de IDF (Serial.isPlugged()) lo baja tras ~3 ms sin SOF y a veces
+// parpadea con el enlace sano: cuenta como conectado hasta USB_UNPLUG_MS
+// después del último SOF visto. Un cargador sin datos no manda SOF.
+uint32_t lastPluggedAt = 0;
+
+bool usbPlugged(uint32_t now) {
+  if (Serial.isPlugged()) {
+    lastPluggedAt = now;
+  }
+  return now - lastPluggedAt < cfg::power::USB_UNPLUG_MS;
+}
+
+// USB (F4.6): el puerto abierto siempre (el host espera respuesta); el bus
+// vivo salvo `pwr usb 1`. Lo alimenta el host, no las pilas, y el S3 no
+// despierta por USB (R-13): sin sueño.
 State decide(uint32_t now) {
-  if (usb_protocol::hostConnected()) {
+  if (usb_protocol::hostConnected() || (usbPlugged(now) && !sleepOnUsb)) {
     return State::Usb;
   }
   const uint32_t idle = now - lastInputAt;
@@ -218,6 +234,7 @@ State decide(uint32_t now) {
 
 bool init() {
   lastInputAt = enteredAt = millis();
+  lastPluggedAt = lastInputAt - cfg::power::USB_UNPLUG_MS; // Sin SOF aún
   // Arranca a 240 MHz (los init() y el despertar del deep sleep, más
   // rápidos) y sigue a CPU_MHZ (F4.4).
   if (!setCpuFrequencyMhz(cfg::power::CPU_MHZ)) {
@@ -291,11 +308,9 @@ void update() {
 
 bool lightSleep() {
   const uint32_t now = millis();
-  const State next = decide(now); // No espera al siguiente update()
-  // Con el bus USB vivo (SOF del host aunque el puerto esté cerrado) no se
-  // duerme (R-13): el S3 no despierta por USB y el host esperaría al timer.
+  // No espera al siguiente update(); con USB da State::Usb y no duerme.
+  const State next = decide(now);
   if (holdMask || (next != State::Idle && next != State::Sleep) ||
-      (Serial.isPlugged() && !sleepOnUsb) ||
       (awaitingInput && now - pinWokeAt < cfg::power::WAKE_GRACE_MS)) {
     return false;
   }
@@ -346,8 +361,7 @@ bool lightSleep() {
 }
 
 bool deepSleep() {
-  if (holdMask || decide(millis()) != State::Sleep ||
-      (Serial.isPlugged() && !sleepOnUsb)) {
+  if (holdMask || decide(millis()) != State::Sleep) {
     return false;
   }
   // Un botón presionado o INT1 activo lo despertarían de inmediato: mientras,

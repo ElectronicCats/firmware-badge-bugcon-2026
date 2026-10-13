@@ -2,8 +2,14 @@
  * @file power.h
  * @brief Máquina de estados de energía (F4.1, §F4 del plan).
  *
- *   USB    host CDC con el puerto abierto (usb_protocol::hostConnected(); no
- *          hay VBUS en un GPIO, H-3). Sin sueño. Al desconectarse → ACTIVO.
+ *   USB    (F4.6) no hay VBUS en un GPIO (H-3): host CDC con el puerto abierto
+ *          (usb_protocol::hostConnected()) o el bus vivo aunque esté cerrado
+ *          (SOF, Serial.isPlugged(), con cfg::power::USB_UNPLUG_MS de
+ *          tolerancia). Lo alimenta el host: sin sueño y su tiempo no gasta
+ *          pilas. Al desconectarse → ACTIVO. Un cargador sin datos no manda
+ *          SOF: el badge se comporta como con pilas (limitación aceptada).
+ *          Conectar el cable en deep sleep no lo despierta (hace falta un
+ *          botón); en light sleep lo nota al siguiente timer (≤ 1 s).
  *   ACTIVO hubo entrada en los últimos cfg::power::ACTIVE_MS, o alguien pidió
  *          holdAwake(). Entrada = botón, movimiento (INT1) o trama IR.
  *   REPOSO ACTIVE_MS sin entrada. Cualquier entrada → ACTIVO.
@@ -32,9 +38,8 @@
  * cuando no hay nada en curso. Despierta cuando cambia el nivel de un botón,
  * de la salida del TSOP o de INT1 (si hay acelerómetro), o tras
  * cfg::power::LIGHT_SLEEP_MAX_MS. Millis() sigue contando dormido. No duerme
- * con el bus USB vivo aunque el puerto esté cerrado (R-13, F4.6): el S3 no
- * despierta por USB y el primer comando del host esperaría al timer. Con un
- * cargador sin datos (sin SOF) sí duerme, como con pilas.
+ * en USB (R-13, F4.6): el S3 no despierta por USB y el primer comando del
+ * host esperaría al timer.
  *
  * holdAwake(): un servicio ocupado (AP de Wi-Fi, intercambio IR) mantiene
  * ACTIVO; con release() empieza a contar ACTIVE_MS. Cada dueño tiene su bit,
@@ -120,8 +125,9 @@ struct SleepStats {
 SleepStats sleepStats();
 
 /**
- * Solo pruebas (`pwr usb 1`): light sleep también con el bus USB vivo, para
- * probar en el DevKit, que siempre está conectado. Al abrir el puerto, los
+ * Solo pruebas (`pwr usb 1`): el bus USB vivo con el puerto cerrado no cuenta
+ * como USB (REPOSO, SUEÑO y sus sueños, como con pilas), para probar en el
+ * DevKit, que siempre está conectado. Al abrir el puerto, los
  * comandos del primer segundo pueden perderse. Se olvida al reiniciar.
  */
 void allowSleepOnUsb(bool allow);
