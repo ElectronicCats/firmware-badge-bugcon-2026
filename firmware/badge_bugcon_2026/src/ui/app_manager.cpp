@@ -65,7 +65,26 @@ int32_t shownMinute = -1; // Minuto dibujado; -1 = "--:--"
 
 Stats counters = {};
 
+// F4.7: ms con cada app de la tabla arriba, desde el encendido o un reset (la
+// memoria RTC sobrevive al deep sleep).
+RTC_DATA_ATTR uint32_t appMs[cfg::ui::MAX_APPS] = {};
+uint32_t countedAt = 0;
+
 const App *top() { return stackDepth > 0 ? stack[stackDepth - 1] : nullptr; }
+
+// La app de la tabla más arriba en la pila: un diálogo que no está en la
+// tabla (el teclado de la estampa, el resultado IR) cuenta como la que lo
+// abrió.
+size_t shownApp() {
+  for (size_t d = stackDepth; d-- > 0;) {
+    for (size_t i = 0; i < tableCount; ++i) {
+      if (stack[d] == table[i]) {
+        return i;
+      }
+    }
+  }
+  return 0;
+}
 
 int32_t currentMinute() {
   if (!clockSet) {
@@ -174,11 +193,12 @@ void onCardChanged(const Event &, void *) {
 } // namespace
 
 bool init(const App *const *apps, size_t count) {
-  if (apps == nullptr || count == 0) {
+  if (apps == nullptr || count == 0 || count > cfg::ui::MAX_APPS) {
     return false;
   }
   table = apps;
   tableCount = count;
+  countedAt = millis();
   const bool subscribed =
       event_bus::subscribe(EventType::ButtonPressed, onEvent) &&
       event_bus::subscribe(EventType::ButtonReleased, onEvent) &&
@@ -306,6 +326,15 @@ void setClock(uint8_t hours, uint8_t minutes) {
 
 const gfx::Framebuffer &frame() { return fb; }
 
+size_t appCount() { return tableCount; }
+
+AppTime appTime(size_t index) {
+  if (index >= tableCount) {
+    return {"?", 0};
+  }
+  return {table[index]->name, appMs[index]};
+}
+
 Stats stats() {
   Stats s = counters;
   s.display = epaper::isPresent();
@@ -314,7 +343,14 @@ Stats stats() {
 
 void update() {
   const App *app = top();
-  if (paused_ || app == nullptr) {
+  if (app == nullptr) {
+    return;
+  }
+  // Incluye el light sleep (millis() sigue contando) y la UI en pausa.
+  const uint32_t now = millis();
+  appMs[shownApp()] += now - countedAt;
+  countedAt = now;
+  if (paused_) {
     return;
   }
   if (stackDepth > 1 && millis() - lastInputAt >= cfg::ui::IDLE_ROOT_MS) {

@@ -112,6 +112,8 @@ const app_manager::App *const APPS[] = {
     &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE, &about::APP,
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,
 };
+static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
+              "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
 
 } // namespace
 

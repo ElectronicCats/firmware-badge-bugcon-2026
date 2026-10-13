@@ -151,6 +151,20 @@ struct Stats {
 };
 Stats stats();
 
+/**
+ * Tiempo con cada app de la tabla de init() arriba (F4.7), desde el encendido
+ * o un reset: sobrevive al deep sleep (cuyo tiempo no es de ninguna app) e
+ * incluye el light sleep. Los diálogos que no están en la tabla (push())
+ * cuentan como la app que los abrió. Con el consumo de cada app medido con un
+ * perfilador (F1.3) da su perfil de energía.
+ */
+struct AppTime {
+  const char *name;
+  uint32_t ms;
+};
+size_t appCount();
+AppTime appTime(size_t index);
+
 /** Tick de la app y dibujo pendiente. Registrar en el scheduler. */
 void update();
 
