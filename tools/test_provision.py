@@ -89,6 +89,23 @@ class Image(unittest.TestCase):
         with self.assertRaises(provision.Failure):
             provision.partition(image, "vestidor")
 
+    def test_vestidor(self):
+        image = bytearray(b"\xff" * 0x9000)
+        struct.pack_into("<HBBII16s", image, 0x8000, 0x50AA, 1, 0x40,
+                         0x7E0000, 0x10000, b"vestidor")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "vestidor-007.bin")
+            with self.assertRaises(provision.Failure):  # No existe
+                provision.vestidor(folder, 7, image)
+            with open(path, "wb") as f:
+                f.write(b"\0" * 0x2000)
+            self.assertEqual(provision.vestidor(folder, 7, image),
+                             (0x7E0000, path))
+            with open(path, "wb") as f:
+                f.write(b"\0" * 0x10001)
+            with self.assertRaises(provision.Failure):  # No cabe
+                provision.vestidor(folder, 7, image)
+
     @unittest.skipUnless(os.path.exists(provision.DEFAULT_BIN),
                          "sin firmware/build (compila con scripts/compile.sh)")
     def test_build_matches_partitions_csv(self):
