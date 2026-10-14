@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 test_game_engine.py — Pruebas en la PC del motor de juego del badge (F7.1,
-firmware/badge_bugcon_2026/src/games/engine.h) y de las reglas de los penales
-(F7.2, games/penalty.h): compila los headers con el
+firmware/badge_bugcon_2026/src/games/engine.h), de las reglas de los penales
+(F7.2, games/penalty.h) y de la Copa BugCon (F7.4, games/cup.h): compila los
+headers con el
 compilador de C++ de la PC, revisa estados, temporizadores (con el desborde
 de millis()), el ritmo de los cuadros y el medidor, y compara el RNG con el
 vector de pcg32-demo y con pcg32() de aquí. La consola del badge
@@ -10,6 +11,8 @@ vector de pcg32-demo y con pcg32() de aquí. La consola del badge
 que la semilla da el mismo resultado en el badge y en la PC (F7.5).
 Penales: tabla de resultados, fin de la tanda (5 tiros y muerte súbita), el
 portero que aprende y 1000 tandas simuladas.
+Copa: ciclo de tácticas, portero, partido determinista, estadísticas
+coherentes y balance en 1000 partidos (la plantilla y la táctica pesan).
 
 Uso (biblioteca estándar + un compilador de C++ en el PATH):
   python3 -m unittest tools/test_game_engine.py -v
@@ -283,6 +286,154 @@ int main() {
 """
 
 
+CUP = r"""
+#include <stdio.h>
+#include "games/cup.h"
+
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { printf("FAIL %d %s\n", __LINE__, #x); \
+                                  ++failures; } } while (0)
+
+using namespace cup;
+
+static Squad flat(uint8_t v) {
+  Squad s = {};
+  for (uint8_t i = 0; i < SQUAD; ++i) {
+    for (uint8_t &x : s.players[i].stats) x = v;
+    s.players[i].position = i;
+  }
+  return s;
+}
+
+// Fracción de partidos ganados por `me` (x1000) contra la CPU, con la
+// táctica fija `fixed` (TACTIC_COUNT = al azar) o la de `rival` fija.
+struct Tally { int won, lost, goals; };
+static Tally series(const Squad &me, int fixed, int rivalFixed) {
+  Tally t = {0, 0, 0};
+  game::Rng pick(5);
+  for (int n = 0; n < 1000; ++n) {
+    Match m;
+    m.start(me, rivalSquad(n), n);
+    while (!m.over()) {
+      const Tactic mine = fixed < TACTIC_COUNT ? (Tactic)fixed
+                                               : (Tactic)pick.below(4);
+      const Tactic cpu = rivalFixed < TACTIC_COUNT ? (Tactic)rivalFixed
+                                                   : m.cpuTactic();
+      m.play(mine, cpu);
+    }
+    t.won += m.winner() == 0;
+    t.lost += m.winner() == 1;
+    t.goals += m.stats.goals[0] + m.stats.goals[1];
+  }
+  return t;
+}
+
+int main() {
+  // Ciclo: cada táctica le gana a una y pierde con otra.
+  for (int t = 0; t < TACTIC_COUNT; ++t) {
+    const Tactic a = (Tactic)t;
+    CHECK(beats(a) != a && beats(answer(a)) == a && answer(beats(a)) == a);
+    int wins = 0, losses = 0;
+    for (int u = 0; u < TACTIC_COUNT; ++u) {
+      CHECK(edge(a, (Tactic)u) == -edge((Tactic)u, a));
+      wins += edge(a, (Tactic)u) == 1;
+      losses += edge(a, (Tactic)u) == -1;
+    }
+    CHECK(wins == 1 && losses == 1);
+  }
+  CHECK(beats(ATTACK) == PATCH && beats(PATCH) == PRESS &&
+        beats(PRESS) == COUNTER && beats(COUNTER) == ATTACK);
+
+  // Portero: el Portero de más DEF; sin Portero, el de más DEF a la mitad.
+  Squad s = flat(10);
+  s.players[0].position = DEFENDER;
+  s.players[3].stats[DEF] = 90;
+  s.players[2].position = KEEPER;
+  s.players[4].position = KEEPER;
+  s.players[4].stats[DEF] = 40;
+  CHECK(keeper(s) == 4 && keeperValue(s) == STAT_FLOOR + 40u);
+  s.players[2].position = s.players[4].position = MIDFIELDER;
+  CHECK(keeper(s) == 3);
+  CHECK(keeperValue(s) == (STAT_FLOOR + 90u) * NO_KEEPER_PERCENT / 100);
+  CHECK(Match::minute(0) == 7 && Match::minute(5) == 45 &&
+        Match::minute(PLAYS - 1) == 90);
+
+  // Determinista: misma semilla, plantillas y tácticas, mismo partido.
+  game::Rng t1(9);
+  for (int n = 0; n < 200; ++n) {
+    Match a, b;
+    a.start(flat(n % 99), rivalSquad(n), n * 7919u);
+    b.start(flat(n % 99), rivalSquad(n), n * 7919u);
+    while (!a.over()) {
+      const Tactic mine = (Tactic)t1.below(4);
+      const Tactic ca = a.cpuTactic(), cb = b.cpuTactic();
+      CHECK(ca == cb);
+      const Play x = a.play(mine, ca), y = b.play(mine, cb);
+      CHECK(x.ball == y.ball && x.outcome == y.outcome && x.actor == y.actor &&
+            x.rival == y.rival && x.number == y.number);
+      CHECK(x.actor < SQUAD && x.rival < SQUAD && x.ball < 2);
+      // Parche con el balón = la guarda; nadie más la "guarda".
+      CHECK((x.tactic[x.ball] == PATCH) == (x.outcome == Outcome::Quiet));
+      if (x.outcome == Outcome::Saved)
+        CHECK(x.rival == keeper(a.squad[1 - x.ball]));
+    }
+    // Estadísticas coherentes.
+    const Stats &st = a.stats;
+    CHECK(st.ball[0] + st.ball[1] == PLAYS && a.played == PLAYS);
+    for (int side = 0; side < 2; ++side) {
+      int scored = 0;
+      for (uint8_t g : st.scored[side]) scored += g;
+      CHECK(scored == st.goals[side]);
+      CHECK(st.goals[side] + st.saves[1 - side] == st.shots[side]);
+    }
+    const Stats before = a.stats;   // Terminado: play() ya no cambia nada
+    a.play(ATTACK, ATTACK);
+    CHECK(a.played == PLAYS && a.stats.goals[0] == before.goals[0] &&
+          a.stats.ball[1] == before.ball[1]);
+  }
+  Match c, d;                       // Otra semilla, otro partido
+  c.start(flat(50), rivalSquad(1), 1);
+  d.start(flat(50), rivalSquad(1), 2);
+  int differ = 0;
+  for (int i = 0; i < PLAYS; ++i) {
+    const Play x = c.play(ATTACK, PRESS), y = d.play(ATTACK, PRESS);
+    differ += x.ball != y.ball || x.outcome != y.outcome || x.actor != y.actor;
+  }
+  CHECK(differ > 0);
+
+  // La CPU castiga repetir: contra "siempre Atacar" elige Contragolpe más.
+  int counters = 0, total = 0;
+  for (int n = 0; n < 300; ++n) {
+    Match m;
+    m.start(flat(30), rivalSquad(n), n);
+    while (!m.over()) {
+      const Tactic cpu = m.cpuTactic();
+      counters += m.played > 0 && cpu == COUNTER;
+      total += m.played > 0;
+      m.play(ATTACK, cpu);
+    }
+  }
+  CHECK(counters * 100 > total * (ADAPT_PERCENT + 10));
+
+  // Balance (PROVISIONAL, F7.7): la plantilla y la táctica pesan; goles por
+  // partido razonables.
+  const Tally zero = series(flat(0), TACTIC_COUNT, TACTIC_COUNT);
+  const Tally mid = series(flat(30), TACTIC_COUNT, TACTIC_COUNT);
+  const Tally full = series(flat(50), TACTIC_COUNT, TACTIC_COUNT);
+  printf("BALANCE 0:%d 30:%d 50:%d goles:%d\n", zero.won, mid.won, full.won,
+         mid.goals);
+  CHECK(zero.won < mid.won && mid.won < full.won);
+  CHECK(zero.won > 50 && full.won < 900);    // Nadie gana o pierde siempre
+  CHECK(mid.goals > 1500 && mid.goals < 5000); // 1.5-5 goles por partido
+  // Con plantillas iguales, la táctica que gana gana más.
+  const Tally win = series(rivalSquad(77), COUNTER, ATTACK);
+  const Tally lose = series(rivalSquad(77), ATTACK, COUNTER);
+  CHECK(win.won > lose.won + 200);
+  return failures == 0 ? 0 : 1;
+}
+"""
+
+
 def build_and_run(program):
     with tempfile.TemporaryDirectory() as tmp:
         source, exe = Path(tmp, "t.cpp"), Path(tmp, "t")
@@ -327,6 +478,14 @@ class EngineTest(unittest.TestCase):
 class PenaltyTest(unittest.TestCase):
     def test_rules(self):
         run = build_and_run(PENALTY)
+        self.assertEqual(failures(run), [])
+        self.assertEqual(run.returncode, 0)
+
+
+@unittest.skipUnless(CXX, "sin compilador de C++")
+class CupTest(unittest.TestCase):
+    def test_rules(self):
+        run = build_and_run(CUP)
         self.assertEqual(failures(run), [])
         self.assertEqual(run.returncode, 0)
 
