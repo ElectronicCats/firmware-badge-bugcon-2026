@@ -406,6 +406,40 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, body, bottom - row, "Izq/Der cambia al jugador");
 }
 
+// Cancha al pie (yo ataco a la derecha) con el balón donde terminó la última
+// jugada: en la red tras un gol, con el portero si atajó, en el campo rival si
+// lo cortaron, en el propio con Parche; al centro antes de la primera.
+void drawField(gfx::Framebuffer &fb, const Area &body) {
+  const theme::Sprite &pitch = theme::SPRITE_PITCH;
+  const int16_t cx = body.x + body.w / 2;
+  const int16_t cy = body.y + body.h - pitch.h / 2 - 4;
+  theme::drawSprite(fb, cx, cy, pitch);
+  const int16_t left = cx - pitch.w / 2;
+  const int16_t labelY = cy - theme::FONT.lineHeight / 2;
+  drawRight(fb, left - 5, labelY, "Tú");
+  fb.drawText(left + pitch.w + 5, labelY, "CPU", theme::FONT, Color::Black);
+  // Distancia desde el centro hacia la portería del que no tiene el balón.
+  int16_t toward = 0;
+  if (match.played > 0) {
+    switch (last.outcome) {
+    case cup::Outcome::Goal:
+      toward = pitch.w / 2 - 2;
+      break;
+    case cup::Outcome::Saved:
+      toward = pitch.w / 2 - 10;
+      break;
+    case cup::Outcome::Blocked:
+      toward = pitch.w / 4;
+      break;
+    default:
+      toward = -pitch.w / 6;
+      break;
+    }
+  }
+  theme::drawSprite(fb, cx + (last.ball == 0 ? toward : -toward), cy,
+                    theme::SPRITE_BALL_FAR);
+}
+
 void drawPick(gfx::Framebuffer &fb, const Area &area) {
   Area body = scoreTitle(fb, area);
   body = theme::drawSoftkeys(fb, body, "Jugar", "Salir");
@@ -422,6 +456,7 @@ void drawPick(gfx::Framebuffer &fb, const Area &area) {
   }
   fb.drawText(body.x + 2, y + row / 2, TACTICS[tactic].hint, theme::FONT,
               Color::Black);
+  drawField(fb, body);
 }
 
 void drawShown(gfx::Framebuffer &fb, const Area &area) {

@@ -2,10 +2,10 @@
  * @file penalty.cpp
  * @brief Pantallas, botones y récords de los penales contra la CPU.
  *
- * Arte provisional con rectángulos (el definitivo es F7.6): portería vista
- * desde el tirador, portero, balón y el marcador de la tanda arriba. Lo que
- * cambia entre cuadros es poco (balón, portero, una línea de texto) para que
- * el refresco parcial no deje fantasmas.
+ * Arte de F7.6 (sprites de theme, firmware/art/): portería con red vista
+ * desde el tirador, áreas en perspectiva, portero, balón y el marcador de la
+ * tanda arriba. Lo que cambia entre cuadros es poco (balón, portero, una
+ * línea de texto) para que el refresco parcial no deje fantasmas.
  */
 #include "penalty.h"
 
@@ -247,11 +247,7 @@ void tick() {
 }
 
 // --- Dibujo ------------------------------------------------------------------
-// Balón de 10×10 (filas de 2 bytes, MSB primero).
-constexpr int16_t BALL = 10;
-const uint8_t BALL_BITS[] = {0x1E, 0x00, 0x7F, 0x80, 0x7F, 0x80, 0xFF,
-                             0xC0, 0xFF, 0xC0, 0xFF, 0xC0, 0xFF, 0xC0,
-                             0x7F, 0x80, 0x7F, 0x80, 0x1E, 0x00};
+constexpr int16_t NET = 8; // Paso de la red de la portería
 constexpr int16_t MARK = 8; // Marca de un tiro en el marcador
 constexpr uint8_t MARKS = penalty::KICKS;
 
@@ -275,19 +271,34 @@ void drawMarks(gfx::Framebuffer &fb, int16_t x, int16_t y, const char *label,
   }
 }
 
-// Portero parado (`jump` px arriba del suelo) o lanzado (acostado) a la
-// altura `y`, con la cabeza hacia su lado.
+// Portero parado en cx (`jump` px arriba del suelo) o lanzado (acostado) a
+// la altura `y` con las manos en cx, donde llega el balón si lo ataja.
 void drawKeeper(gfx::Framebuffer &fb, int16_t cx, int16_t ground, int16_t jump,
                 bool diving, bool toLeft, int16_t y) {
   if (!diving) {
-    ground -= jump;
-    fb.fillRect(cx - 5, ground - 26, 10, 26, Color::Black); // Cuerpo
-    fb.fillRect(cx - 4, ground - 35, 8, 8, Color::Black);   // Cabeza
-    fb.fillRect(cx - 12, ground - 24, 24, 3, Color::Black); // Brazos
+    const theme::Sprite &s = theme::SPRITE_KEEPER;
+    theme::drawSprite(fb, cx, ground - jump - s.h / 2, s);
     return;
   }
-  fb.fillRect(cx - 15, y - 5, 30, 10, Color::Black);
-  fb.fillRect(toLeft ? cx - 24 : cx + 16, y - 4, 8, 8, Color::Black);
+  const theme::Sprite &s = toLeft ? theme::SPRITE_KEEPER_DIVE_LEFT
+                                  : theme::SPRITE_KEEPER_DIVE_RIGHT;
+  const int16_t reach = s.w / 2 + 3;
+  theme::drawSprite(fb, toLeft ? cx + reach : cx - reach, y, s);
+}
+
+// Red: retícula punteada (un píxel de cada dos), poca tinta para el parcial.
+void drawNet(gfx::Framebuffer &fb, int16_t x, int16_t y, int16_t w,
+             int16_t h) {
+  for (int16_t j = y + NET; j < y + h; j += NET) {
+    for (int16_t i = x; i < x + w; i += 2) {
+      fb.setPixel(i, j, Color::Black);
+    }
+  }
+  for (int16_t i = x + NET; i < x + w; i += NET) {
+    for (int16_t j = y; j < y + h; j += 2) {
+      fb.setPixel(i, j, Color::Black);
+    }
+  }
 }
 
 void drawPitch(gfx::Framebuffer &fb, const Area &area) {
@@ -315,10 +326,18 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
   const int16_t ground = goalY + goalH;
   const int16_t zoneW = goalW / penalty::COLUMNS;
   const int16_t zoneH = goalH / penalty::ROWS;
+  drawNet(fb, goalX, goalY, goalW, goalH);
   fb.fillRect(goalX - 3, goalY - 3, goalW + 6, 3, Color::Black); // Travesaño
   fb.fillRect(goalX - 3, goalY, 3, goalH, Color::Black);
   fb.fillRect(goalX + goalW, goalY, 3, goalH, Color::Black);
   fb.drawHLine(body.x, ground, body.w, Color::Black);
+  // Cancha en perspectiva: área chica y el frente del área grande.
+  const int16_t smallY = ground + 12;
+  fb.drawLine(goalX - 6, ground, goalX - 14, smallY, Color::Black);
+  fb.drawLine(goalX + goalW + 5, ground, goalX + goalW + 13, smallY,
+              Color::Black);
+  fb.drawHLine(goalX - 14, smallY, goalW + 28, Color::Black);
+  fb.drawHLine(body.x, ground + 50, body.w, Color::Black);
 
   const auto zoneX = [&](uint8_t col) {
     return static_cast<int16_t>(goalX + col * zoneW + zoneW / 2);
@@ -366,15 +385,17 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
   int16_t ballY = spotY;
   if (shooting) {
     const int16_t toX = zoneX(penalty::column(shot.zone));
-    const int16_t toY = result == Result::Out ? goalY - 3 - BALL / 2 - 4
-                                              : zoneY(penalty::row(shot.zone));
+    const int16_t toY = result == Result::Out
+                            ? goalY - 3 - theme::SPRITE_BALL_FAR.h / 2 - 4
+                            : zoneY(penalty::row(shot.zone));
     ballX = spotX + (toX - spotX) * frame / last;
     ballY = spotY + (toY - spotY) * frame / last;
   }
-  fb.fillRect(spotX - 3, spotY + BALL / 2 + 1, 6, 2, Color::Black);
-  // Invertido: se ve también encima del portero.
-  fb.drawBitmap(ballX - BALL / 2, ballY - BALL / 2, BALL_BITS, BALL, BALL,
-                Color::Invert);
+  const theme::Sprite &ball = shooting && frame > 0 ? theme::SPRITE_BALL_FAR
+                                                     : theme::SPRITE_BALL;
+  fb.fillRect(spotX - 4, spotY + theme::SPRITE_BALL.h / 2, 8, 2, Color::Black);
+  // Con papel: tapa la red y se ve también encima del portero.
+  theme::drawSprite(fb, ballX, ballY, ball);
 
   // Una línea al pie: qué hacer o el resultado en grande.
   const int16_t bottom = body.y + body.h;
