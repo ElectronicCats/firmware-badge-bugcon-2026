@@ -1,6 +1,6 @@
 /**
  * @file penalty.h
- * @brief Penales contra la CPU (F7.2): la sección "Juegos" del menú.
+ * @brief Penales contra la CPU (F7.2), en la lista de Juegos (apps/games).
  *
  * Tanda de 5 tiros por lado y muerte súbita (reglas en games/penalty.h).
  * Empieza tirando el jugador y se alternan:
@@ -49,6 +49,6 @@ bool clearRecords();
 /** La próxima tanda usa esta semilla (consola, pruebas); 0 = al azar. */
 void setSeed(uint32_t seed);
 
-extern const app_manager::App APP; // "games"
+extern const app_manager::App APP; // "penales"
 
 } // namespace penalty_app

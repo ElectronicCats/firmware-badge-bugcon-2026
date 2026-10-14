@@ -478,7 +478,7 @@ bool clearRecords() {
 
 void setSeed(uint32_t value) { nextSeed = value; }
 
-const app_manager::App APP = {"games", false, onEnter, onExit,
+const app_manager::App APP = {"penales", false, onEnter, onExit,
                               onEvent, draw,  tick};
 
 } // namespace penalty_app

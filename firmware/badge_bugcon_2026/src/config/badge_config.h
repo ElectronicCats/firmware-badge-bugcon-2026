@@ -115,7 +115,7 @@ constexpr uint8_t PARTIALS_PER_FULL = 20;
 namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
-constexpr size_t MAX_APPS = 16;   // APPS[] del .ino (tiempo por app, F4.7)
+constexpr size_t MAX_APPS = 18;   // APPS[] del .ino (tiempo por app, F4.7)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -399,6 +399,9 @@ constexpr uint32_t RESULT_MS = 1500; // Resultado del tiro antes del siguiente
 // Guante de Oro (specials::Id::GoldenGlove): atajadas en una tanda.
 // PROVISIONAL hasta el playtest (F7.7) y D-21.
 constexpr uint8_t GOLDEN_GLOVE_SAVES = 4;
+// Copa BugCon (F7.4, apps/cup). Las reglas están en games/cup.h. Narración
+// de cada jugada antes de pasar a la siguiente (A la salta).
+constexpr uint32_t CUP_RESULT_MS = 3000;
 } // namespace game
 
 // ---------------------------------------------------------------------------

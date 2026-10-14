@@ -31,8 +31,9 @@
  *    y con el D-pad desde el gafete: colores, ola, apagar y porra.
  *  - Secretos de N2 (F9.3): services/secrets pega su estampa especial con el
  *    código Konami, el comando oculto de la consola o el Morse de cabeza.
- *  - Juegos (F7): apps/penalty, penales contra la CPU (F7.2), sobre el motor
- *    y las reglas de src/games/.
+ *  - Juegos (F7): apps/games es la lista; apps/penalty, penales contra la CPU
+ *    (F7.2), y apps/cup, Copa BugCon con la plantilla del álbum (F7.4), sobre
+ *    el motor y las reglas de src/games/.
  *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
  *    los datos (además, mi estampa), con confirmación.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
@@ -58,7 +59,9 @@
 #include "src/apps/bringup.h"
 #include "src/apps/card.h"
 #include "src/apps/challenges.h"
+#include "src/apps/cup.h"
 #include "src/apps/frame.h"
+#include "src/apps/games.h"
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
 #include "src/apps/lights.h"
@@ -135,6 +138,7 @@ const app_manager::App *const APPS[] = {
     &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE, &about::APP,
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,  &qa::APP,
     &qa::GOLDEN,     &challenges::APP, &lights::APP,       &settings::APP,
+    &games::APP,     &cup_app::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
