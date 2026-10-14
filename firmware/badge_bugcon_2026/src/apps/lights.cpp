@@ -31,7 +31,8 @@ constexpr int16_t MARGIN = 2;
 
 size_t selected = 0;
 bool chosen = false; // Ya se eligió un color en esta visita
-bool shaking = false;
+uint8_t hits = 0; // Lecturas seguidas sobre SHAKE_MG
+uint32_t lastHitAt = 0;
 uint32_t polledAt = 0;
 
 void onEnter() {
@@ -93,7 +94,9 @@ bool onEvent(const Event &event) {
   return true;
 }
 
-// Porra al cruzar SHAKE_MG hacia arriba; otra vez tras bajar de él.
+// Porra a la SHAKE_HITS-ésima lectura sobre SHAKE_MG, cada una a no más de
+// SHAKE_GAP_MS de la anterior (un pico solo, como levantar el badge, no
+// cuenta); la siguiente, tras SHAKE_GAP_MS sin lecturas sobre el umbral.
 void tick() {
   const uint32_t now = millis();
   if (now - polledAt < cfg::lights::SHAKE_POLL_MS) {
@@ -110,10 +113,16 @@ void tick() {
                       static_cast<uint32_t>(s.zMg * s.zMg);
   const bool over =
       g2 > static_cast<uint32_t>(cfg::lights::SHAKE_MG * cfg::lights::SHAKE_MG);
-  if (over && !shaking) {
+  if (!over) {
+    return;
+  }
+  if (now - lastHitAt > cfg::lights::SHAKE_GAP_MS) {
+    hits = 0;
+  }
+  lastHitAt = now;
+  if (hits < cfg::lights::SHAKE_HITS && ++hits == cfg::lights::SHAKE_HITS) {
     led_fx::play(led_fx::Effect::Goal);
   }
-  shaking = over;
 }
 
 } // namespace

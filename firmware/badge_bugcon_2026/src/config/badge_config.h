@@ -478,10 +478,15 @@ constexpr uint32_t UPSIDE_CONFIRM_MS = 1000; // Sostenido antes del Morse
 // ---------------------------------------------------------------------------
 namespace lights {
 constexpr uint32_t SHAKE_POLL_MS = 100; // Lectura del acelerómetro
-// Sacudida = |a| sobre SHAKE_MG (en reposo ~1000 mg; a ±2 g, el máximo es
-// ~3460). VERIFICAR en F1.2 con la PCB: caminar con el badge colgado no debe
-// llegar, una sacudida de la mano sí.
+// Sacudida = SHAKE_HITS lecturas seguidas con |a| sobre SHAKE_MG, a no más de
+// SHAKE_GAP_MS una de otra (en reposo ~1000 mg; a ±2 g, el máximo es ~3460).
+// Con el LIS3DH del DevKit: una sacudida suave da 3-5 lecturas de 1.6-1.9 g
+// en ~1 s, una fuerte hasta 2.9 g; levantar el badge, un solo pico de ~2 g, y
+// dejarlo en la mesa ~1.3 g. VERIFICAR en F1.2 con la PCB: caminar con el
+// badge colgado no debe llegar, una sacudida de la mano sí.
 constexpr int16_t SHAKE_MG = 1500;
+constexpr uint8_t SHAKE_HITS = 3;
+constexpr uint32_t SHAKE_GAP_MS = 500; // Más tiempo sin lectura: se rearma
 } // namespace lights
 
 // ---------------------------------------------------------------------------
