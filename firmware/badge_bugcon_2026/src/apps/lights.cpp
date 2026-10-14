@@ -31,7 +31,7 @@ constexpr int16_t MARGIN = 2;
 
 size_t selected = 0;
 bool chosen = false; // Ya se eligió un color en esta visita
-uint8_t hits = 0; // Lecturas seguidas sobre SHAKE_MG
+uint8_t hits = 0;    // Lecturas seguidas sobre SHAKE_MG
 uint32_t lastHitAt = 0;
 uint32_t polledAt = 0;
 
