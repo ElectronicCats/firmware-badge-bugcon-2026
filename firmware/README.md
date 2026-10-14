@@ -64,10 +64,10 @@ firmware/
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
-        │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1): etapas, estados, pistas y flags verificadas por hash
+        │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1, F9.4): etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
         │   ├── secrets.h/.cpp        Secretos de N2 (F9.3): código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
@@ -240,12 +240,16 @@ borra `littlefs` (~23 s; los 8 MB completos tardan ~90 s), escribe
 confirma con `id`, corre `QA` y anota el resultado en `provision.csv`
 (`no,mac,fecha,puerto,resultado,segundos,detalle`, que también lee
 `verify_album.py --macs`). Con PASS reinicia el badge; con FAIL deja el FAIL
-en pantalla.
+en pantalla. Con `--vestidor DIR` graba en la misma pasada
+`DIR/vestidor-NNN.bin` (NNN = el dorsal) en la partición `vestidor`: los datos
+del reto N3 y el tiro de ese badge, que genera `tools/challenges/` (privado,
+fuera de este repositorio hasta el evento).
 
 ```bash
-./tools/provision.py -p /dev/ttyACM0 --master <K_master hex>
+./tools/provision.py -p /dev/ttyACM0 --master <K_master hex> --vestidor <DIR>
 # Varios puertos: una instancia por puerto con el mismo CSV
-# --no 17 fija el dorsal · --no-flash solo provisiona y corre la QA
+# --no 17 fija el dorsal · --no-flash solo provisiona y corre la QA (y graba
+# el vestidor si se pasa --vestidor)
 # DevKit: --before "ir carrier 0" --before "QA GOLD"
 ```
 
@@ -274,7 +278,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd` | BUSY/RST, test pattern y duración del refresco |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
-| `irloop [n] [B]` · `irx [n]` · `ircar [hz]` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s) · portadora medida con el PCNT en el pin del LED. En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx` |
+| `irloop [n] [B]` · `irx [n]` · `ircar [hz]` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED. En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx` |
 | `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
@@ -284,7 +288,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` (F5.6) |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
-| `chal` | Retos de N3 (F9.1): `CHAL 1=<estado> 2=<estado> 3=<estado>` con `bloqueada`, `abierta` o `superada`. La flag se prueba con `FLAG <texto>` (protocolo) |
+| `chal` · `chal clear` | Retos de N3 (F9.1): `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
@@ -324,7 +328,8 @@ hasta tener la respuesta.
 | `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> ir=<n> apps=<app>:<ms>,…` | Energía (F4.7): tiempo en cada estado, sueños, refrescos de la e-paper, transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
 | `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción (F12.3); también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
 | `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
-| `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3 (F9.1), verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91) |
+| `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3 (F9.1), verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Sin vestidor, todas son `wrong`. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91-f94) |
+| `SHARES` | `OK <n> <x>:<y>,<x>:<y>,…` · `ERR locked` | Tiros de N3 (F9.4): el mío primero y los recibidos por IR; `x` en decimal, `y` en hex. `locked` mientras la etapa 3 esté bloqueada |
 | `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2 (F9.3), igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
@@ -475,7 +480,7 @@ formado).
 | `otadata` | data / ota | `0xE000` | 8 KB | App activa (OTA post-evento) |
 | `app0`, `app1` | app / ota_0, ota_1 | `0x10000`, `0x340000` | 3264 KB c/u | Firmware |
 | `littlefs` | data / littlefs (`0x83`) | `0x670000` | 1472 KB | Estampa, álbum, partidas, retos, slots |
-| `vestidor` | data / `0x40` | `0x7E0000` | 64 KB | Reto N3 (F9); el firmware no la monta |
+| `vestidor` | data / `0x40` | `0x7E0000` | 64 KB | Reto N3 (F9.4): la cabecera de 1 KB la lee `challenge_engine` al arrancar; la graba `provision.py --vestidor`. No es un sistema de archivos |
 | `coredump` | data / coredump | `0x7F0000` | 64 KB | Volcado de fallas (el core lo graba en flash) |
 
 - El core usa `partitions.csv` porque está en la raíz del sketch. `sketch.yaml`
@@ -688,24 +693,38 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   `web/album` (F6.3) acepta la ruta en mayúsculas (o minúsculas); el tag lo
   verifica `tools/verify_album.py --qr`.
 
-### Retos de N3 (`src/services/challenge_engine`, F9.1)
+### Retos de N3 (`src/services/challenge_engine`, F9.1, F9.4)
 
 - **Etapas** (`STAGES[]`, en el orden de la cadena): cada una da su estampa
-  de reto (La Previa, El Vestidor, Tanda final) y tiene una pista.
-- **Verificación:** el firmware no guarda flags, solo
-  `SHA-256("BB26FLAG" || etapa (u8, desde 1) || flag UTF-8)`; los espacios de
-  los extremos no cuentan y sí las mayúsculas. `./tools/identity.py flag <etapa>
-  '<flag>'` imprime el hash listo para `STAGES[]`. El código es público
-  (GPL-3.0) y el flash se lee, así que el hash se ataca fuera de línea: cada
-  flag lleva ≥ 64 bits al azar (p. ej. `BB26{` + 16 caracteres base32).
+  de reto (La Previa, El Vestidor, Tanda final).
+- **Datos en el vestidor, no en el código:** el código es público (GPL-3.0),
+  así que nada de N3 vive en el firmware. La partición `vestidor` empieza con
+  una cabecera de 1 KB (`struct Vestidor`, magic `BB26VST1`): los 3 hashes de
+  las flags, el tiro de este badge, el texto cifrado de la etapa 1 (lo
+  muestra "Acerca de", `FONT_5X8`, ≤ 10 renglones de ≤ 40) y las 3 pistas
+  (≤ 3 renglones de ≤ 32). Lo que sigue a la cabecera el firmware no lo lee.
+  La genera `tools/challenges/` (privado hasta el evento: textos, claves y
+  soluciones) y la graba `provision.py --vestidor`; un `arduino-cli upload`
+  no la toca. Sin cabecera válida (`chal` → `vestidor=0`), no hay pistas ni
+  texto cifrado y ninguna flag es correcta.
+- **Verificación:** solo hashes,
+  `SHA-256("BB26FLAG" || etapa (u8, desde 1) || flag UTF-8)`
+  (`./tools/identity.py flag <etapa> '<flag>'`); los espacios de los extremos
+  no cuentan y sí las mayúsculas. El flash se lee, así que el hash se ataca
+  fuera de línea: cada flag lleva ≥ 64 bits al azar.
 - **Estados:** `bloqueada` (falta la anterior), `abierta` o `superada`;
   superada = la estampa de la etapa está en el álbum, sin archivo propio. Una
   flag correcta de una etapa bloqueada da `ERR locked` y no cuenta.
 - **Pistas:** la app "Retos" (menú) muestra las etapas con su estado y la
   pista de la elegida (arriba/abajo); una etapa bloqueada no muestra la suya.
-- **Desarrollo:** los hashes de `STAGES[]` son de `BB26{dev-previa}`,
-  `BB26{dev-vestidor}` y `BB26{dev-tanda}`; F9.4 los cambia por los de las
-  flags reales antes del RC.
+  En la etapa 3 muestra además "Tiros reunidos: n".
+- **Tiros:** mi tiro (x u16 + y de 16 B) viaja al final de mi CARD en cada
+  intercambio IR (76 → 94 B; una CARD sin tiro sigue valiendo). Los que
+  llegan se guardan en `chal.bin` (hasta `cfg::challenges::MAX_SHARES` = 16,
+  uno por x, sin el mío ni x = 0) y se leen con `SHARES`. El badge no los
+  combina ni los valida: cualquiera puede inventar uno por IR (el de "Eco",
+  x = 999, es falso a propósito), así que la flag decide. "Borrar progreso"
+  (Ajustes) también los borra.
 
 ### N1, luces (`src/apps/lights`, F9.2)
 
@@ -736,7 +755,7 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
 
 | Opción | Borra | Se queda |
 |---|---|---|
-| Borrar progreso | `games.bin` (récords de los penales) y `album.bin` (todas las estampas, especiales y de retos incluidas) | Mi estampa, identidad, slots |
+| Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas) y `chal.bin` (tiros de N3 recibidos) | Mi estampa, identidad, slots, vestidor |
 | Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión | Identidad (dorsal y `K_dev` en NVS), slots |
 
 - **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
