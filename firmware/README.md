@@ -288,7 +288,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` (F5.6) |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
-| `chal` · `chal clear` | Retos de N3 (F9.1): `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) |
+| `chal` · `chal clear` · `chal add <x> <y>` | Retos de N3 (F9.1): `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
@@ -699,10 +699,12 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   de reto (La Previa, El Vestidor, Tanda final).
 - **Datos en el vestidor, no en el código:** el código es público (GPL-3.0),
   así que nada de N3 vive en el firmware. La partición `vestidor` empieza con
-  una cabecera de 1 KB (`struct Vestidor`, magic `BB26VST1`): los 3 hashes de
-  las flags, el tiro de este badge, el texto cifrado de la etapa 1 (lo
-  muestra "Acerca de", `FONT_5X8`, ≤ 10 renglones de ≤ 40) y las 3 pistas
-  (≤ 3 renglones de ≤ 32). Lo que sigue a la cabecera el firmware no lo lee.
+  una cabecera de 1 KB (`struct Vestidor`, magic `BB26VST2`): los 3 hashes de
+  las flags, el tiro de este badge, cuántos tiros hay en la tabla, el texto
+  cifrado de la etapa 1 (lo muestra "Acerca de", `FONT_5X8`, ≤ 10 renglones
+  de ≤ 40) y las 3 pistas (≤ 3 renglones de ≤ 32). En `0x2000` va la tabla
+  de tiros: 8 B por dorsal, `SHA-256("BB26TIRO" || tiro)[:8]`, que no revela
+  ningún tiro. El blob de la etapa 2 (`0x1000`) el firmware no lo lee.
   La genera `tools/challenges/` (privado hasta el evento: textos, claves y
   soluciones) y la graba `provision.py --vestidor`; un `arduino-cli upload`
   no la toca. Sin cabecera válida (`chal` → `vestidor=0`), no hay pistas ni
@@ -721,10 +723,17 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
 - **Tiros:** mi tiro (x u16 + y de 16 B) viaja al final de mi CARD en cada
   intercambio IR (76 → 94 B; una CARD sin tiro sigue valiendo). Los que
   llegan se guardan en `chal.bin` (hasta `cfg::challenges::MAX_SHARES` = 16,
-  uno por x, sin el mío ni x = 0) y se leen con `SHARES`. El badge no los
-  combina ni los valida: cualquiera puede inventar uno por IR (el de "Eco",
-  x = 999, es falso a propósito), así que la flag decide. "Borrar progreso"
-  (Ajustes) también los borra.
+  uno por x, sin el mío) **solo si coinciden con la tabla del vestidor**: un
+  tiro inventado por IR (el de "Eco", x = 999, es falso a propósito) no ocupa
+  lugar ni la x de un badge real. Se leen con `SHARES`; el badge no los
+  combina. `chal add <x> <y>` prueba un tiro por el mismo camino. "Borrar
+  progreso" (Ajustes) también los borra.
+- **Modelo de amenazas (F9.5):** el flash se lee y se escribe (D-10), así que
+  quien quiera se da las estampas de reto en su propio badge (reescribiendo
+  `album.bin`, el vestidor o el firmware). Esas estampas no prueban nada:
+  el premio de N3 se valida en persona con la flag. Romper un reto no da
+  ninguna clave de identidad (el vestidor no lleva `K_dev` ni `K_master`) ni
+  estampas en el álbum de otro (por IR solo entran estampas de asistente).
 
 ### N1, luces (`src/apps/lights`, F9.2)
 
