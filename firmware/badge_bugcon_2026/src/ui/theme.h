@@ -47,7 +47,8 @@ constexpr int16_t ICON_SIZE = 16;
 
 /**
  * Icono de 16×16: una fila por uint16_t, bit 15 = columna izquierda y
- * 1 = tinta, para que el arte se lea en el código (src/ui/icons.cpp).
+ * 1 = tinta, para que el arte se lea en el código (src/ui/icons.cpp, generado
+ * por tools/img2bitmap.py desde firmware/art/icons/).
  */
 struct Icon {
   uint16_t rows[ICON_SIZE];
@@ -70,6 +71,31 @@ extern const Icon ICON_ENVELOPE; // Estampa recibida por IR
 /** Dibuja el icono con cada píxel como un cuadro de scale×scale. */
 void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,
               int16_t scale, gfx::Color color);
+
+// --- Sprites (F7.6) ----------------------------------------------------------
+/**
+ * Dibujo de 1 bpp en el formato de Framebuffer::drawBitmap: `ink` se pinta de
+ * negro y `paper` (o nada si es nullptr) de blanco, así el sprite tapa lo que
+ * tiene debajo (la red de la portería, el portero) sin invertirlo. Generado
+ * por tools/img2bitmap.py desde firmware/art/ (src/ui/icons.cpp).
+ */
+struct Sprite {
+  int16_t w;
+  int16_t h;
+  const uint8_t *ink;
+  const uint8_t *paper;
+};
+
+extern const Sprite SPRITE_BALL;              // Balón en el punto de penal
+extern const Sprite SPRITE_BALL_FAR;          // Balón lejos (en el aire, cancha)
+extern const Sprite SPRITE_KEEPER;            // Portero de frente
+extern const Sprite SPRITE_KEEPER_DIVE_LEFT;  // Lanzado, cabeza a la izquierda
+extern const Sprite SPRITE_KEEPER_DIVE_RIGHT; // El mismo en espejo
+extern const Sprite SPRITE_PITCH;             // Cancha vista desde arriba
+
+/** Sprite centrado en (cx, cy): primero el papel, luego la tinta. */
+void drawSprite(gfx::Framebuffer &fb, int16_t cx, int16_t cy,
+                const Sprite &sprite);
 
 // --- Texto y barras ----------------------------------------------------------
 /** Texto centrado en el ancho de `area`, con su parte superior en y. */

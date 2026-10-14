@@ -1,6 +1,7 @@
 /**
  * @file theme.cpp
- * @brief Barras y dibujo de iconos del tema (el arte está en icons.cpp).
+ * @brief Barras y dibujo de iconos y sprites del tema (el arte está en
+ * icons.cpp).
  */
 #include "theme.h"
 
@@ -86,6 +87,16 @@ void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,
       }
     }
   }
+}
+
+void drawSprite(gfx::Framebuffer &fb, int16_t cx, int16_t cy,
+                const Sprite &sprite) {
+  const int16_t x = cx - sprite.w / 2;
+  const int16_t y = cy - sprite.h / 2;
+  if (sprite.paper != nullptr) {
+    fb.drawBitmap(x, y, sprite.paper, sprite.w, sprite.h, Color::White);
+  }
+  fb.drawBitmap(x, y, sprite.ink, sprite.w, sprite.h, Color::Black);
 }
 
 void drawCentered(gfx::Framebuffer &fb, const Area &area, int16_t y,
