@@ -430,6 +430,15 @@ ruta del QR del badge) muestra solo los dorsales del bitmap; el destino del QR
 está pendiente (D-18). No verifica firmas ni tokens: eso lo hace
 `tools/verify_album.py` con `K_master`.
 
+**Aviso de privacidad (F6.6):** el configurador, la página del teléfono, el
+álbum web y el `LEEME.txt` tienen una sección "Privacidad" (`id="privacy"` en
+las páginas): no hay servidor ni almacenamiento central; la estampa (nickname,
+selección, posición, stats y dorsal) viaja por IR y se queda en el álbum del
+otro badge; el handle solo va si se marca la casilla; el avatar y el gafete no
+salen del badge; el `.json` (y los `.vcf`) traen nicknames y handles de otros;
+y se borra con Ajustes > "Borrar datos". `tools/test_configurator.py` revisa
+que el aviso siga en las cuatro.
+
 **Distribución (F6.15, D-06 propuesta):** los asistentes descargan
 `bugcon26-configurador.zip` (el configurador, el álbum web y un `LEEME.txt`
 con las instrucciones de [`web/LEEME.txt`](../web/LEEME.txt)), lo
