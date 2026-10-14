@@ -49,6 +49,7 @@
 #include "../ui/app_manager.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
+#include "cup.h"
 #include "penalty.h"
 
 namespace bringup {
@@ -194,6 +195,8 @@ constexpr const char *HELP =
     "  game pen [seed]   abre los penales (F7.2); seed = la próxima tanda\r\n"
     "                    (solo sin provisión)\r\n"
     "  game rec          récords de los penales (games.bin)\r\n"
+    "  game cup [seed]   abre la Copa BugCon (F7.4); seed = el próximo "
+    "partido\r\n"
     "  card              mi estampa (gafete) y el catálogo de selecciones y\r\n"
     "                    posiciones\r\n"
     "  card nick <texto> nickname (hasta 16 B de UTF-8, admite espacios)\r\n"
@@ -2075,6 +2078,13 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
       app_manager::open(penalty_app::APP.name);
     }
     Serial.println("OK penales");
+  } else if (strcmp(mode, "cup") == 0 && argc <= 3) {
+    // La Copa no da estampas: la semilla se acepta también con provisión.
+    cup_app::setSeed(argc == 3 ? static_cast<uint32_t>(numbers[2]) : 0);
+    if (app_manager::at(app_manager::depth() - 1) != &cup_app::APP) {
+      app_manager::open(cup_app::APP.name);
+    }
+    Serial.println("OK copa");
   } else if (strcmp(mode, "rec") == 0 && argc == 2) {
     const penalty_app::Records &r = penalty_app::records();
     Serial.printf("PEN partidas=%u ganadas=%u racha=%u mejor_racha=%u "
@@ -2084,7 +2094,7 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
                   specials::owned(specials::Id::GoldenGlove));
   } else {
     Serial.println("ERR uso: game [demo [semilla] | rng <semilla> [stream] "
-                   "[n] | pen [semilla] | rec]");
+                   "[n] | pen [semilla] | cup [semilla] | rec]");
   }
 }
 
