@@ -27,6 +27,7 @@
  * Payload (little endian, como la estampa):
  *   HELLO  sid u16, rid u16 (0 = petición), badge_no u16, nonce u32 (10 B)
  *   CARD   sid u16, rid u16, estampa (64 B), token (8 B)             (76 B)
+ *          + tiro de N3 (SHARE_BYTES), si el badge tiene uno          (94 B)
  *   ACK    sid u16, rid u16                                          (4 B)
  *   NACK   sid u16, rid u16, motivo u8                               (5 B)
  *
@@ -37,6 +38,9 @@
  * para que el backend lo verifique. Un badge no puede verificar la firma ni
  * el token del otro (no tiene su clave): aquí solo se revisan la versión y el
  * dorsal.
+ *
+ * Tiro (F9.4): el share Shamir del reto N3 (services/challenge_engine) viaja
+ * al final de la CARD; una CARD de 76 B (sin tiro) sigue siendo válida.
  *
  * Lógica pura: no transmite ni lee el reloj. services/ir_link le entrega las
  * tramas y el tiempo, y transmite lo que deja en outbox(). Se prueba en la PC.
@@ -71,6 +75,7 @@ const char *stateName(State state);
 const char *resultName(Result result);
 
 constexpr size_t TOKEN_BYTES = 8;
+constexpr size_t SHARE_BYTES = 18; // Tiro de N3: x u16 + y (16 B)
 
 struct Peer {
   uint16_t badgeNo;
@@ -81,6 +86,8 @@ struct Peer {
   // El otro confirmó que recibió mi estampa (su CARD o su ACK). Quien
   // contesta puede terminar en Ok sin confirmación si se pierde el ACK.
   bool confirmed;
+  bool hasShare; // Su CARD traía tiro
+  uint8_t share[SHARE_BYTES];
 };
 
 class Session {
@@ -91,6 +98,8 @@ public:
 
   /** `mine` debe vivir mientras exista la sesión (ya firmada). */
   void begin(const card::Card *mine, Random random, Token token = nullptr);
+  /** Tiro que va en mi CARD (SHARE_BYTES, debe vivir); nullptr = sin tiro. */
+  void setShare(const uint8_t *share) { share_ = share; }
 
   /** Puerto activo: en reposo contesta a quien busque. */
   void setListening(bool on, uint32_t now);
@@ -139,13 +148,14 @@ private:
   void queueCard(uint32_t now);
   void queueShort(ir_frame::Type type, uint8_t reason, uint32_t now);
   void onHello(const uint8_t *p, uint32_t now);
-  void onCard(const uint8_t *p, uint32_t now);
+  void onCard(const uint8_t *p, size_t length, uint32_t now);
   void onWaitExpired(uint32_t now);
   bool matches(const uint8_t *p) const;
 
   const card::Card *mine_ = nullptr;
   Random random_ = nullptr;
   Token token_ = nullptr;
+  const uint8_t *share_ = nullptr;
   State state_ = State::Idle;
   Result result_ = Result::None;
   bool listening_ = false;

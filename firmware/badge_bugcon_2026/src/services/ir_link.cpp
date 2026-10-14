@@ -33,6 +33,11 @@ Session mine;
 Session echo;             // Par virtual del lazo (setLoopback con echo)
 card::Card echoCard = {}; // Su estampa
 uint8_t echoKey[identity::KEY_BYTES];
+// Tiro falso de Eco: x = ECHO_NO (little endian), y en 0xEC.
+const uint8_t ECHO_SHARE[ir_session::SHARE_BYTES] = {
+    ECHO_NO & 0xFF, ECHO_NO >> 8, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC,
+    0xEC,           0xEC,         0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC,
+    0xEC,           0xEC};
 bool echoActive = false;
 
 ir_frame::Timing timing_ = ir_frame::DEFAULT_TIMING;
@@ -187,6 +192,7 @@ bool init() {
   identity::devKey(ECHO_NO, echoKey);
   identity::cardSig(echoKey, &echoCard, echoCard.sig);
   echo.begin(&echoCard, randomWord, echoToken);
+  echo.setShare(ECHO_SHARE);
   return event_bus::subscribe(EventType::IrFrameReceived, onFrame) &&
          event_bus::subscribe(EventType::IrTxDone, onTxDone);
 }
@@ -243,6 +249,8 @@ void cancel() {
 State state() { return mine.state(); }
 Result result() { return mine.result(); }
 const ir_session::Peer &peer() { return mine.peer(); }
+
+void setShare(const uint8_t *share) { mine.setShare(share); }
 uint32_t lastExchangeMs() { return mine.lastDurationMs(); }
 
 void setObserver(Observer value) { observer_ = value; }

@@ -44,7 +44,7 @@ enum class Type : uint8_t {
   Nack = 5,
   GameCommit = 6, // F7.3
   GameReveal = 7, // F7.3
-  Share = 8,      // F9 (shares Shamir)
+  Share = 8,      // Reservado (los tiros de N3 van en la CARD)
 };
 
 struct Frame {

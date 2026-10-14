@@ -15,7 +15,8 @@ using ir_frame::Type;
 constexpr size_t IDS_BYTES = 4; // sid, rid
 constexpr size_t HELLO_BYTES = IDS_BYTES + 2 + 4;
 constexpr size_t CARD_BYTES = IDS_BYTES + sizeof(card::Card) + TOKEN_BYTES;
-static_assert(CARD_BYTES <= ir_frame::MAX_PAYLOAD, "la estampa no cabe");
+static_assert(CARD_BYTES + SHARE_BYTES <= ir_frame::MAX_PAYLOAD,
+              "la estampa con el tiro no cabe");
 
 enum NackReason : uint8_t { BAD_CARD = 1 };
 
@@ -107,7 +108,7 @@ void Session::onFrame(const Frame &frame, uint32_t now) {
     break;
   case Type::Card:
     if (frame.length >= CARD_BYTES && matches(frame.payload)) {
-      onCard(frame.payload, now);
+      onCard(frame.payload, frame.length, now);
     }
     break;
   case Type::Ack:
@@ -261,6 +262,10 @@ void Session::queueCard(uint32_t now) {
   out_.type = Type::Card;
   out_.seq = ++seq_;
   out_.length = CARD_BYTES;
+  if (share_ != nullptr) {
+    memcpy(out_.payload + CARD_BYTES, share_, SHARE_BYTES);
+    out_.length += SHARE_BYTES;
+  }
   put16(out_.payload, sid_);
   put16(out_.payload + 2, rid_);
   memcpy(out_.payload + IDS_BYTES, mine_, sizeof(card::Card));
@@ -339,7 +344,7 @@ void Session::onHello(const uint8_t *p, uint32_t now) {
   queueHello(now + jitter, true);
 }
 
-void Session::onCard(const uint8_t *p, uint32_t now) {
+void Session::onCard(const uint8_t *p, size_t length, uint32_t now) {
   card::Card received;
   memcpy(&received, p + IDS_BYTES, sizeof(received));
   // La firma y el token no se pueden verificar aquí (son de su clave): los
@@ -354,6 +359,10 @@ void Session::onCard(const uint8_t *p, uint32_t now) {
     peer_.card = received;
     memcpy(peer_.token, p + IDS_BYTES + sizeof(card::Card), TOKEN_BYTES);
     peer_.localNonce = nonce_;
+    peer_.hasShare = length >= CARD_BYTES + SHARE_BYTES;
+    if (peer_.hasShare) {
+      memcpy(peer_.share, p + CARD_BYTES, SHARE_BYTES);
+    }
     haveCard_ = true;
   }
   if (initiator_) {

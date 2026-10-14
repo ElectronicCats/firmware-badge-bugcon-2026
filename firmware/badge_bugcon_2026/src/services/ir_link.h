@@ -22,7 +22,7 @@
  * intercambios completos y probar la UI con un solo badge (consola `irx`,
  * `ir loop 1`). Eco firma su estampa y sus tokens con la clave de desarrollo
  * de ECHO_NO en este badge (identity::devKey), así la consola puede
- * verificarlos.
+ * verificarlos. Su tiro de N3 es falso (x = ECHO_NO, y en 0xEC).
  *
  * Energía (F4): el TSOP siempre está alimentado (sin gating, H-4); escuchar
  * no cuesta más. Una búsqueda o un intercambio en curso impiden el sueño
@@ -62,6 +62,9 @@ ir_session::Result result();
 /** La estampa (y el token) del otro en el último intercambio. */
 const ir_session::Peer &peer();
 uint32_t lastExchangeMs();
+
+/** Tiro de N3 que va en mi CARD (services/challenge_engine; debe vivir). */
+void setShare(const uint8_t *share);
 
 // --- Diagnóstico (consola) --------------------------------------------------
 /**
