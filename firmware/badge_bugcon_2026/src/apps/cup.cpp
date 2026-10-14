@@ -16,6 +16,7 @@
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
 #include "../services/card.h"
+#include "../services/storage.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -47,11 +48,54 @@ const TacticInfo TACTICS[cup::TACTIC_COUNT] = {
     {"Parche de seguridad", "Cerrar huecos con HAX.\nFrena la Presión."},
 };
 
+// Tutorial: sale solo mientras no exista este archivo (se crea al terminarlo
+// o saltarlo) y se repite desde el renglón TUTORIAL_ROW de la plantilla.
+constexpr const char *FILE_NAME = "cup.bin";
+constexpr uint16_t FILE_VERSION = 1;
+constexpr uint8_t TUTORIAL_ROW = cup::SQUAD;
+
+enum class Kind : uint8_t { Text, Cycle, Quiz };
+struct Lesson {
+  Kind kind;
+  const char *title;
+  const char *text; // Renglones de 32 caracteres como máximo
+};
+const Lesson LESSONS[] = {
+    {Kind::Text, "Bienvenida",
+     "¡Bienvenido a la Copa BugCon!\n\nTu equipo de 5 estampas contra\nla "
+     "CPU: 2 tiempos de 6 jugadas.\n\nAprende en un minuto o salta\ncon B "
+     "cuando quieras."},
+    {Kind::Text, "Tu plantilla",
+     "Juegan tu estampa y las de tu\nálbum. ¡Cada intercambio por IR\nes un "
+     "fichaje!\n\nArriba/Abajo: elige un lugar.\nIzq/Der: cambia quién "
+     "juega.\nSi faltan estampas, entra\nun Suplente."},
+    {Kind::Text, "Estadísticas",
+     "ATK  tira y mete goles\nDEF  corta ataques y ataja\nHAX  gana y guarda "
+     "el balón\nSUE  ayuda en cada tiro\n\nLa posición pesa: el Delantero\n"
+     "pega más fuerte y el Portero\nataja el doble. ¡Ponle uno!"},
+    {Kind::Text, "Cada jugada",
+     "Tú y la CPU eligen táctica a\nla vez, sin verse:\n\n1. HAX: quién se "
+     "lleva el balón\n2. ATK contra DEF: ¿pasa?\n3. Tiro contra el portero\n\n"
+     "...y sale ¡GOOOL!, ¡ATAJADA!\no ¡CORTADA!"},
+    {Kind::Cycle, "Las tácticas", nullptr},
+    {Kind::Quiz, "¡Pruébalo! 1 de 2", nullptr},
+    {Kind::Quiz, "¡Pruébalo! 2 de 2", nullptr},
+    {Kind::Text, "La CPU te estudia",
+     "Si repites táctica, la CPU\naprende y te la contesta.\n¡Cambia y "
+     "sorpréndela!\n\nParche no ataca: guarda el\nbalón y cierra huecos con "
+     "HAX.\nÚsalo para cuidar la ventaja."},
+    {Kind::Text, "¡A la cancha!",
+     "Arma tu plantilla y pulsa A\npara jugar.\n\n¿Quieres repasar? El "
+     "tutorial\nsigue en la plantilla, abajo:\n\"¿Cómo se juega?\""},
+};
+constexpr uint8_t LESSON_COUNT = sizeof(LESSONS) / sizeof(LESSONS[0]);
+
 using app_manager::Area;
 using buttons::Id;
 using gfx::Color;
 
-enum class Phase : uint8_t { Squad, Pick, Shown, Final };
+enum class Phase : uint8_t { Tutorial, Squad, Pick, Shown, Final };
+enum class Verdict : uint8_t { None, Wrong, Right };
 
 game::State<Phase> phase;
 game::Timer resultTimer;
@@ -68,6 +112,10 @@ int16_t slot[cup::SQUAD];
 uint8_t selectedSlot = 0;
 uint8_t tactic = cup::ATTACK;
 char names[2][cup::SQUAD][NAME_BYTES];
+uint8_t lesson = 0;
+uint8_t quizCpu[2];   // Táctica de la CPU en cada reto del tutorial
+uint8_t quizPick = 0; // Respuesta seleccionada
+Verdict verdict = Verdict::None;
 
 const card::Card *cardOf(uint16_t id) {
   if (id == ME) {
@@ -283,11 +331,101 @@ void afterShown() {
   }
 }
 
+// --- Tutorial ----------------------------------------------------------------
+uint8_t quizIndex() {
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < lesson; ++i) {
+    n += LESSONS[i].kind == Kind::Quiz;
+  }
+  return n;
+}
+
+cup::Tactic quizTactic() {
+  return static_cast<cup::Tactic>(quizCpu[quizIndex()]);
+}
+
+void showLesson(uint8_t n) {
+  lesson = n;
+  verdict = Verdict::None;
+  if (LESSONS[n].kind == Kind::Quiz) {
+    quizPick = quizTactic(); // Empieza en el empate: hay que moverse
+  }
+  enter(Phase::Tutorial);
+}
+
+// Dos retos distintos en cada vuelta, para que repetirlo no sea memorizar.
+void startTutorial() {
+  quizCpu[0] = esp_random() % cup::TACTIC_COUNT;
+  quizCpu[1] = (quizCpu[0] + 1 + esp_random() % (cup::TACTIC_COUNT - 1)) %
+               cup::TACTIC_COUNT;
+  LOG_I(TAG, "tutorial");
+  showLesson(0);
+}
+
+void endTutorial(bool done) {
+  LOG_I(TAG, "tutorial %s en %u de %u", done ? "terminado" : "saltado",
+        lesson + 1, LESSON_COUNT);
+  const uint8_t seen = 1;
+  if (!storage::exists(FILE_NAME) &&
+      !storage::save(FILE_NAME, FILE_VERSION, &seen, sizeof(seen))) {
+    LOG_W(TAG, "no se guardó %s", FILE_NAME);
+  }
+  selectedSlot = 0;
+  enter(Phase::Squad);
+}
+
+void judgeQuiz() {
+  const cup::Tactic cpu = quizTactic();
+  const int e = cup::edge(static_cast<cup::Tactic>(quizPick), cpu);
+  verdict = e > 0 ? Verdict::Right : Verdict::Wrong;
+  led_fx::play(e > 0 ? led_fx::Effect::Goal : led_fx::Effect::Error);
+  LOG_I(TAG, "reto %u cpu=%u tu=%u %s", quizIndex() + 1, cpu, quizPick,
+        e > 0 ? "bien" : "mal");
+  app_manager::invalidate();
+}
+
+// B salta, Izq regresa; en un reto A responde hasta acertar.
+bool onTutorialEvent(Id id) {
+  if (id == Id::B) {
+    endTutorial(false);
+    return true;
+  }
+  if (id == Id::Left) {
+    if (lesson > 0) {
+      showLesson(lesson - 1);
+    }
+    return true;
+  }
+  if (LESSONS[lesson].kind == Kind::Quiz && verdict != Verdict::Right) {
+    if (id == Id::Up || id == Id::Down) {
+      quizPick = (quizPick + (id == Id::Up ? cup::TACTIC_COUNT - 1 : 1)) %
+                 cup::TACTIC_COUNT;
+      verdict = Verdict::None;
+      app_manager::invalidate();
+    } else if (id == Id::A) {
+      judgeQuiz();
+    }
+    return true;
+  }
+  if (id == Id::A || id == Id::Right) {
+    if (lesson + 1 < LESSON_COUNT) {
+      showLesson(lesson + 1);
+    } else {
+      endTutorial(true);
+    }
+  }
+  return true;
+}
+
 void onEnter() {
   buildCandidates();
   autoSquad();
   selectedSlot = 0;
-  enter(Phase::Squad);
+  if (storage::exists(FILE_NAME)) {
+    enter(Phase::Squad);
+  } else {
+    startTutorial();
+  }
 }
 
 bool onEvent(const Event &event) {
@@ -297,14 +435,19 @@ bool onEvent(const Event &event) {
   const auto id = static_cast<Id>(event.source);
   const bool vertical = id == Id::Up || id == Id::Down;
   switch (phase.get()) {
+  case Phase::Tutorial:
+    return onTutorialEvent(id);
   case Phase::Squad:
     if (vertical) {
-      selectedSlot =
-          (selectedSlot + (id == Id::Up ? cup::SQUAD - 1 : 1)) % cup::SQUAD;
+      constexpr uint8_t ROWS = TUTORIAL_ROW + 1;
+      selectedSlot = (selectedSlot + (id == Id::Up ? ROWS - 1 : 1)) % ROWS;
     } else if (id == Id::Left || id == Id::Right) {
+      if (selectedSlot == TUTORIAL_ROW) {
+        return true;
+      }
       cycleSlot(id == Id::Left ? -1 : 1);
     } else if (id == Id::A) {
-      startMatch();
+      selectedSlot == TUTORIAL_ROW ? startTutorial() : startMatch();
       return true;
     } else {
       return false;
@@ -371,7 +514,8 @@ Area scoreTitle(gfx::Framebuffer &fb, const Area &area) {
 
 void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Copa: plantilla");
-  body = theme::drawSoftkeys(fb, body, "Jugar", "Atrás");
+  const bool help = selectedSlot == TUTORIAL_ROW;
+  body = theme::drawSoftkeys(fb, body, help ? "Ver" : "Jugar", "Atrás");
   const int16_t row = theme::FONT.lineHeight;
   const int16_t right = body.x + body.w - 2;
   char text[40];
@@ -384,12 +528,19 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
     const char *pos = c != nullptr ? card::positionName(c->position) : nullptr;
     drawRight(fb, right, y, pos != nullptr ? pos : "-", ink);
   }
+  fb.drawText(body.x + 2, y, "¿Cómo se juega?", theme::FONT,
+              listRow(fb, body, y, help));
+  y += row;
 
   y += row / 2;
-  const cup::Player p = slotPlayer(selectedSlot);
-  snprintf(text, sizeof(text), "ATK %u DEF %u HAX %u SUE %u", p.stats[0],
-           p.stats[1], p.stats[2], p.stats[3]);
-  theme::drawCentered(fb, body, y, text);
+  if (help) {
+    theme::drawCentered(fb, body, y, "Tutorial con retos");
+  } else {
+    const cup::Player p = slotPlayer(selectedSlot);
+    snprintf(text, sizeof(text), "ATK %u DEF %u HAX %u SUE %u", p.stats[0],
+             p.stats[1], p.stats[2], p.stats[3]);
+    theme::drawCentered(fb, body, y, text);
+  }
   y += row * 3 / 2;
   const cup::Squad s = mySquad();
   snprintf(text, sizeof(text), "Equipo: ATK %lu DEF %lu HAX %lu",
@@ -584,8 +735,109 @@ void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   }
 }
 
+// Reto: la CPU enseña su táctica y hay que elegir la que le gana.
+void drawQuiz(gfx::Framebuffer &fb, const Area &body) {
+  const int16_t row = theme::FONT.lineHeight;
+  const cup::Tactic cpu = quizTactic();
+  int16_t y = body.y + 2;
+  theme::drawCentered(fb, body, y, "La CPU va a jugar:");
+  y += row + 2;
+  const char *cpuName = TACTICS[cpu].name;
+  const gfx::Font &big = theme::fitFont(cpuName, body.w - 8, 24);
+  theme::drawCentered(fb, body, y, cpuName, Color::Black, big);
+  y += big.lineHeight + 2;
+  theme::drawCentered(fb, body, y, "¿Qué táctica le gana?");
+  y += row + 2;
+  for (uint8_t t = 0; t < cup::TACTIC_COUNT; ++t, y += row) {
+    fb.drawText(body.x + 2, y, TACTICS[t].name, theme::FONT,
+                listRow(fb, body, y, t == quizPick));
+  }
+  y += 4;
+  char line[40];
+  switch (verdict) {
+  case Verdict::None:
+    fb.drawText(body.x + 2, y, TACTICS[quizPick].hint, theme::FONT,
+                Color::Black);
+    break;
+  case Verdict::Wrong:
+    theme::drawCentered(fb, body, y,
+                        cup::edge(static_cast<cup::Tactic>(quizPick), cpu) < 0
+                            ? "¡CORTADA! Esa pierde."
+                            : "Empate: ninguna gana.");
+    theme::drawCentered(fb, body, y + row, "Lee la pista y prueba otra.");
+    break;
+  case Verdict::Right:
+    snprintf(line, sizeof(line), "¡GOOOL! %s", TACTICS[quizPick].name);
+    theme::drawCentered(fb, body, y, line);
+    snprintf(line, sizeof(line), "le gana a %s.", cpuName);
+    theme::drawCentered(fb, body, y + row, line);
+    break;
+  }
+}
+
+// El ciclo sale de cup::beats(): Atacar > Parche > Presionar > ... > Atacar.
+void drawCycle(gfx::Framebuffer &fb, const Area &body) {
+  const int16_t row = theme::FONT.lineHeight;
+  char line[48];
+  int16_t y = body.y + 4;
+  theme::drawCentered(fb, body, y, "Como piedra, papel o tijera:");
+  y += row + 6;
+  cup::Tactic t = cup::ATTACK;
+  for (uint8_t i = 0; i < cup::TACTIC_COUNT; ++i, y += row) {
+    snprintf(line, sizeof(line), "%s > %s", TACTICS[t].name,
+             TACTICS[cup::beats(t)].name);
+    theme::drawCentered(fb, body, y, line);
+    t = cup::beats(t);
+  }
+  y += 6;
+  snprintf(line, sizeof(line), "La que gana suma +%u %% a su",
+           cup::EDGE_PERCENT);
+  theme::drawCentered(fb, body, y, line);
+  theme::drawCentered(fb, body, y += row, "control y a su ataque.");
+  theme::drawCentered(fb, body, y += row + 6, "En el partido, la pista de");
+  theme::drawCentered(fb, body, y += row, "cada táctica te lo recuerda.");
+}
+
+void drawTutorial(gfx::Framebuffer &fb, const Area &area) {
+  const Lesson &l = LESSONS[lesson];
+  const bool last = lesson + 1 == LESSON_COUNT;
+  const bool asking = l.kind == Kind::Quiz && verdict != Verdict::Right;
+  char title[32];
+  snprintf(title, sizeof(title), "%u/%u %s", lesson + 1, LESSON_COUNT, l.title);
+  Area body = theme::drawTitle(fb, area, title);
+  body = theme::drawSoftkeys(fb, body,
+                             asking ? "Elegir"
+                             : last ? "¡Jugar!"
+                                    : "Sigue",
+                             "Saltar");
+  switch (l.kind) {
+  case Kind::Quiz:
+    drawQuiz(fb, body);
+    return; // Izq/Der no se anuncian: arriba/abajo eligen
+  case Kind::Cycle:
+    drawCycle(fb, body);
+    break;
+  case Kind::Text: {
+    int16_t y = body.y + 4;
+    if (lesson == 0) {
+      constexpr int16_t SCALE = 2;
+      theme::drawIcon(fb, body.x + (body.w - theme::ICON_SIZE * SCALE) / 2, y,
+                      theme::ICON_TROPHY, SCALE, Color::Black);
+      y += theme::ICON_SIZE * SCALE + 6;
+    }
+    fb.drawText(body.x + 4, y, l.text, theme::FONT, Color::Black);
+    break;
+  }
+  }
+  theme::drawCentered(fb, body, body.y + body.h - theme::FONT.lineHeight,
+                      lesson > 0 ? "Izq: atrás · Der: sigue" : "Der: sigue");
+}
+
 void draw(gfx::Framebuffer &fb, const Area &area) {
   switch (phase.get()) {
+  case Phase::Tutorial:
+    drawTutorial(fb, area);
+    break;
   case Phase::Squad:
     drawSquad(fb, area);
     break;
@@ -604,6 +856,10 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 } // namespace
 
 void setSeed(uint32_t value) { nextSeed = value; }
+
+bool resetTutorial() {
+  return !storage::exists(FILE_NAME) || storage::remove(FILE_NAME);
+}
 
 const app_manager::App APP = {"copa",  false, onEnter, nullptr,
                               onEvent, draw,  tick};

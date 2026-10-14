@@ -16,8 +16,14 @@
  *  - Final: resultado y estadísticas del partido (posesión, tiros, atajadas,
  *    cortadas y goleadores).
  *
+ *  - Tutorial: sale solo la primera vez (luego, desde "¿Cómo se juega?" al
+ *    pie de la plantilla). Pantallas de las reglas y dos retos en los que la
+ *    CPU enseña su táctica y hay que elegir la que le gana (gol o parpadeo
+ *    rojo en los LEDs). B lo salta, Izq regresa una pantalla.
+ *
  * La CPU juega con una plantilla generada por la semilla y nombres de la
- * lista RIVALS. No guarda nada en el flash ni da estampas (D-21 abierta).
+ * lista RIVALS. Del partido no guarda nada en el flash ni da estampas (D-21
+ * abierta); solo cup.bin marca que el tutorial ya se vio.
  *
  * Cada jugada y el final dejan una línea en el log ([copa]) con todo lo que
  * hace falta para repetir el partido en la PC; `game cup [semilla]` lo abre.
@@ -32,6 +38,9 @@ namespace cup_app {
 
 /** El próximo partido usa esta semilla (consola, pruebas); 0 = al azar. */
 void setSeed(uint32_t seed);
+
+/** El tutorial vuelve a salir al abrir la Copa (Borrar datos). */
+bool resetTutorial();
 
 extern const app_manager::App APP; // "copa"
 
