@@ -745,7 +745,7 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
 | D-pad | Los 6 del color de una selección (→/↓ la siguiente, ←/↑ la anterior) y su nombre en la pantalla; el primer toque enciende la de mi estampa (o Red Team) |
 | A | Ola de estadio (`Wave`) |
 | B | Apagar; B sostenido regresa al gafete, como en todas las apps |
-| Sacudir | Porra: el gol de `led_fx` (`Goal`), al cruzar |a| > `cfg::lights::SHAKE_MG` (1500 mg, leído cada 100 ms); otra hasta bajar de él |
+| Sacudir | Porra: el gol de `led_fx` (`Goal`) con `SHAKE_HITS` (3) lecturas seguidas de \|a\| > `cfg::lights::SHAKE_MG` (1500 mg, leído cada 100 ms), a ≤ `SHAKE_GAP_MS` (500 ms) una de otra; otra tras 500 ms sin lecturas sobre el umbral |
 
 - **Dónde:** en el primer arranque queda debajo de la bienvenida mientras el
   badge no tenga "Debut" (el primer botón, `services/specials`), así que el
@@ -756,9 +756,14 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
 - **Colores** (orden de `card::teamName()`): Red Team rojo, Blue Team azul,
   Purple Team morado, Hardware verde, AppSec naranja, OSINT amarillo, Forense
   cian, Cripto blanco.
-- **Prueba sin sensor:** `acc sim 0 1200 1000` (|a| ≈ 1560 mg) es una
-  sacudida y `acc sim 0 0 1000`, reposo. `SHAKE_MG` es **VERIFICAR** en la
-  PCB: caminar con el badge colgado no debe llegar, una sacudida sí.
+- **Por qué 3 lecturas:** con el LIS3DH del DevKit, una sacudida suave da
+  3-5 lecturas de 1.6-1.9 g en ~1 s (una fuerte, hasta 2.9 g), pero levantar
+  el badge da un pico solo de ~2 g, que con una lectura bastaba para una
+  porra falsa; dejarlo en la mesa llega a ~1.3 g.
+- **Prueba sin sensor:** `acc sim 0 1200 1000` (|a| ≈ 1560 mg) sostenido
+  ≥ 300 ms es una sacudida y `acc sim 0 0 1000`, reposo. `SHAKE_MG`,
+  `SHAKE_HITS` y `SHAKE_GAP_MS` son **VERIFICAR** en la PCB: caminar con el
+  badge colgado no debe llegar, una sacudida sí.
 
 ### Ajustes (`src/apps/settings`)
 
