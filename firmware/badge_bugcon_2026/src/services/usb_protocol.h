@@ -40,6 +40,9 @@
  *   GOLAZO           -> OK          comando oculto de N2 (F9.3,
  *                                   services/secrets), como `golazo` en la
  *                                   consola; ERR flash si no se guardó
+ *   SHARES           -> OK <n> <x>:<y hex>,<x>:<y hex>,...   tiros de N3
+ *                                   (F9.4): el mío primero, x en decimal;
+ *                                   ERR locked sin la etapa 3 abierta
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle

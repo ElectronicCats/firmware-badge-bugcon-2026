@@ -292,6 +292,26 @@ void runFlag(const char *arg) {
   }
 }
 
+// Tiros de N3 (F9.4): el mío primero, como x:y en hex. Solo con la etapa 3
+// abierta.
+void runShares(const char *) {
+  if (challenge_engine::state(challenge_engine::count() - 1) ==
+      challenge_engine::State::Locked) {
+    replyErr("locked");
+    return;
+  }
+  const size_t n = challenge_engine::shareCount();
+  Serial.printf("OK %u", static_cast<unsigned>(n));
+  for (size_t i = 0; i < n; ++i) {
+    const uint8_t *share = challenge_engine::share(i);
+    Serial.printf("%c%u:", i == 0 ? ' ' : ',', share[0] | share[1] << 8);
+    for (size_t b = 2; b < challenge_engine::SHARE_BYTES; ++b) {
+      Serial.printf("%02x", share[b]);
+    }
+  }
+  Serial.print("\r\n");
+}
+
 // El comando oculto de N2 (services/secrets), por si lo escriben como lo
 // deletrea el Morse.
 void runGolazo(const char *) {
@@ -323,6 +343,7 @@ const Command COMMANDS[] = {
     {"AVTR", Arg::None, runAvatar}, {"ALBM", Arg::None, runAlbum},
     {"PWR", Arg::None, runPower},   {"QA", Arg::Text, runQa},
     {"FLAG", Arg::Text, runFlag},   {"GOLAZO", Arg::None, runGolazo},
+    {"SHARES", Arg::None, runShares},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.
