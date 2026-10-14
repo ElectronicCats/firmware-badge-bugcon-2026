@@ -224,6 +224,8 @@ constexpr const char *HELP =
     "vestidor y\r\n"
     "                    tiros; la flag se prueba con FLAG <texto>\r\n"
     "  chal clear        borra los tiros recibidos (chal.bin)\r\n"
+    "  chal add <x> <y>  guarda un tiro (y = 32 hex) si el vestidor lo "
+    "valida\r\n"
     "  id                identidad (F5.1): provisión, dorsal, id de la clave, "
     "MAC\r\n"
     "                    y mi estampa firmada en hex\r\n"
@@ -2794,7 +2796,8 @@ void handleLine(char *line) {
   const bool isText =
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
       strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0 ||
-      strcmp(cmd, "wifi") == 0 || keyEdge;
+      strcmp(cmd, "wifi") == 0 || keyEdge ||
+      (strcmp(cmd, "chal") == 0 && argc > 1 && strcmp(argv[1], "add") == 0);
   const size_t firstNumber =
       isText ? argc
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
@@ -2899,6 +2902,23 @@ void handleLine(char *line) {
         !challenge_engine::clearShares()) {
       Serial.print("ERR no se pudo borrar chal.bin\r\n");
       return;
+    }
+    if (argc > 1 && strcmp(argv[1], "add") == 0) {
+      // El mismo camino que un tiro por IR (prueba la tabla del vestidor).
+      uint8_t share[challenge_engine::SHARE_BYTES];
+      unsigned long x = 0;
+      if (argc != 4 || !parseUnsigned(argv[2], 0xFFFF, x) ||
+          !parseHex(argv[3], share + 2, sizeof(share) - 2)) {
+        Serial.print("ERR uso: chal add <x> <y en 32 hex>\r\n");
+        return;
+      }
+      share[0] = x & 0xFF;
+      share[1] = x >> 8;
+      constexpr const char *NAMES[] = {"nuevo", "repetido", "falso", "lleno",
+                                       "flash"};
+      Serial.printf(
+          "TIRO %s\r\n",
+          NAMES[static_cast<uint8_t>(challenge_engine::addShare(share))]);
     }
     Serial.print("CHAL");
     for (size_t i = 0; i < challenge_engine::count(); ++i) {
