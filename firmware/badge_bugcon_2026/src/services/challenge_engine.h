@@ -5,8 +5,9 @@
  *
  * - Datos: el código es público (GPL-3.0, D-22), así que nada de N3 vive
  *   aquí. La partición `vestidor` (64 KB, la graba la provisión con lo que
- *   genera tools/challenges/, privado) empieza con la cabecera Vestidor; el
- *   resto (el blob de la etapa 2) el firmware no lo lee. Sin cabecera válida
+ *   genera tools/challenges/, privado) empieza con la cabecera Vestidor y
+ *   en 0x2000 trae la tabla de tiros; el blob de la etapa 2 (0x1000) el
+ *   firmware no lo lee. Sin cabecera válida
  *   (DevKit sin provisionar) available() = false: no hay pistas, texto
  *   cifrado ni tiro, y ninguna flag es correcta.
  * - Etapas: STAGES[] en challenge_engine.cpp, en el orden de la cadena. Cada
@@ -23,8 +24,10 @@
  *   publica SpecialAwarded ("¡Reto superado!" en apps/album).
  * - Tiros (etapa 3): mi tiro viene del vestidor y viaja en mi CARD en cada
  *   intercambio IR (ir_session); los de otros badges se guardan en chal.bin
- *   (hasta cfg::challenges::MAX_SHARES, uno por x, sin el mío). El badge no
- *   los combina: se leen con `SHARES` por USB.
+ *   (hasta cfg::challenges::MAX_SHARES, uno por x, sin el mío) solo si
+ *   coinciden con su compromiso en la tabla del vestidor (F9.5: un tiro
+ *   inventado por IR no ocupa lugar). El badge no los combina: se leen con
+ *   `SHARES` por USB.
  *
  * Entrega: comando USB `FLAG <texto>` (services/usb_protocol). Las pistas y
  * los estados los muestra la app "Retos" (apps/challenges); el texto cifrado
@@ -82,6 +85,12 @@ Result submit(const char *flag, size_t &stage);
 
 /** Hash de verificación de `flag` en la etapa `number` (desde 1). */
 void flagHash(uint8_t number, const char *flag, size_t length, uint8_t *out);
+
+enum class ShareResult : uint8_t { Added, Duplicate, Fake, Full, Error };
+
+/** Guarda un tiro de otro badge (lo que llega por IR, o `chal add`) si es
+ * legítimo; Duplicate = ya lo tenía (o es el mío). */
+ShareResult addShare(const uint8_t *share);
 
 /** Tiros que tengo: el mío (si hay vestidor) primero y los recibidos. */
 size_t shareCount();

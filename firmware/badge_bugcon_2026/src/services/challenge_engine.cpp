@@ -28,17 +28,25 @@ constexpr char DOMAIN[] = "BB26FLAG";
 
 // Cabecera de la partición vestidor (offset 0). La genera
 // tools/challenges/; si cambia, cambiar MAGIC.
-constexpr char MAGIC[8] = {'B', 'B', '2', '6', 'V', 'S', 'T', '1'};
+constexpr char MAGIC[8] = {'B', 'B', '2', '6', 'V', 'S', 'T', '2'};
 struct Vestidor {
   char magic[8];
   uint8_t hash[COUNT][HASH_BYTES]; // 0x008
   uint8_t share[SHARE_BYTES];      // 0x068: mi tiro
-  uint8_t reserved[6];             // 0x07A
+  uint16_t shares;                 // 0x07A: x en la tabla de tiros (1..n)
+  uint8_t reserved[4];             // 0x07C
   char cipher[512];                // 0x080: etapa 1, renglones de ≤ 40
   char hint[COUNT][128];           // 0x280: renglones de ≤ 32
 };
 static_assert(sizeof(Vestidor) == 0x400, "la cabecera del vestidor mide 1 KB");
 
+// Tabla de tiros: COMMIT_BYTES por x = 1..shares,
+// SHA-256("BB26TIRO" || tiro)[:8]. Un tiro que no coincide es inventado.
+constexpr uint32_t TABLE_AT = 0x2000;
+constexpr size_t COMMIT_BYTES = 8;
+constexpr char SHARE_DOMAIN[] = "BB26TIRO";
+
+const esp_partition_t *part = nullptr;
 Vestidor vestidor;
 bool loaded = false;
 
@@ -50,7 +58,7 @@ size_t receivedCount = 0;
 uint16_t xOf(const uint8_t *share) { return share[0] | share[1] << 8; }
 
 bool loadVestidor() {
-  const esp_partition_t *part = esp_partition_find_first(
+  part = esp_partition_find_first(
       ESP_PARTITION_TYPE_DATA,
       static_cast<esp_partition_subtype_t>(cfg::storage::VESTIDOR_SUBTYPE),
       cfg::storage::VESTIDOR_LABEL);
@@ -66,29 +74,26 @@ bool loadVestidor() {
   return true;
 }
 
-// Un tiro que llega por IR: se guarda si es de otro x (ni 0 ni el mío).
-void addShare(const uint8_t *share) {
+// El tiro está en la tabla del vestidor (F9.5): sin esto, tiros inventados
+// por IR llenarían chal.bin u ocuparían la x de un badge real.
+bool legitimate(const uint8_t *share) {
   const uint16_t x = xOf(share);
-  if (x == 0 || (loaded && x == xOf(vestidor.share))) {
-    return;
+  uint8_t expected[COMMIT_BYTES];
+  if (!loaded || x == 0 || x > vestidor.shares ||
+      esp_partition_read(part, TABLE_AT + (x - 1) * COMMIT_BYTES, expected,
+                         sizeof(expected)) != ESP_OK) {
+    return false;
   }
-  for (size_t i = 0; i < receivedCount; ++i) {
-    if (xOf(received[i]) == x) {
-      return;
-    }
-  }
-  if (receivedCount >= cfg::challenges::MAX_SHARES) {
-    LOG_W(TAG, "tiro %u: ya no caben", x);
-    return;
-  }
-  memcpy(received[receivedCount], share, SHARE_BYTES);
-  if (!storage::save(FILE_NAME, FILE_VERSION, received,
-                     (receivedCount + 1) * SHARE_BYTES)) {
-    LOG_W(TAG, "tiro %u: no se pudo guardar", x);
-    return;
-  }
-  ++receivedCount;
-  LOG_I(TAG, "tiro %u guardado (%u)", x, static_cast<unsigned>(shareCount()));
+  uint8_t hash[32];
+  mbedtls_sha256_context ctx;
+  mbedtls_sha256_init(&ctx);
+  mbedtls_sha256_starts(&ctx, 0);
+  mbedtls_sha256_update(&ctx, reinterpret_cast<const uint8_t *>(SHARE_DOMAIN),
+                        sizeof(SHARE_DOMAIN) - 1);
+  mbedtls_sha256_update(&ctx, share, SHARE_BYTES);
+  mbedtls_sha256_finish(&ctx, hash);
+  mbedtls_sha256_free(&ctx);
+  return memcmp(hash, expected, COMMIT_BYTES) == 0;
 }
 
 void onLinkChanged(const Event &event, void *) {
@@ -186,6 +191,35 @@ Result submit(const char *flag, size_t &stage) {
   return r == album::Result::Added || r == album::Result::Duplicate
              ? Result::Solved
              : Result::Error;
+}
+
+ShareResult addShare(const uint8_t *share) {
+  const uint16_t x = xOf(share);
+  if (!legitimate(share)) {
+    LOG_W(TAG, "tiro %u: no es legítimo", x);
+    return ShareResult::Fake;
+  }
+  if (x == xOf(vestidor.share)) {
+    return ShareResult::Duplicate;
+  }
+  for (size_t i = 0; i < receivedCount; ++i) {
+    if (xOf(received[i]) == x) {
+      return ShareResult::Duplicate;
+    }
+  }
+  if (receivedCount >= cfg::challenges::MAX_SHARES) {
+    LOG_W(TAG, "tiro %u: ya no caben", x);
+    return ShareResult::Full;
+  }
+  memcpy(received[receivedCount], share, SHARE_BYTES);
+  if (!storage::save(FILE_NAME, FILE_VERSION, received,
+                     (receivedCount + 1) * SHARE_BYTES)) {
+    LOG_W(TAG, "tiro %u: no se pudo guardar", x);
+    return ShareResult::Error;
+  }
+  ++receivedCount;
+  LOG_I(TAG, "tiro %u guardado (%u)", x, static_cast<unsigned>(shareCount()));
+  return ShareResult::Added;
 }
 
 size_t shareCount() { return (loaded ? 1 : 0) + receivedCount; }

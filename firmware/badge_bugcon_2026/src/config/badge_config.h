@@ -452,9 +452,9 @@ constexpr uint32_t FS_TEST_CYCLES = 100;
 // Retos de N3 (F9.4, services/challenge_engine)
 // ---------------------------------------------------------------------------
 namespace challenges {
-// Tiros de otros badges que guarda chal.bin (18 B c/u). Sobra frente a los k
-// del reto; con más, los tiros falsos (Eco, alguien que los inventa por IR)
-// se descartan probando combinaciones contra el hash de la flag.
+// Tiros de otros badges que guarda chal.bin (18 B c/u). Solo entran los que
+// pasan la tabla del vestidor (F9.5), así que con k ≤ MAX_SHARES + 1 la
+// etapa 3 siempre se puede completar (tools/challenges/ lo revisa).
 constexpr size_t MAX_SHARES = 16;
 } // namespace challenges
 
