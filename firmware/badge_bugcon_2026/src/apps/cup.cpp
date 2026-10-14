@@ -24,15 +24,15 @@ namespace cup_app {
 namespace {
 
 constexpr const char *TAG = "copa";
-constexpr uint16_t ME = 0xFFFF;   // Candidato: mi estampa
-constexpr int16_t BENCH = -1;     // Lugar sin estampa: un suplente
+constexpr uint16_t ME = 0xFFFF; // Candidato: mi estampa
+constexpr int16_t BENCH = -1;   // Lugar sin estampa: un suplente
 constexpr size_t MAX_CANDIDATES = cfg::album::CAPACITY + 1;
 constexpr size_t NAME_BYTES = card::NICK_BYTES + 1;
 
 // Nombres de la plantilla de la CPU (se eligen 5 con la semilla).
-const char *const RIVALS[] = {"Root",     "Null Byte", "Buffer", "Rootkit",
-                              "Fuzzer",   "Shellcode", "Kernel", "Exploit",
-                              "Sniffer",  "Payload",   "Botnet", "Cookie"};
+const char *const RIVALS[] = {"Root",    "Null Byte", "Buffer", "Rootkit",
+                              "Fuzzer",  "Shellcode", "Kernel", "Exploit",
+                              "Sniffer", "Payload",   "Botnet", "Cookie"};
 constexpr uint8_t RIVAL_COUNT = sizeof(RIVALS) / sizeof(RIVALS[0]);
 static_assert(RIVAL_COUNT >= cup::SQUAD, "faltan nombres de la CPU");
 
@@ -241,14 +241,14 @@ const char *outcomeName(cup::Outcome o) {
 void playTurn() {
   const cup::Tactic cpu = match.cpuTactic();
   last = match.play(static_cast<cup::Tactic>(tactic), cpu);
-  LOG_I(TAG, "jugada %u tu=%u cpu=%u balon=%u %s actor=%u rival=%u "
-             "marcador=%u-%u",
+  LOG_I(TAG,
+        "jugada %u tu=%u cpu=%u balon=%u %s actor=%u rival=%u "
+        "marcador=%u-%u",
         last.number + 1, last.tactic[0], last.tactic[1], last.ball,
-        outcomeName(last.outcome), last.actor, last.rival,
-        match.stats.goals[0], match.stats.goals[1]);
+        outcomeName(last.outcome), last.actor, last.rival, match.stats.goals[0],
+        match.stats.goals[1]);
   if (last.outcome == cup::Outcome::Goal) {
-    led_fx::play(last.ball == 0 ? led_fx::Effect::Goal
-                                : led_fx::Effect::Error);
+    led_fx::play(last.ball == 0 ? led_fx::Effect::Goal : led_fx::Effect::Error);
   }
   resultTimer.start(millis(), cfg::game::CUP_RESULT_MS);
   enter(Phase::Shown);
@@ -257,13 +257,17 @@ void playTurn() {
 void finish() {
   const cup::Stats &s = match.stats;
   const int w = match.winner();
-  LOG_I(TAG, "fin %s %u-%u dur=%lus semilla=%lu posesion=%u-%u tiros=%u-%u "
-             "atajadas=%u-%u cortadas=%u-%u",
-        w == 0 ? "ganado" : w == 1 ? "perdido" : "empate", s.goals[0],
-        s.goals[1], static_cast<unsigned long>((millis() - startMs) / 1000),
-        static_cast<unsigned long>(match.seed()), s.ball[0],
-        s.ball[1], s.shots[0], s.shots[1], s.saves[0], s.saves[1],
-        s.blocks[0], s.blocks[1]);
+  LOG_I(TAG,
+        "fin %s %u-%u dur=%lus semilla=%lu posesion=%u-%u tiros=%u-%u "
+        "atajadas=%u-%u cortadas=%u-%u",
+        w == 0   ? "ganado"
+        : w == 1 ? "perdido"
+                 : "empate",
+        s.goals[0], s.goals[1],
+        static_cast<unsigned long>((millis() - startMs) / 1000),
+        static_cast<unsigned long>(match.seed()), s.ball[0], s.ball[1],
+        s.shots[0], s.shots[1], s.saves[0], s.saves[1], s.blocks[0],
+        s.blocks[1]);
   if (w != 1) {
     led_fx::play(led_fx::Effect::Goal);
   }
@@ -342,8 +346,8 @@ void tick() {
 }
 
 // --- Dibujo ------------------------------------------------------------------
-void drawRight(gfx::Framebuffer &fb, int16_t right, int16_t y,
-               const char *text, Color ink = Color::Black) {
+void drawRight(gfx::Framebuffer &fb, int16_t right, int16_t y, const char *text,
+               Color ink = Color::Black) {
   fb.drawText(right - gfx::Framebuffer::textWidth(text, theme::FONT), y, text,
               theme::FONT, ink);
 }
@@ -397,9 +401,9 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   const uint8_t k = cup::keeper(s);
   char name[NAME_BYTES];
   slotName(k, name);
-  snprintf(text, sizeof(text), "%s %s",
-           s.players[k].position == cup::KEEPER ? "Ataja" : "Sin portero:",
-           name);
+  snprintf(
+      text, sizeof(text), "%s %s",
+      s.players[k].position == cup::KEEPER ? "Ataja" : "Sin portero:", name);
   theme::drawCentered(fb, body, y, text);
 
   const int16_t bottom = body.y + body.h;
@@ -449,8 +453,8 @@ void drawPick(gfx::Framebuffer &fb, const Area &area) {
   const int16_t row = theme::FONT.lineHeight;
   char text[40];
   snprintf(text, sizeof(text), "%s tiempo · jugada %u de %u",
-           match.half() == 0 ? "1er" : "2º",
-           match.played % cup::HALF_PLAYS + 1, cup::HALF_PLAYS);
+           match.half() == 0 ? "1er" : "2º", match.played % cup::HALF_PLAYS + 1,
+           cup::HALF_PLAYS);
   theme::drawCentered(fb, body, body.y + 2, text);
   int16_t y = body.y + 2 * row;
   for (uint8_t t = 0; t < cup::TACTIC_COUNT; ++t, y += row) {

@@ -253,7 +253,7 @@ void tick() {
 }
 
 // --- Dibujo ------------------------------------------------------------------
-constexpr int16_t NET = 8; // Paso de la red de la portería
+constexpr int16_t NET = 8;  // Paso de la red de la portería
 constexpr int16_t MARK = 8; // Marca de un tiro en el marcador
 constexpr uint8_t MARKS = penalty::KICKS;
 
@@ -286,15 +286,14 @@ void drawKeeper(gfx::Framebuffer &fb, int16_t cx, int16_t ground, int16_t jump,
     theme::drawSprite(fb, cx, ground - jump - s.h / 2, s);
     return;
   }
-  const theme::Sprite &s = toLeft ? theme::SPRITE_KEEPER_DIVE_LEFT
-                                  : theme::SPRITE_KEEPER_DIVE_RIGHT;
+  const theme::Sprite &s =
+      toLeft ? theme::SPRITE_KEEPER_DIVE_LEFT : theme::SPRITE_KEEPER_DIVE_RIGHT;
   const int16_t reach = s.w / 2 + 3;
   theme::drawSprite(fb, toLeft ? cx + reach : cx - reach, y, s);
 }
 
 // Red: retícula punteada (un píxel de cada dos), poca tinta para el parcial.
-void drawNet(gfx::Framebuffer &fb, int16_t x, int16_t y, int16_t w,
-             int16_t h) {
+void drawNet(gfx::Framebuffer &fb, int16_t x, int16_t y, int16_t w, int16_t h) {
   for (int16_t j = y + NET; j < y + h; j += NET) {
     for (int16_t i = x; i < x + w; i += 2) {
       fb.setPixel(i, j, Color::Black);
@@ -397,8 +396,8 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
     ballX = spotX + (toX - spotX) * frame / last;
     ballY = spotY + (toY - spotY) * frame / last;
   }
-  const theme::Sprite &ball = shooting && frame > 0 ? theme::SPRITE_BALL_FAR
-                                                     : theme::SPRITE_BALL;
+  const theme::Sprite &ball =
+      shooting && frame > 0 ? theme::SPRITE_BALL_FAR : theme::SPRITE_BALL;
   fb.fillRect(spotX - 4, spotY + theme::SPRITE_BALL.h / 2, 8, 2, Color::Black);
   // Con papel: tapa la red y se ve también encima del portero.
   theme::drawSprite(fb, ballX, ballY, ball);
@@ -506,6 +505,6 @@ bool clearRecords() {
 void setSeed(uint32_t value) { nextSeed = value; }
 
 const app_manager::App APP = {"penales", false, onEnter, onExit,
-                              onEvent, draw,  tick};
+                              onEvent,   draw,  tick};
 
 } // namespace penalty_app

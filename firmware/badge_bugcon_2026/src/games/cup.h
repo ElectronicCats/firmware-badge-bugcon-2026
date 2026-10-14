@@ -120,8 +120,9 @@ inline uint32_t value(const Player &p, Stat stat) {
 
 /** Valor ponderado por la posición (ATK, DEF o HAX). */
 inline uint32_t weighted(const Player &p, Stat stat) {
-  const uint32_t w =
-      p.position < POSITION_COUNT && stat < LUCK ? WEIGHT[p.position][stat] : 100;
+  const uint32_t w = p.position < POSITION_COUNT && stat < LUCK
+                         ? WEIGHT[p.position][stat]
+                         : 100;
   return value(p, stat) * w / 100;
 }
 

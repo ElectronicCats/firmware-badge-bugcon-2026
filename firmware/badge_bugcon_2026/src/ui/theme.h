@@ -86,10 +86,10 @@ struct Sprite {
   const uint8_t *paper;
 };
 
-extern const Sprite SPRITE_BALL;              // Balón en el punto de penal
-extern const Sprite SPRITE_BALL_FAR;          // Balón lejos (en el aire, cancha)
-extern const Sprite SPRITE_KEEPER;            // Portero de frente
-extern const Sprite SPRITE_KEEPER_DIVE_LEFT;  // Lanzado, cabeza a la izquierda
+extern const Sprite SPRITE_BALL;             // Balón en el punto de penal
+extern const Sprite SPRITE_BALL_FAR;         // Balón lejos (en el aire, cancha)
+extern const Sprite SPRITE_KEEPER;           // Portero de frente
+extern const Sprite SPRITE_KEEPER_DIVE_LEFT; // Lanzado, cabeza a la izquierda
 extern const Sprite SPRITE_KEEPER_DIVE_RIGHT; // El mismo en espejo
 extern const Sprite SPRITE_PITCH;             // Cancha vista desde arriba
 
