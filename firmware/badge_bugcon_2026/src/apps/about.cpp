@@ -40,8 +40,8 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
   // debajo de SOURCE, que ocupa 2 renglones.
   const char *cipher = challenge_engine::cipher();
   if (cipher != nullptr) {
-    fb.drawText(area.x, area.y + 7 * font.lineHeight + 2, cipher,
-                gfx::FONT_5X8, Color::Black);
+    fb.drawText(area.x, area.y + 7 * font.lineHeight + 2, cipher, gfx::FONT_5X8,
+                Color::Black);
   }
   theme::drawSoftkeys(fb, area, nullptr, "Atrás");
 }

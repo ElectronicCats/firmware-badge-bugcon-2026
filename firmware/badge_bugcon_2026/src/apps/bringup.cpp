@@ -1092,14 +1092,13 @@ void updateIrExchange() {
     const auto shareX = [](const ir_session::Peer &p) {
       return p.hasShare ? p.share[0] | p.share[1] << 8 : 0;
     };
-    Serial.printf("  %lu %s: %s %lu ms par=\"%.16s\" no=%u confirmado=%d "
-                  "firmas=%d tiros=%u/%u\r\n",
-                  static_cast<unsigned long>(irSent),
-                  irSent % 2 == 1 ? "busco" : "contesto",
-                  ir_session::resultName(result),
-                  static_cast<unsigned long>(ms), peer.card.nickname,
-                  peer.card.badgeNo, peer.confirmed, signedOk, shareX(peer),
-                  shareX(atEcho));
+    Serial.printf(
+        "  %lu %s: %s %lu ms par=\"%.16s\" no=%u confirmado=%d "
+        "firmas=%d tiros=%u/%u\r\n",
+        static_cast<unsigned long>(irSent),
+        irSent % 2 == 1 ? "busco" : "contesto", ir_session::resultName(result),
+        static_cast<unsigned long>(ms), peer.card.nickname, peer.card.badgeNo,
+        peer.confirmed, signedOk, shareX(peer), shareX(atEcho));
     return;
   }
   if (irSent >= irTarget) {
@@ -2802,8 +2801,8 @@ void handleLine(char *line) {
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
               strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
               strcmp(cmd, "album") == 0 || strcmp(cmd, "chal") == 0 ||
-              strcmp(cmd, "ir") == 0 ||
-              strcmp(cmd, "game") == 0 || strcmp(cmd, "acc") == 0 ||
+              strcmp(cmd, "ir") == 0 || strcmp(cmd, "game") == 0 ||
+              strcmp(cmd, "acc") == 0 ||
               (strcmp(cmd, "led") == 0 && argc == 2 &&
                strcmp(argv[1], "off") == 0)
           ? 2

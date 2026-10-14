@@ -336,13 +336,13 @@ struct Command {
 };
 
 const Command COMMANDS[] = {
-    {"INFO", Arg::None, runInfo},   {"UPLD", Arg::Slot, runUpload},
-    {"SHOW", Arg::Slot, runShow},   {"READ", Arg::Slot, runRead},
-    {"CLR", Arg::None, runClear},   {"DBG", Arg::None, runDebug},
-    {"NICK", Arg::Text, runNick},   {"CARD", Arg::None, runCard},
-    {"AVTR", Arg::None, runAvatar}, {"ALBM", Arg::None, runAlbum},
-    {"PWR", Arg::None, runPower},   {"QA", Arg::Text, runQa},
-    {"FLAG", Arg::Text, runFlag},   {"GOLAZO", Arg::None, runGolazo},
+    {"INFO", Arg::None, runInfo},     {"UPLD", Arg::Slot, runUpload},
+    {"SHOW", Arg::Slot, runShow},     {"READ", Arg::Slot, runRead},
+    {"CLR", Arg::None, runClear},     {"DBG", Arg::None, runDebug},
+    {"NICK", Arg::Text, runNick},     {"CARD", Arg::None, runCard},
+    {"AVTR", Arg::None, runAvatar},   {"ALBM", Arg::None, runAlbum},
+    {"PWR", Arg::None, runPower},     {"QA", Arg::Text, runQa},
+    {"FLAG", Arg::Text, runFlag},     {"GOLAZO", Arg::None, runGolazo},
     {"SHARES", Arg::None, runShares},
 };
 
