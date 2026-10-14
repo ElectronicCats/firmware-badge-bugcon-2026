@@ -92,7 +92,7 @@ void finish() {
   led_fx::play(won ? led_fx::Effect::Goal : led_fx::Effect::Error);
   enter(Phase::Final);
   // Después de Final: el aviso de la estampa (apps/album) queda encima.
-  if (match.saves >= cfg::game::GOLDEN_GLOVE_SAVES) {
+  if (match.saves >= penalty::GOLDEN_GLOVE_SAVES) {
     specials::award(specials::Id::GoldenGlove);
   }
 }
@@ -434,7 +434,7 @@ void drawIntro(gfx::Framebuffer &fb, const Area &area) {
     strlcpy(glove, "Guante de Oro: ¡tuyo!", sizeof(glove));
   } else {
     snprintf(glove, sizeof(glove), "Guante de Oro: %u atajadas",
-             cfg::game::GOLDEN_GLOVE_SAVES);
+             penalty::GOLDEN_GLOVE_SAVES);
   }
   const char *const lines[] = {"Tú contra la CPU",
                                "5 tiros por lado",

@@ -16,7 +16,7 @@
  * el resultado con gol o error en los LEDs.
  *
  * Récords en games.bin (§3.2): partidas, ganadas, racha y más atajadas en
- * una tanda, más lo que aprendió el portero. Con cfg::game::GOLDEN_GLOVE_SAVES
+ * una tanda, más lo que aprendió el portero. Con penalty::GOLDEN_GLOVE_SAVES
  * atajadas en una tanda se gana la estampa Guante de Oro (services/specials).
  *
  * Cada tiro y cada final dejan una línea en el log ([penales]) para las

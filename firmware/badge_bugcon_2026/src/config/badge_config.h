@@ -396,9 +396,7 @@ constexpr uint32_t FRAME_MS = 300;
 // Vaivén del medidor: de 0 a lleno en la mitad del periodo.
 constexpr uint32_t METER_PERIOD_MS = 1200;
 constexpr uint32_t RESULT_MS = 1500; // Resultado del tiro antes del siguiente
-// Guante de Oro (specials::Id::GoldenGlove): atajadas en una tanda.
-// PROVISIONAL hasta el playtest (F7.7) y D-21.
-constexpr uint8_t GOLDEN_GLOVE_SAVES = 4;
+// Guante de Oro: penalty::GOLDEN_GLOVE_SAVES (games/penalty.h, con su prueba).
 // Copa BugCon (F7.4, apps/cup). Las reglas están en games/cup.h. Narración
 // de cada jugada antes de pasar a la siguiente (A la salta).
 constexpr uint32_t CUP_RESULT_MS = 3000;

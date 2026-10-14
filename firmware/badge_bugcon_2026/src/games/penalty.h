@@ -12,7 +12,10 @@
  * 2 filas (arriba, abajo); zona = fila * COLUMNS + columna. El portero se
  * lanza a una columna (centro = se queda).
  *
- * Los umbrales y pesos son PROVISIONALES hasta el playtest (F7.7).
+ * Umbrales y pesos ajustados con jugadores simulados (F7.7, PenaltyTest en
+ * tools/test_game_engine.py): sin entender el medidor se gana ~28 %, con el
+ * medidor ~50 % y variando la columna y leyendo al tirador ~78 %. El playtest
+ * con personas puede moverlos; la prueba avisa si salen de esas bandas.
  */
 #pragma once
 
@@ -43,6 +46,11 @@ constexpr uint8_t LEARN_MAX = 30; // Al llegar, todo a la mitad: olvida lo viejo
 constexpr uint8_t FAVORITE_PERCENT = 50;
 constexpr uint8_t CPU_MIN_POWER = 90;
 constexpr uint8_t CPU_POWER_SPAN = 150; // 90..239: ~6 % afuera
+
+// Guante de Oro (specials::Id::GoldenGlove): atajadas en una tanda. Una tanda
+// perfecta (3 goles y 3 atajadas) termina tras el 3er tiro de la CPU, así que
+// con más de 3 jugar perfecto no lo daría (F7.7; la prueba en la PC lo exige).
+constexpr uint8_t GOLDEN_GLOVE_SAVES = 3;
 
 inline uint8_t column(uint8_t zone) { return zone % COLUMNS; }
 inline uint8_t row(uint8_t zone) { return zone / COLUMNS; }

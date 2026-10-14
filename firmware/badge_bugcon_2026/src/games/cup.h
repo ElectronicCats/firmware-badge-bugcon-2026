@@ -20,7 +20,10 @@
  * Rng(semilla, STREAM_CPU + n). Misma semilla, plantillas y tácticas = mismo
  * partido en cualquier badge y en la PC (base de F7.5, Copa por IR).
  *
- * Los pesos y umbrales son PROVISIONALES hasta el playtest (F7.7).
+ * Pesos y umbrales ajustados con jugadores simulados (F7.7, CupTest en
+ * tools/test_game_engine.py): con la plantilla sin editar y tácticas al azar
+ * se pierde < 50 %, leer a la CPU sube ~10 puntos y la plantilla completa
+ * gana ~80 %. El playtest con personas puede moverlos.
  */
 #pragma once
 
@@ -69,13 +72,15 @@ constexpr uint8_t PATCH_HAX = 50;
 constexpr uint8_t NO_KEEPER_PERCENT = 50;
 // Tiro contra portero: el tirador pesa este % (sube = más goles).
 constexpr uint8_t SHOT_PERCENT = 140;
-// CPU: con este % elige la táctica que le gana a la que más usa el jugador.
-constexpr uint8_t ADAPT_PERCENT = 40;
+// CPU: con este % elige la táctica que le gana a la que más usa el jugador
+// (alto = se le puede leer; repetir táctica se castiga más).
+constexpr uint8_t ADAPT_PERCENT = 60;
 // Plantilla de la CPU: cada estadística 0..RIVAL_SPREAD-1 y la principal de
 // su posición + RIVAL_MAIN (la estampa del asistente admite hasta 200 en
-// total, cfg::card::STAT_BUDGET).
-constexpr uint8_t RIVAL_SPREAD = 20;
-constexpr uint8_t RIVAL_MAIN = 20;
+// total, cfg::card::STAT_BUDGET). Cerca de una estampa sin editar, que es lo
+// normal en el evento: así la primera Copa no se pierde casi siempre.
+constexpr uint8_t RIVAL_SPREAD = 8;
+constexpr uint8_t RIVAL_MAIN = 8;
 
 constexpr uint64_t STREAM_PLAY = 16;
 constexpr uint64_t STREAM_CPU = STREAM_PLAY + PLAYS;
