@@ -49,9 +49,13 @@ const TacticInfo TACTICS[cup::TACTIC_COUNT] = {
 };
 
 // Tutorial: sale solo mientras no exista este archivo (se crea al terminarlo
-// o saltarlo) y se repite desde el renglón TUTORIAL_ROW de la plantilla.
+// o saltarlo) y se repite desde el renglón TUTORIAL_ROW de la plantilla, que
+// se dibuja arriba hasta el primer partido. El archivo guarda un byte: SEEN o
+// PLAYED.
 constexpr const char *FILE_NAME = "cup.bin";
 constexpr uint16_t FILE_VERSION = 1;
+constexpr uint8_t SEEN = 1;
+constexpr uint8_t PLAYED = 2;
 constexpr uint8_t TUTORIAL_ROW = cup::SQUAD;
 
 enum class Kind : uint8_t { Text, Cycle, Quiz };
@@ -86,7 +90,7 @@ const Lesson LESSONS[] = {
      "HAX.\nÚsalo para cuidar la ventaja."},
     {Kind::Text, "¡A la cancha!",
      "Arma tu plantilla y pulsa A\npara jugar.\n\n¿Quieres repasar? El "
-     "tutorial\nsigue en la plantilla, abajo:\n\"¿Cómo se juega?\""},
+     "tutorial\nsigue en la plantilla:\n\"¿Cómo se juega?\""},
 };
 constexpr uint8_t LESSON_COUNT = sizeof(LESSONS) / sizeof(LESSONS[0]);
 
@@ -116,6 +120,7 @@ uint8_t lesson = 0;
 uint8_t quizCpu[2];   // Táctica de la CPU en cada reto del tutorial
 uint8_t quizPick = 0; // Respuesta seleccionada
 Verdict verdict = Verdict::None;
+bool played = false; // Ya jugó la Copa alguna vez (cup.bin = PLAYED)
 
 const card::Card *cardOf(uint16_t id) {
   if (id == ME) {
@@ -252,6 +257,12 @@ void startMatch() {
   const uint32_t seed = nextSeed != 0 ? nextSeed : esp_random();
   nextSeed = 0;
   startMs = millis();
+  if (!played) {
+    played = true;
+    if (!storage::save(FILE_NAME, FILE_VERSION, &PLAYED, sizeof(PLAYED))) {
+      LOG_W(TAG, "no se guardó %s", FILE_NAME);
+    }
+  }
   for (uint8_t i = 0; i < cup::SQUAD; ++i) {
     slotName(i, names[0][i]);
   }
@@ -365,9 +376,8 @@ void startTutorial() {
 void endTutorial(bool done) {
   LOG_I(TAG, "tutorial %s en %u de %u", done ? "terminado" : "saltado",
         lesson + 1, LESSON_COUNT);
-  const uint8_t seen = 1;
   if (!storage::exists(FILE_NAME) &&
-      !storage::save(FILE_NAME, FILE_VERSION, &seen, sizeof(seen))) {
+      !storage::save(FILE_NAME, FILE_VERSION, &SEEN, sizeof(SEEN))) {
     LOG_W(TAG, "no se guardó %s", FILE_NAME);
   }
   selectedSlot = 0;
@@ -421,6 +431,11 @@ void onEnter() {
   buildCandidates();
   autoSquad();
   selectedSlot = 0;
+  uint16_t version = 0;
+  uint8_t progress = 0;
+  played = storage::load(FILE_NAME, version, &progress, sizeof(progress)) ==
+               sizeof(progress) &&
+           progress == PLAYED;
   if (storage::exists(FILE_NAME)) {
     enter(Phase::Squad);
   } else {
@@ -520,6 +535,15 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   const int16_t right = body.x + body.w - 2;
   char text[40];
   int16_t y = body.y;
+  // Sin partidos, arriba; Arriba/Abajo no cambian porque la lista es cíclica.
+  const auto helpRow = [&] {
+    fb.drawText(body.x + 2, y, "¿Cómo se juega?", theme::FONT,
+                listRow(fb, body, y, help));
+    y += row;
+  };
+  if (!played) {
+    helpRow();
+  }
   for (uint8_t i = 0; i < cup::SQUAD; ++i, y += row) {
     const Color ink = listRow(fb, body, y, i == selectedSlot);
     slotName(i, text);
@@ -528,9 +552,9 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
     const char *pos = c != nullptr ? card::positionName(c->position) : nullptr;
     drawRight(fb, right, y, pos != nullptr ? pos : "-", ink);
   }
-  fb.drawText(body.x + 2, y, "¿Cómo se juega?", theme::FONT,
-              listRow(fb, body, y, help));
-  y += row;
+  if (played) {
+    helpRow();
+  }
 
   y += row / 2;
   if (help) {
