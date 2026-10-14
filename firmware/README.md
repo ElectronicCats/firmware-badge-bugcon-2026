@@ -70,9 +70,9 @@ firmware/
         │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
-        │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos
+        │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos y sprites
         │   ├── card_face.h/.cpp      Cara de una estampa (nickname, avatar, posición, rareza, stats): álbum y Mi Estampa
-        │   ├── icons.cpp             Arte de los iconos de 16×16 (editable a mano)
+        │   ├── icons.cpp             Iconos de 16×16 y sprites, generados por ../tools/img2bitmap.py desde ../art/ (no editar)
         │   └── led_fx.h/.cpp         Animaciones no bloqueantes de los LEDs con límite de brillo y corriente
         ├── peripherals/
         │   ├── buttons.h/.cpp        6 botones con antirrebote y pulsación larga
@@ -992,9 +992,21 @@ aunque hoy se vea en la OLED:
   `drawTitle()` (título con línea, del alto de la barra de estado) y
   `drawSoftkeys()` (lo que hacen A y B, al pie). Las tres barras miden
   `cfg::ui::BAR_HEIGHT` = 14 (12 px de texto + separador + aire).
-- **Iconos** de 16×16 en `icons.cpp`: un `uint16_t` por fila (bit 15 =
-  izquierda, 1 = tinta), así el arte se lee y se edita en el código.
-  `drawIcon(fb, x, y, icono, escala, color)`.
+- **Iconos** de 16×16: un `uint16_t` por fila (bit 15 = izquierda, 1 =
+  tinta). `drawIcon(fb, x, y, icono, escala, color)`.
+- **Sprites** (`theme::Sprite`): tinta y máscara de papel en el formato de
+  `drawBitmap`; `drawSprite(fb, cx, cy, sprite)` pinta el papel de blanco y
+  luego la tinta, así el sprite tapa lo de abajo (la red, el portero) sin
+  invertirlo. Balón cerca y lejos, portero de pie y lanzado (el mismo dibujo
+  girado 90°) y la cancha vista desde arriba (penales y Copa).
+- **El arte se dibuja en `firmware/art/`** (`icons/`, `sprites/`) y
+  `tools/img2bitmap.py` (biblioteca estándar) genera `ui/icons.cpp`: en
+  `.txt`, una fila por línea con `#` = tinta, `+` = papel y `.` =
+  transparente; o en PNG de 8 bits (gris, RGB o RGBA, lo que exportan GIMP,
+  Krita o Inkscape): oscuro = tinta, claro = papel, alfa < 128 =
+  transparente. La lista `ART` del script dice qué fuente da qué nombre en C
+  y si sale girada. Tras cambiar un dibujo: `./tools/img2bitmap.py --all`;
+  `tools/test_img2bitmap.py` falla si `icons.cpp` no está al día.
 - **Menú:** cuadrícula 3×3 a pantalla completa (el título de la sección
   elegida ocupa el lugar de la barra de estado: en la OLED no caben las dos).
   Izquierda/derecha avanzan en orden, arriba/abajo cambian de fila; todo da la
@@ -1014,7 +1026,7 @@ opcionalmente tras presionar botones:
 2. Una línea en `APPS[]` del `.ino`.
 3. Si va en el menú, su `name` en `ENTRIES[]` de `apps/menu.cpp` (mientras no
    está en la tabla, el menú muestra "Próximamente"); el icono de la sección
-   ya está en `ui/icons.cpp`.
+   ya está en `firmware/art/icons/` (generado en `ui/icons.cpp`).
 4. Para que se vea como las demás: `theme::drawTitle()` arriba,
    `theme::drawSoftkeys()` al pie y `theme::FONT`.
 
