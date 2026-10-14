@@ -154,6 +154,7 @@ int main() {
 
 PENALTY = r"""
 #include <stdio.h>
+#include <string.h>
 #include "games/penalty.h"
 
 static int failures = 0;
@@ -162,6 +163,57 @@ static int failures = 0;
 
 using penalty::Result;
 using penalty::resolve;
+
+// Jugadores simulados (F7.7). spreadMs = error al soltar A (0 = suelta al
+// azar, no entendió el medidor); apunta a 150 o, arriba en una esquina, a
+// la escuadra. smart = tira a la columna que menos le ha visto el portero y
+// se lanza a la que más ha usado el tirador de la CPU.
+struct Profile { int spreadMs; bool smart; };
+struct Outcome { int won, glove, kicks, longest; };
+static Outcome playtest(Profile p, int n) {
+  game::Rng r(77);
+  Outcome o = {0, 0, 0, 0};
+  uint8_t seen[penalty::COLUMNS] = {};
+  for (int i = 0; i < n; ++i) {
+    penalty::Match m;
+    penalty::Cpu c;
+    memcpy(c.seen, seen, sizeof(seen));  // Aprende entre partidas
+    c.start(i * 2654435761u);
+    int cpuCols[penalty::COLUMNS] = {}, kicks = 0;
+    while (!m.over()) {
+      ++kicks;
+      if (m.shooter() == 0) {
+        uint8_t col = r.below(3);
+        if (p.smart && !r.chance(30))
+          for (uint8_t k = 0; k < 3; ++k) col = c.seen[k] < c.seen[col] ? k : col;
+        const uint8_t zone = r.below(2) * 3 + col;
+        const bool corner = penalty::row(zone) == 0 && col != penalty::CENTER;
+        const int target = (corner ? 215 : 150) * 600 / 255;
+        const int s = p.spreadMs;
+        int ms = s == 0 ? r.below(1200)
+                        : target + (int)(r.below(s + 1) + r.below(s + 1) +
+                                         r.below(s + 1)) - 3 * s / 2;
+        const uint8_t power = game::pingPong(ms < 0 ? -ms : ms, 1200);
+        const uint8_t d = c.dive();
+        c.learn(col);
+        m.record(resolve({zone, power}, d));
+      } else {
+        const penalty::Shot s = c.shoot();
+        uint8_t d = r.below(3);
+        if (p.smart && m.taken[1] > 0)
+          for (uint8_t k = 0; k < 3; ++k) d = cpuCols[k] > cpuCols[d] ? k : d;
+        ++cpuCols[penalty::column(s.zone)];
+        m.record(resolve(s, d));
+      }
+    }
+    memcpy(seen, c.seen, sizeof(seen));
+    o.won += m.playerWon();
+    o.glove += m.saves >= penalty::GOLDEN_GLOVE_SAVES;
+    o.kicks += kicks;
+    o.longest = kicks > o.longest ? kicks : o.longest;
+  }
+  return o;
+}
 
 int main() {
   // Zonas: 0-2 arriba (izq, centro, der), 3-5 abajo.
@@ -281,6 +333,32 @@ int main() {
     CHECK(t.playerWon() == (t.goals[0] > t.goals[1]));
     CHECK(t.goals[0] != t.goals[1]);
   }
+
+  // Guante de Oro: la tanda perfecta (3 goles y 3 atajadas) termina 3-0 tras
+  // el 3er tiro de la CPU y tiene que darlo.
+  penalty::Match perfect;
+  while (!perfect.over())
+    perfect.record(perfect.shooter() == 0 ? Result::Goal : Result::Saved);
+  CHECK(perfect.taken[1] == 3 && perfect.saves >= penalty::GOLDEN_GLOVE_SAVES);
+
+  // Dificultad con jugadores simulados (x1000 de 4000 tandas).
+  const int N = 4000;
+  const Outcome novice = playtest({0, false}, N);   // No entiende el medidor
+  const Outcome casual = playtest({120, false}, N); // Medidor, todo al azar
+  const Outcome expert = playtest({70, true}, N);   // Medidor y lee a la CPU
+  printf("PLAYTEST ganadas %d/%d/%d guante %d/%d/%d tiros %d/%d/%d max %d\n",
+         novice.won * 1000 / N, casual.won * 1000 / N, expert.won * 1000 / N,
+         novice.glove * 1000 / N, casual.glove * 1000 / N,
+         expert.glove * 1000 / N, novice.kicks * 10 / N, casual.kicks * 10 / N,
+         expert.kicks * 10 / N, expert.longest);
+  CHECK(novice.won * 1000 / N > 150 && novice.won * 1000 / N < 400);
+  CHECK(casual.won * 1000 / N > 400 && casual.won * 1000 / N < 650);
+  CHECK(expert.won * 1000 / N > 650 && expert.won * 1000 / N < 950);
+  // El guante se gana jugando bien, no perdiendo tiros para alargar la tanda.
+  CHECK(expert.glove > novice.glove && expert.glove > casual.glove);
+  CHECK(expert.glove * 1000 / N > 150);
+  // ~10 tiros por tanda (con ~7 s por tiro, ~70 s): lejos de los 3 min.
+  CHECK(casual.kicks * 10 / N < 120);
   return failures == 0 ? 0 : 1;
 }
 """
@@ -306,7 +384,9 @@ static Squad flat(uint8_t v) {
 }
 
 // Fracción de partidos ganados por `me` (x1000) contra la CPU, con la
-// táctica fija `fixed` (TACTIC_COUNT = al azar) o la de `rival` fija.
+// táctica fija `fixed` (TACTIC_COUNT = al azar, READS = lee a la CPU) o la
+// de `rival` fija.
+constexpr int READS = TACTIC_COUNT + 1;
 struct Tally { int won, lost, goals; };
 static Tally series(const Squad &me, int fixed, int rivalFixed) {
   Tally t = {0, 0, 0};
@@ -314,9 +394,17 @@ static Tally series(const Squad &me, int fixed, int rivalFixed) {
   for (int n = 0; n < 1000; ++n) {
     Match m;
     m.start(me, rivalSquad(n), n);
+    int used[TACTIC_COUNT] = {};
     while (!m.over()) {
-      const Tactic mine = fixed < TACTIC_COUNT ? (Tactic)fixed
-                                               : (Tactic)pick.below(4);
+      Tactic mine = fixed < TACTIC_COUNT ? (Tactic)fixed
+                                         : (Tactic)pick.below(4);
+      // Lee a la CPU: le gana a la que la CPU usa contra mi táctica de más.
+      if (fixed == READS && m.played > 0 && pick.chance(60)) {
+        int top = 0;
+        for (int u = 1; u < TACTIC_COUNT; ++u) top = used[u] > used[top] ? u : top;
+        mine = answer(answer((Tactic)top));
+      }
+      ++used[mine];
       const Tactic cpu = rivalFixed < TACTIC_COUNT ? (Tactic)rivalFixed
                                                    : m.cpuTactic();
       m.play(mine, cpu);
@@ -413,18 +501,26 @@ int main() {
       m.play(ATTACK, cpu);
     }
   }
-  CHECK(counters * 100 > total * (ADAPT_PERCENT + 10));
+  // Esperado: ADAPT_PERCENT + un cuarto del resto (al azar).
+  CHECK(counters * 100 > total * (ADAPT_PERCENT + (100 - ADAPT_PERCENT) / 8));
 
-  // Balance (PROVISIONAL, F7.7): la plantilla y la táctica pesan; goles por
-  // partido razonables.
+  // Balance (F7.7, jugadores simulados): la plantilla y la táctica pesan;
+  // goles por partido razonables.
   const Tally zero = series(flat(0), TACTIC_COUNT, TACTIC_COUNT);
   const Tally mid = series(flat(30), TACTIC_COUNT, TACTIC_COUNT);
   const Tally full = series(flat(50), TACTIC_COUNT, TACTIC_COUNT);
-  printf("BALANCE 0:%d 30:%d 50:%d goles:%d\n", zero.won, mid.won, full.won,
-         mid.goals);
+  const Tally reads = series(flat(0), READS, TACTIC_COUNT);
+  const Tally attack = series(flat(0), ATTACK, TACTIC_COUNT);
+  printf("BALANCE 0:%d/%d lee:%d atacar:%d 30:%d 50:%d goles:%d\n", zero.won,
+         zero.lost, reads.won, attack.won, mid.won, full.won, mid.goals);
   CHECK(zero.won < mid.won && mid.won < full.won);
   CHECK(zero.won > 50 && full.won < 900);    // Nadie gana o pierde siempre
   CHECK(mid.goals > 1500 && mid.goals < 5000); // 1.5-5 goles por partido
+  // Lo normal en el evento: estampa sin editar. La primera Copa no se pierde
+  // casi siempre; leer a la CPU se nota y repetir Atacar se castiga.
+  CHECK(zero.won > 200 && zero.lost < 500);
+  CHECK(reads.won > zero.won + 70);
+  CHECK(attack.won < zero.won - 100);
   // Con plantillas iguales, la táctica que gana gana más.
   const Tally win = series(rivalSquad(77), COUNTER, ATTACK);
   const Tally lose = series(rivalSquad(77), ATTACK, COUNTER);
