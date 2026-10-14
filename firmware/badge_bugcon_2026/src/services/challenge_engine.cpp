@@ -1,58 +1,128 @@
 /**
  * @file challenge_engine.cpp
- * @brief Etapas de N3 y verificación de flags por hash.
+ * @brief Etapas de N3, verificación de flags por hash y tiros recolectados.
  */
 #include "challenge_engine.h"
 
+#include <esp_partition.h>
 #include <mbedtls/sha256.h>
 #include <string.h>
 
+#include "../config/badge_config.h"
+#include "../core/event_bus.h"
 #include "../utils/log.h"
 #include "album.h"
+#include "ir_link.h"
+#include "storage.h"
 
 namespace challenge_engine {
 namespace {
 
 constexpr const char *TAG = "retos";
 
-struct Stage {
-  specials::Id award;
-  const char *hint; // Renglones de ≤ 32 caracteres (6 px en 200 px)
-  uint8_t hash[HASH_BYTES];
-};
-
-// DESARROLLO: hashes de las flags de prueba BB26{dev-previa},
-// BB26{dev-vestidor} y BB26{dev-tanda}. F9.4 los cambia por los de las flags
-// reales (tools/challenges/, privado) antes del RC; las pistas también son
-// provisionales.
-const Stage STAGES[] = {
-    {specials::Id::Stage1,
-     "Un mensaje cifrado se esconde\nen \"Acerca de\". La clave es\nde fútbol.",
-     {0x76, 0x2D, 0xC5, 0x23, 0xE1, 0x5B, 0xCE, 0xE9, 0xFB, 0xC9, 0xA6,
-      0xA9, 0xCF, 0x74, 0x12, 0xD2, 0x1B, 0xA7, 0xB2, 0x25, 0x38, 0x5F,
-      0x28, 0x67, 0xE9, 0x46, 0xB9, 0x4E, 0xE5, 0xB4, 0x86, 0x8D}},
-    {specials::Id::Stage2,
-     "El vestidor está en el flash.\nLo que leíste en la Previa\nabre la "
-     "puerta.",
-     {0x06, 0x2A, 0x97, 0xA0, 0x0E, 0x5B, 0x80, 0x1F, 0xDD, 0x95, 0x31,
-      0xB2, 0x4E, 0x2D, 0x19, 0xA4, 0xF0, 0x2E, 0xB5, 0x7A, 0xED, 0xDA,
-      0xAC, 0xD1, 0x62, 0x46, 0x7F, 0xA4, 0x8F, 0xF5, 0x55, 0x71}},
-    {specials::Id::Stage3,
-     "Nadie gana la tanda solo:\njunta los tiros de otros\nbadges por IR.",
-     {0x49, 0x44, 0x1B, 0x7D, 0x14, 0x8D, 0x35, 0xF3, 0x82, 0xEC, 0x46,
-      0xA5, 0xFB, 0x73, 0xAE, 0x1E, 0xC5, 0xF1, 0x14, 0x47, 0xBF, 0x5A,
-      0xBC, 0xED, 0x50, 0x4A, 0xB4, 0x28, 0x60, 0xB2, 0xFE, 0x65}},
-};
+constexpr specials::Id STAGES[] = {specials::Id::Stage1, specials::Id::Stage2,
+                                   specials::Id::Stage3};
 constexpr size_t COUNT = sizeof(STAGES) / sizeof(STAGES[0]);
 
 constexpr char DOMAIN[] = "BB26FLAG";
 
+// Cabecera de la partición vestidor (offset 0). La genera
+// tools/challenges/; si cambia, cambiar MAGIC.
+constexpr char MAGIC[8] = {'B', 'B', '2', '6', 'V', 'S', 'T', '1'};
+struct Vestidor {
+  char magic[8];
+  uint8_t hash[COUNT][HASH_BYTES];   // 0x008
+  uint8_t share[SHARE_BYTES];        // 0x068: mi tiro
+  uint8_t reserved[6];               // 0x07A
+  char cipher[512];                  // 0x080: etapa 1, renglones de ≤ 40
+  char hint[COUNT][128];             // 0x280: renglones de ≤ 32
+};
+static_assert(sizeof(Vestidor) == 0x400, "la cabecera del vestidor mide 1 KB");
+
+Vestidor vestidor;
+bool loaded = false;
+
+constexpr const char *FILE_NAME = "chal.bin";
+constexpr uint16_t FILE_VERSION = 1;
+uint8_t received[cfg::challenges::MAX_SHARES][SHARE_BYTES];
+size_t receivedCount = 0;
+
+uint16_t xOf(const uint8_t *share) { return share[0] | share[1] << 8; }
+
+bool loadVestidor() {
+  const esp_partition_t *part = esp_partition_find_first(
+      ESP_PARTITION_TYPE_DATA,
+      static_cast<esp_partition_subtype_t>(cfg::storage::VESTIDOR_SUBTYPE),
+      cfg::storage::VESTIDOR_LABEL);
+  if (part == nullptr ||
+      esp_partition_read(part, 0, &vestidor, sizeof(vestidor)) != ESP_OK ||
+      memcmp(vestidor.magic, MAGIC, sizeof(MAGIC)) != 0) {
+    return false;
+  }
+  vestidor.cipher[sizeof(vestidor.cipher) - 1] = '\0';
+  for (auto &h : vestidor.hint) {
+    h[sizeof(h) - 1] = '\0';
+  }
+  return true;
+}
+
+// Un tiro que llega por IR: se guarda si es de otro x (ni 0 ni el mío).
+void addShare(const uint8_t *share) {
+  const uint16_t x = xOf(share);
+  if (x == 0 || (loaded && x == xOf(vestidor.share))) {
+    return;
+  }
+  for (size_t i = 0; i < receivedCount; ++i) {
+    if (xOf(received[i]) == x) {
+      return;
+    }
+  }
+  if (receivedCount >= cfg::challenges::MAX_SHARES) {
+    LOG_W(TAG, "tiro %u: ya no caben", x);
+    return;
+  }
+  memcpy(received[receivedCount], share, SHARE_BYTES);
+  if (!storage::save(FILE_NAME, FILE_VERSION, received,
+                     (receivedCount + 1) * SHARE_BYTES)) {
+    LOG_W(TAG, "tiro %u: no se pudo guardar", x);
+    return;
+  }
+  ++receivedCount;
+  LOG_I(TAG, "tiro %u guardado (%u)", x, static_cast<unsigned>(shareCount()));
+}
+
+void onLinkChanged(const Event &event, void *) {
+  const ir_session::Peer &peer = ir_link::peer();
+  if (static_cast<ir_session::Result>(event.value) == ir_session::Result::Ok &&
+      peer.hasShare) {
+    addShare(peer.share);
+  }
+}
+
 } // namespace
+
+bool init() {
+  loaded = loadVestidor();
+  if (loaded) {
+    ir_link::setShare(vestidor.share);
+  }
+  uint16_t version = 0;
+  const int32_t length =
+      storage::load(FILE_NAME, version, received, sizeof(received));
+  if (length >= 0 && version == FILE_VERSION && length % SHARE_BYTES == 0) {
+    receivedCount = length / SHARE_BYTES;
+  }
+  LOG_I(TAG, "vestidor %s, %u tiros", loaded ? "OK" : "vacío",
+        static_cast<unsigned>(shareCount()));
+  return event_bus::subscribe(EventType::IrLinkChanged, onLinkChanged);
+}
+
+bool available() { return loaded; }
 
 size_t count() { return COUNT; }
 
 State state(size_t stage) {
-  if (specials::owned(STAGES[stage].award)) {
+  if (specials::owned(STAGES[stage])) {
     return State::Solved;
   }
   return stage == 0 || state(stage - 1) == State::Solved ? State::Open
@@ -64,11 +134,14 @@ const char *stateName(State state) {
   return NAMES[static_cast<uint8_t>(state)];
 }
 
-specials::Id award(size_t stage) { return STAGES[stage].award; }
+specials::Id award(size_t stage) { return STAGES[stage]; }
 
 const char *hint(size_t stage) {
-  return state(stage) == State::Locked ? nullptr : STAGES[stage].hint;
+  return !loaded || state(stage) == State::Locked ? nullptr
+                                                  : vestidor.hint[stage];
 }
+
+const char *cipher() { return loaded ? vestidor.cipher : nullptr; }
 
 void flagHash(uint8_t number, const char *flag, size_t length, uint8_t *out) {
   mbedtls_sha256_context ctx;
@@ -90,15 +163,16 @@ Result submit(const char *flag, size_t &stage) {
   while (length > 0 && flag[length - 1] == ' ') {
     --length;
   }
-  // Los hashes son públicos: comparar en tiempo constante no protege nada.
-  for (stage = 0; stage < COUNT; ++stage) {
+  // Los hashes se leen del flash: comparar en tiempo constante no protege
+  // nada.
+  for (stage = 0; loaded && stage < COUNT; ++stage) {
     uint8_t hash[HASH_BYTES];
     flagHash(stage + 1, flag, length, hash);
-    if (memcmp(hash, STAGES[stage].hash, HASH_BYTES) == 0) {
+    if (memcmp(hash, vestidor.hash[stage], HASH_BYTES) == 0) {
       break;
     }
   }
-  if (stage == COUNT) {
+  if (!loaded || stage == COUNT) {
     return Result::Wrong;
   }
   if (state(stage) == State::Locked) {
@@ -106,12 +180,29 @@ Result submit(const char *flag, size_t &stage) {
           static_cast<unsigned>(stage + 1));
     return Result::Locked;
   }
-  const album::Result r = specials::award(STAGES[stage].award);
+  const album::Result r = specials::award(STAGES[stage]);
   LOG_I(TAG, "etapa %u superada (%s)", static_cast<unsigned>(stage + 1),
         album::resultName(r));
   return r == album::Result::Added || r == album::Result::Duplicate
              ? Result::Solved
              : Result::Error;
+}
+
+size_t shareCount() { return (loaded ? 1 : 0) + receivedCount; }
+
+const uint8_t *share(size_t i) {
+  if (loaded) {
+    if (i == 0) {
+      return vestidor.share;
+    }
+    --i;
+  }
+  return i < receivedCount ? received[i] : nullptr;
+}
+
+bool clearShares() {
+  receivedCount = 0;
+  return !storage::exists(FILE_NAME) || storage::remove(FILE_NAME);
 }
 
 } // namespace challenge_engine

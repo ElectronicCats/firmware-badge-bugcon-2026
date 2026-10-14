@@ -449,6 +449,16 @@ constexpr uint32_t FS_TEST_CYCLES = 100;
 } // namespace bringup
 
 // ---------------------------------------------------------------------------
+// Retos de N3 (F9.4, services/challenge_engine)
+// ---------------------------------------------------------------------------
+namespace challenges {
+// Tiros de otros badges que guarda chal.bin (18 B c/u). Sobra frente a los k
+// del reto; con más, los tiros falsos (Eco, alguien que los inventa por IR)
+// se descartan probando combinaciones contra el hash de la flag.
+constexpr size_t MAX_SHARES = 16;
+} // namespace challenges
+
+// ---------------------------------------------------------------------------
 // Secretos de N2 (F9.3, services/secrets)
 // ---------------------------------------------------------------------------
 namespace secrets {

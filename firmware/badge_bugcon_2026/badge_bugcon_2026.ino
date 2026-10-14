@@ -24,7 +24,9 @@
  *    y apps/album las anuncia.
  *  - Retos de N3 (F9.1): services/challenge_engine verifica por hash la flag
  *    de `FLAG` (USB) y pega la estampa de la etapa; apps/challenges ("Retos"
- *    en el menú) muestra las etapas y sus pistas.
+ *    en el menú) muestra las etapas y sus pistas. Sus datos (hashes, pistas,
+ *    texto cifrado, mi tiro) vienen de la partición vestidor (F9.4) y los
+ *    tiros de otros badges llegan en la CARD de cada intercambio IR.
  *  - N1 (F9.2): apps/lights, "Presiona cualquier botón" en el primer arranque
  *    y con el D-pad desde el gafete: colores, ola, apagar y porra.
  *  - Secretos de N2 (F9.3): services/secrets pega su estampa especial con el
@@ -77,6 +79,7 @@
 #include "src/sensors/accelerometer.h"
 #include "src/services/album.h"
 #include "src/services/card.h"
+#include "src/services/challenge_engine.h"
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
 #include "src/services/power.h"
@@ -112,6 +115,8 @@ const Module MODULES[] = {
     {"ir_link", ir_link::init}, // BugBeam; necesita card
     // Guarda lo que llega por IR; antes de que ir_share se suscriba.
     {"album", album::init},
+    // Retos de N3 (F9.4): vestidor, mi tiro en la CARD y los tiros que llegan.
+    {"challenge_engine", challenge_engine::init},
     // Especiales (F5.5): hitos con el álbum ya cargado.
     {"specials", specials::init},
     // Secretos de N2 (F9.3): Konami, comando oculto y Morse de cabeza.
