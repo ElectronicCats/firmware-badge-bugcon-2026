@@ -8,6 +8,7 @@
 #include <esp_mac.h>
 
 #include "../config/badge_config.h"
+#include "../services/challenge_engine.h"
 #include "../ui/theme.h"
 
 namespace about {
@@ -35,6 +36,13 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
               Color::Black);
   fb.drawText(area.x, area.y + 5 * font.lineHeight, cfg::fw::SOURCE, font,
               Color::Black);
+  // Etapa 1 de N3: el texto cifrado del vestidor (≤ 10 renglones de ≤ 40)
+  // debajo de SOURCE, que ocupa 2 renglones.
+  const char *cipher = challenge_engine::cipher();
+  if (cipher != nullptr) {
+    fb.drawText(area.x, area.y + 7 * font.lineHeight + 2, cipher,
+                gfx::FONT_5X8, Color::Black);
+  }
   theme::drawSoftkeys(fb, area, nullptr, "Atrás");
 }
 

@@ -8,6 +8,7 @@
 
 #include "../services/album.h"
 #include "../services/card.h"
+#include "../services/challenge_engine.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -33,11 +34,12 @@ struct Choice {
 
 const Choice CHOICES[OPTION_COUNT] = {
     {"Borrar progreso", "¿Borrar progreso?",
-     "Se borran:\n- Récords de los juegos\n- Estampas del álbum",
+     "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tiros "
+     "de los retos",
      "Progreso borrado"},
     {"Borrar datos", "¿Borrar datos?",
-     "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tu "
-     "estampa y nickname\nEl badge queda de fábrica.",
+     "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tiros "
+     "de los retos\n- Tu estampa y nickname\nEl badge queda de fábrica.",
      "Datos borrados"},
 };
 
@@ -59,6 +61,7 @@ bool isLongPress(const Event &event, Id id) {
 bool erase(size_t option) {
   bool ok = penalty_app::clearRecords();
   ok = album::clear() && ok;
+  ok = challenge_engine::clearShares() && ok;
   if (option == DATA) {
     ok = card::reset() && ok;
   }

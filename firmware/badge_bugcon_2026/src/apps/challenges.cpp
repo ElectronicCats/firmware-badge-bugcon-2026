@@ -50,11 +50,18 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   int16_t y = body.y + ce::count() * row + row / 2;
   fb.drawHLine(body.x, y - row / 4, body.w, Color::Black);
   const char *hint = ce::hint(selected);
-  fb.drawText(body.x + 2, y,
-              hint != nullptr ? hint
-                              : "Supera la etapa anterior\npara ver "
-                                "la pista.",
-              font, Color::Black);
+  if (!ce::available()) {
+    hint = "Este badge no trae los\nretos.";
+  } else if (hint == nullptr) {
+    hint = "Supera la etapa anterior\npara ver la pista.";
+  }
+  fb.drawText(body.x + 2, y, hint, font, Color::Black);
+  if (selected == ce::count() - 1 && ce::state(selected) != ce::State::Locked) {
+    char shares[24];
+    snprintf(shares, sizeof(shares), "Tiros reunidos: %u",
+             static_cast<unsigned>(ce::shareCount()));
+    fb.drawText(body.x + 2, y + 3 * row, shares, font, Color::Black);
+  }
   theme::drawCentered(fb, body, body.y + body.h - 2 * row,
                       "Entrega la flag por USB:");
   theme::drawCentered(fb, body, body.y + body.h - row, "FLAG <texto>");

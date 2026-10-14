@@ -3,7 +3,8 @@
  * @brief App "Ajustes" del menú: borrar el progreso o todos los datos.
  *
  *  - Borrar progreso: los récords de los juegos (games.bin) y todas las
- *    estampas del álbum (album.bin), especiales y de retos incluidas.
+ *    estampas del álbum (album.bin), especiales y de retos incluidas, y los
+ *    tiros de N3 recibidos (chal.bin).
  *  - Borrar datos: lo mismo y además mi estampa (card::reset(): nickname,
  *    selección, posición, stats, handle y avatar), como sale de fábrica. La
  *    identidad (dorsal y K_dev en NVS) y las imágenes del gafete se quedan.
