@@ -534,14 +534,17 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
 
   y += row / 2;
   if (help) {
-    theme::drawCentered(fb, body, y, "Tutorial con retos");
+    theme::drawCentered(fb, body, y + row / 2, "Tutorial con retos");
   } else {
     const cup::Player p = slotPlayer(selectedSlot);
+    const char *pos = card::positionName(p.position);
+    snprintf(text, sizeof(text), "Posición: %s", pos != nullptr ? pos : "-");
+    theme::drawCentered(fb, body, y, text);
     snprintf(text, sizeof(text), "ATK %u DEF %u HAX %u SUE %u", p.stats[0],
              p.stats[1], p.stats[2], p.stats[3]);
-    theme::drawCentered(fb, body, y, text);
+    theme::drawCentered(fb, body, y + row, text);
   }
-  y += row * 3 / 2;
+  y += row * 5 / 2;
   const cup::Squad s = mySquad();
   snprintf(text, sizeof(text), "Equipo: ATK %lu DEF %lu HAX %lu",
            static_cast<unsigned long>(cup::strength(s, cup::ATK) / cup::SQUAD),
