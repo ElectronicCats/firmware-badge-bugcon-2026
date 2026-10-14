@@ -220,8 +220,10 @@ constexpr const char *HELP =
     "  album clear       borra album.bin\r\n"
     "  album qr          texto del QR del álbum (F5.6), versión y "
     "corrección\r\n"
-    "  chal              retos de N3 (F9.1): estado de cada etapa; la flag\r\n"
-    "                    se prueba con FLAG <texto>\r\n"
+    "  chal              retos de N3 (F9.1): estado de cada etapa, "
+    "vestidor y\r\n"
+    "                    tiros; la flag se prueba con FLAG <texto>\r\n"
+    "  chal clear        borra los tiros recibidos (chal.bin)\r\n"
     "  id                identidad (F5.1): provisión, dorsal, id de la clave, "
     "MAC\r\n"
     "                    y mi estampa firmada en hex\r\n"
@@ -1086,13 +1088,18 @@ void updateIrExchange() {
       irSumMs += ms;
       irMaxMs = max(irMaxMs, ms);
     }
+    // Tiro que recibió cada lado (0 = sin tiro).
+    const auto shareX = [](const ir_session::Peer &p) {
+      return p.hasShare ? p.share[0] | p.share[1] << 8 : 0;
+    };
     Serial.printf("  %lu %s: %s %lu ms par=\"%.16s\" no=%u confirmado=%d "
-                  "firmas=%d\r\n",
+                  "firmas=%d tiros=%u/%u\r\n",
                   static_cast<unsigned long>(irSent),
                   irSent % 2 == 1 ? "busco" : "contesto",
                   ir_session::resultName(result),
                   static_cast<unsigned long>(ms), peer.card.nickname,
-                  peer.card.badgeNo, peer.confirmed, signedOk);
+                  peer.card.badgeNo, peer.confirmed, signedOk, shareX(peer),
+                  shareX(atEcho));
     return;
   }
   if (irSent >= irTarget) {
@@ -2778,9 +2785,9 @@ void handleLine(char *line) {
   }
 
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
-  // `card`, `album`, `ir` y `acc`, el botón de `key`, `led off`, el texto de
-  // `card nick` y `qr`, `id` (lee sus argumentos: claves y nonces de 32
-  // bits), `wifi` y el down|up de `key`.
+  // `card`, `album`, `chal`, `ir` y `acc`, el botón de `key`, `led off`, el
+  // texto de `card nick` y `qr`, `id` (lee sus argumentos: claves y nonces de
+  // 32 bits), `wifi` y el down|up de `key`.
   long numbers[MAX_ARGS] = {};
   const bool keyEdge =
       strcmp(cmd, "key") == 0 && argc == 3 &&
@@ -2794,7 +2801,8 @@ void handleLine(char *line) {
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
               strcmp(cmd, "fx") == 0 || strcmp(cmd, "ui") == 0 ||
               strcmp(cmd, "key") == 0 || strcmp(cmd, "card") == 0 ||
-              strcmp(cmd, "album") == 0 || strcmp(cmd, "ir") == 0 ||
+              strcmp(cmd, "album") == 0 || strcmp(cmd, "chal") == 0 ||
+              strcmp(cmd, "ir") == 0 ||
               strcmp(cmd, "game") == 0 || strcmp(cmd, "acc") == 0 ||
               (strcmp(cmd, "led") == 0 && argc == 2 &&
                strcmp(argv[1], "off") == 0)
@@ -2888,12 +2896,18 @@ void handleLine(char *line) {
   } else if (strcmp(cmd, "album") == 0) {
     runAlbum(argc > 1 ? argv[1] : "", argc, numbers);
   } else if (strcmp(cmd, "chal") == 0) {
+    if (argc > 1 && strcmp(argv[1], "clear") == 0 &&
+        !challenge_engine::clearShares()) {
+      Serial.print("ERR no se pudo borrar chal.bin\r\n");
+      return;
+    }
     Serial.print("CHAL");
     for (size_t i = 0; i < challenge_engine::count(); ++i) {
       Serial.printf(" %u=%s", static_cast<unsigned>(i + 1),
                     challenge_engine::stateName(challenge_engine::state(i)));
     }
-    Serial.print("\r\n");
+    Serial.printf(" vestidor=%d tiros=%u\r\n", challenge_engine::available(),
+                  static_cast<unsigned>(challenge_engine::shareCount()));
   } else if (strcmp(cmd, "id") == 0) {
     runId(argc, argv);
   } else if (strcmp(cmd, "wifi") == 0) {
