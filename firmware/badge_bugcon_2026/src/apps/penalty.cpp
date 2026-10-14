@@ -48,6 +48,7 @@ Records rec = {};
 bool loaded = false;
 uint32_t nextSeed = 0;
 uint32_t seed = 0;
+uint32_t startMs = 0; // Inicio de la tanda: dur= en el log (F7.7)
 uint8_t aim = START_AIM;
 uint8_t dive = penalty::CENTER; // Portero del tiro actual (jugador o CPU)
 penalty::Shot shot = {};
@@ -86,8 +87,12 @@ void finish() {
   if (!storage::save(FILE_NAME, FILE_VERSION, &rec, sizeof(rec))) {
     LOG_W(TAG, "no se guardó %s", FILE_NAME);
   }
-  LOG_I(TAG, "fin %s %u-%u atajadas=%u semilla=%lu partidas=%u ganadas=%u",
+  LOG_I(TAG,
+        "fin %s %u-%u atajadas=%u tiros=%u dur=%lus semilla=%lu partidas=%u "
+        "ganadas=%u",
         won ? "ganada" : "perdida", match.goals[0], match.goals[1], match.saves,
+        match.taken[0] + match.taken[1],
+        static_cast<unsigned long>((millis() - startMs) / 1000),
         static_cast<unsigned long>(seed), rec.played, rec.won);
   led_fx::play(won ? led_fx::Effect::Goal : led_fx::Effect::Error);
   enter(Phase::Final);
@@ -109,6 +114,7 @@ void nextKick() {
 void startMatch() {
   seed = nextSeed != 0 ? nextSeed : esp_random();
   nextSeed = 0;
+  startMs = millis();
   match = {};
   board = {};
   memcpy(cpu.seen, rec.seen, sizeof(cpu.seen));

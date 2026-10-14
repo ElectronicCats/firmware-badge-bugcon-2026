@@ -58,6 +58,7 @@ game::Timer resultTimer;
 cup::Match match;
 cup::Play last = {};
 uint32_t nextSeed = 0;
+uint32_t startMs = 0; // Inicio del partido: dur= en el log (F7.7)
 
 // Candidatos: mi estampa y las de asistente del álbum (índice de album::at),
 // de más a menos estadísticas. slot[] apunta a candidates[] o es BENCH.
@@ -202,6 +203,7 @@ void logSquad(uint8_t side) {
 void startMatch() {
   const uint32_t seed = nextSeed != 0 ? nextSeed : esp_random();
   nextSeed = 0;
+  startMs = millis();
   for (uint8_t i = 0; i < cup::SQUAD; ++i) {
     slotName(i, names[0][i]);
   }
@@ -255,10 +257,11 @@ void playTurn() {
 void finish() {
   const cup::Stats &s = match.stats;
   const int w = match.winner();
-  LOG_I(TAG, "fin %s %u-%u semilla=%lu posesion=%u-%u tiros=%u-%u "
+  LOG_I(TAG, "fin %s %u-%u dur=%lus semilla=%lu posesion=%u-%u tiros=%u-%u "
              "atajadas=%u-%u cortadas=%u-%u",
         w == 0 ? "ganado" : w == 1 ? "perdido" : "empate", s.goals[0],
-        s.goals[1], static_cast<unsigned long>(match.seed()), s.ball[0],
+        s.goals[1], static_cast<unsigned long>((millis() - startMs) / 1000),
+        static_cast<unsigned long>(match.seed()), s.ball[0],
         s.ball[1], s.shots[0], s.shots[1], s.saves[0], s.saves[1],
         s.blocks[0], s.blocks[1]);
   if (w != 1) {
