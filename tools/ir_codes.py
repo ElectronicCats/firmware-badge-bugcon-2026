@@ -21,9 +21,19 @@ Formato de CODES:
   - regiones: dónde se venden esas TVs, A = América, E = Europa (la app
     tvgone envía solo los de la región elegida, F8.2). Es lo que se sabe de
     cada marca, sin medir: F8.5 lo corrige.
-  El orden de la lista es el de envío (F8.3 lo ajusta por probabilidad).
+  El orden de la lista es el de envío, por probabilidad de éxito (F8.3): lo
+  que más se vende en México primero (el evento es ahí y el usuario apunta
+  mejor al principio); a venta parecida, los códigos ya probados antes que los
+  VERIFICAR; al final los de una sola región. F8.5 lo reordena con lo medido.
   Se usan los códigos de encendido/apagado (toggle) más conocidos de cada
   marca; los marcados VERIFICAR no se han probado con una TV (F8.5).
+
+Repeticiones (F8.3): cada código sale como una pulsación corta del control,
+la trama y REPEATS repeticiones de su protocolo con su periodo: la TV las toma
+como el mismo botón sostenido (el toggle de RC5/RC6 no cambia, NEC manda su
+código de repetición), así una trama perdida a distancia no deja la TV
+prendida y tampoco la apaga y la vuelve a prender. En NEC la repetición no es
+la trama completa: no da otra oportunidad si se pierde la primera.
 
 Genera firmware/badge_bugcon_2026/src/services/ir_codes.cpp. Solo usa la
 biblioteca estándar; el .cpp generado se guarda en el repositorio.
@@ -46,14 +56,18 @@ CODES = [
     ("Roku TV", "nec", 0x57E3E817, "A"),  # TCL, Hisense, Sharp, Onn con Roku
     ("Sony", "sirc12", 0xA90, "AE"),
     ("Hisense", "nec", 0x00FDB04F, "AE"),  # VIDAA. VERIFICAR
+    ("Toshiba", "nec", 0x02FD48B7, "AE"),
     ("Panasonic", "kaseikyo", 0x40040100BCBD, "AE"),
     ("Philips", "rc6", 0x000C, "AE"),
-    ("Philips RC5", "rc5", 0x00C, "E"),  # Modelos viejos, sobre todo Europa
-    ("Toshiba", "nec", 0x02FD48B7, "AE"),
     ("Sharp", "sharp", 0x41A2, "AE"),  # VERIFICAR
     ("RCA", "rca", 0xF540AB, "A"),  # 56 kHz. VERIFICAR
+    ("Philips RC5", "rc5", 0x00C, "E"),  # Modelos viejos, sobre todo Europa
 ]
 REGIONS = {"A": 1, "E": 2}  # ir_codes::AMERICA, ir_codes::EUROPE
+# Repeticiones tras la trama de cada código (F8.3): 2 = una pulsación de
+# ~0.3 s. VERIFICAR en F8.5: más alarga la secuencia (≤ 70 s, F8).
+REPEATS = 2
+MAX_SILENCE_US = 0xFFFF  # Los tiempos son uint16_t: el periodo se recorta
 
 
 def pulse_distance(data, bits, header, mark, zero, one):
@@ -118,28 +132,41 @@ def kaseikyo_ok(data):  # Último byte = XOR de los tres anteriores
     return b[5] == b[2] ^ b[3] ^ b[4]
 
 
-# protocolo: (portadora Hz, bits de datos, tramas(datos) -> [tramas],
-#             periodo entre inicios de trama o None, silencio entre tramas,
-#             validación de los datos)
+def same(frames):
+    """La repetición es la pulsación otra vez (trama completa, mismo toggle)."""
+    return lambda d: (frames(d), frames(d))
+
+
+# protocolo: (portadora Hz, bits de datos,
+#             tramas(datos) -> ([tramas de la pulsación], [tramas por
+#             repetición]), periodo entre inicios de trama o None, silencio
+#             entre tramas, validación de los datos)
 NEC = (9000, 4500), 560, 560, 1690
+NEC_REPEAT = [9000, 2250, 560]
 PROTOCOLS = {
-    "nec": (38000, 32, lambda d: [pulse_distance(d, 32, *NEC)], None, 0,
-            nec_ok),
+    "nec": (38000, 32,
+            lambda d: ([pulse_distance(d, 32, *NEC)], [NEC_REPEAT]), 108000,
+            0, nec_ok),
     "samsung32": (38000, 32,
-                  lambda d: [pulse_distance(d, 32, (4500, 4500), 560, 560,
-                                            1690)], None, 0, nec_ok),
-    "sirc12": (40000, 12, lambda d: [sony(d, 12)] * 3, 45000, 0, None),
+                  same(lambda d: [pulse_distance(d, 32, (4500, 4500), 560,
+                                                 560, 1690)]), 108000, 0,
+                  nec_ok),
+    # Sony pide tres tramas por pulsación; cada repetición es una más.
+    "sirc12": (40000, 12, lambda d: ([sony(d, 12)] * 3, [sony(d, 12)]), 45000,
+               0, None),
     "kaseikyo": (37000, 48,
-                 lambda d: [pulse_distance(d, 48, (3456, 1728), 432, 432,
-                                           1296)], None, 0, kaseikyo_ok),
-    "rc5": (36000, 11, lambda d: [rc5(d)], None, 0, None),
-    "rc6": (36000, 16, lambda d: [rc6(d)], None, 0, None),
+                 same(lambda d: [pulse_distance(d, 48, (3456, 1728), 432, 432,
+                                                1296)]), 130000, 0,
+                 kaseikyo_ok),
+    "rc5": (36000, 11, same(lambda d: [rc5(d)]), 113778, 0, None),
+    "rc6": (36000, 16, same(lambda d: [rc6(d)]), 107000, 0, None),
     "sharp": (38000, 15,
-              lambda d: [pulse_distance(x, 15, (), 320, 680, 1680)
-                         for x in (d, d ^ 0x3FF)], None, 40000, None),
+              same(lambda d: [pulse_distance(x, 15, (), 320, 680, 1680)
+                              for x in (d, d ^ 0x3FF)]), None, 40000, None),
     "rca": (56000, 24,
-            lambda d: [pulse_distance(d, 24, (4000, 4000), 500, 1000, 2000)],
-            None, 0, lambda d: complement_ok(d, 12, 1)),
+            same(lambda d: [pulse_distance(d, 24, (4000, 4000), 500, 1000,
+                                           2000)]), 64000, 0,  # VERIFICAR
+            lambda d: complement_ok(d, 12, 1)),
 }
 
 
@@ -148,10 +175,17 @@ def encode(protocol, data):
     _, bits, frames, period, gap, check = PROTOCOLS[protocol]
     if data >> bits or (check and not check(data)):
         raise ValueError(f"{protocol} 0x{data:X}: datos no válidos")
+    press, repeat = frames(data)
     out = []
-    for frame in frames(data):
+    for frame in press + repeat * REPEATS:
         if out:
-            out.append(period - sum(previous) if period else gap)
+            # ponytail: silencio recortado a 65.5 ms (uint16_t); NEC, RC5,
+            # RC6 y Kaseikyo repiten un poco antes que su periodo, que la TV
+            # toma igual como botón sostenido. Si F8.5 ve que no: partir el
+            # silencio con una marca de 0 µs (ir_transmitter no la emite;
+            # irtv y test_ir_codes tendrían que saltarla).
+            out.append(min(period - sum(previous) if period else gap,
+                           MAX_SILENCE_US))
         out += frame
         previous = frame
     return out
