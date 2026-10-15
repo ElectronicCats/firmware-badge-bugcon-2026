@@ -43,6 +43,7 @@ firmware/
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, teclado en pantalla, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
+        │   ├── tvgone.h/.cpp         TV-Gone: aviso de uso responsable, región y secuencia de códigos de apagado
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
         │   ├── wifi_setup.h/.cpp     Editar desde el teléfono: Wi-Fi del badge, QR de la red/página y tiempo restante
         │   └── about.h/.cpp          "Acerca de": nombre, versión, MAC, licencia y URL
@@ -341,7 +342,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora (apuntar a una TV, F8.5) |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
-| `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
+| `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
@@ -878,7 +879,7 @@ provisionado).
 | Opción | Borra | Se queda |
 |---|---|---|
 | Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas) y `chal.bin` (tiros de N3 recibidos) | Mi estampa, identidad, slots, vestidor |
-| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión | Identidad (dorsal y `K_dev` en NVS), slots |
+| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir) | Identidad (dorsal y `K_dev` en NVS), slots |
 
 - **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
   LEDs parpadeando en rojo (`Error` en bucle). Solo borra **A sostenida**
@@ -1229,8 +1230,8 @@ Capas, de abajo arriba:
   TV-Gone (F8, D-12): Samsung, LG/Vizio, Roku TV, Sony, Hisense, Panasonic,
   Philips (RC6 y RC5), Toshiba, Sharp y RCA, de 36 a 56 kHz; 688 ms en el aire
   todos juntos. `tools/ir_codes.py` (biblioteca estándar) tiene la lista
-  (marca, protocolo, datos en el orden en que salen los bits; formato en su
-  docstring), codifica cada protocolo en la PC y genera `ir_codes.cpp` con los
+  (marca, protocolo, datos en el orden en que salen los bits y regiones
+  `A`/`E` = América/Europa, para la app tvgone; formato en su docstring), codifica cada protocolo en la PC y genera `ir_codes.cpp` con los
   tiempos listos para el RMT, las repeticiones de cada protocolo incluidas
   (Sony ×3, la trama invertida de Sharp). El badge no lleva codificadores ni
   bibliotecas. Para agregar una marca: editar `CODES` y correr
@@ -1238,12 +1239,26 @@ Capas, de abajo arriba:
   con un lector aparte y falla si el `.cpp` no está al día. Los marcados
   VERIFICAR en el script no se han probado con una TV (F8.5).
 - **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
-  Activar/Desactivar puerto), "Buscando…" con el radar de LEDs, "Puerto IR
+  Activar/Desactivar puerto · TV-Gone), "Buscando…" con el radar de LEDs, "Puerto IR
   activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
   recibida" con el sobre, el nickname y la selección, más el gol en los LEDs.
   El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`
   ("Álbum lleno" o "No se guardó" si no se pegó).
   Desde el gafete, A+B inicia la búsqueda.
+
+- **`apps/tvgone`** (F8.2) — *Infrarrojo › TV-Gone*:
+
+  | Pantalla | Qué hace |
+  |---|---|
+  | Uso responsable | Solo la primera vez: TVs propias o con permiso, nunca las pantallas del evento. A = "Acepto" (se guarda en `tvgone.bin`), B = atrás |
+  | Inicio | "Apunta de cerca a la TV", región con ←/→ (América 10 códigos, Europa 9, Todas 11; se guarda) y A = iniciar |
+  | Enviando | Cada código de la región con `ir_link::sendCode()` y `cfg::tvgone::CODE_GAP_MS` (200 ms) de silencio entre uno y otro; "Enviando n de m", la marca, una barra y el medidor de LEDs (`led_fx::meter`). B cancela: el código en el aire termina y no sale otro. Si un intercambio ocupa el IR, espera |
+  | Listo | Tiempo total y gol en los LEDs; A repite, ←/→ cambia la región |
+
+  ~2.6 s con América en el DevKit (688 ms en el aire con las 11). No pide
+  `power::holdAwake()`: cabe en los 30 s de ACTIVO tras el botón. Logs
+  `[tvgone] inicio region=<r> n=<m>`, `<n>/<m> <marca>`, `fin <n>/<m> <ms> ms`
+  y `cancelado <n>/<m>`. "Borrar datos" borra `tvgone.bin`.
 
 `ir_frame` e `ir_session` no dependen de Arduino: se probaron en la PC con un
 canal simulado (pérdidas, choques, varios pares). Medido en DevKit por el
