@@ -147,7 +147,10 @@ constexpr const char *HELP =
     "  bus [n] [addr]    estrés I2C/SPI alternado, n ciclos (10000); addr =\r\n"
     "                    verificar con el ACK de otro dispositivo (sin "
     "LIS2DH)\r\n"
-    "  epd               BUSY/RST, test pattern y duración del refresco\r\n"
+    "  epd [n]           BUSY/RST, test pattern y duración del refresco; con\r\n"
+    "                    n, además n cuadros por la UI (parcial y completo\r\n"
+    "                    cada PARTIALS_PER_FULL) y uno en blanco al final\r\n"
+    "                    para ver fantasmas\r\n"
     "  irrx [s]          escucha IR s segundos (20): tramas BugBeam, CRC, "
     "pérdidas,\r\n"
     "                    glitches y otros controles\r\n"
@@ -318,6 +321,12 @@ constexpr uint16_t EPD_W = cfg::epaper::WIDTH;
 constexpr uint16_t EPD_H = cfg::epaper::HEIGHT;
 uint8_t epdFrame[epaper::frameSize(EPD_W, EPD_H)];
 int32_t refreshMs = -1;
+uint32_t epdBench = 0; // `epd <n>`: cuadros por mostrar con show() (0 = no)
+bool benching = false;
+uint32_t epdShown = 0; // Cuadros del banco ya refrescados
+uint32_t epdFullsAtShow = 0; // epaper::stats().full al pedir el cuadro
+uint32_t partialMin = 0, partialMax = 0, partialSum = 0, partialCount = 0;
+uint32_t benchFullMax = 0, benchFullCount = 0;
 
 // irrx / irtx / sniff / irloop / irx / ircar
 uint32_t irFrames = 0;
@@ -841,7 +850,13 @@ void updateBus() {
 }
 
 // --- epd ---------------------------------------------------------------------
-void startEpaper() {
+void startEpaper(uint32_t bench) {
+  epdBench = bench;
+  benching = false;
+  epdShown = 0;
+  partialMin = UINT32_MAX;
+  partialMax = partialSum = partialCount = 0;
+  benchFullMax = benchFullCount = 0;
   start(EPD, cfg::epaper::BUSY_TIMEOUT_MS + 1000);
   const epaper::BusyDiag diag = epaper::diagnoseBusy();
   Serial.printf(
@@ -874,12 +889,111 @@ void startEpaper() {
   Serial.println("  patrón enviado, esperando el refresco...");
 }
 
+// Cuadro k del banco: texto y un bloque que salta por una cuadrícula de 4×4
+// y una franja que se invierte, como la UI. El último (k = n) queda casi en
+// blanco: ahí se ven los fantasmas que dejaron los parciales.
+void drawBenchFrame(uint32_t k) {
+  using gfx::Color;
+  gfx::Framebuffer fb(epdFrame, EPD_W, EPD_H);
+  fb.fill(Color::White);
+  char label[32];
+  if (k == epdBench) {
+    snprintf(label, sizeof(label), "%lu cuadros: ¿fantasmas?",
+             static_cast<unsigned long>(k));
+    fb.drawRect(0, 0, EPD_W, EPD_H, Color::Black);
+    fb.drawText(4, EPD_H / 2 - 5, label, gfx::FONT_6X10, Color::Black);
+    return;
+  }
+  constexpr int16_t CELL = EPD_W / 4;
+  const uint32_t cell = (k * 7) % 16; // Salta, no recorre en orden
+  fb.fillRect((cell % 4) * CELL + 5, (cell / 4) * CELL + 5, CELL - 10,
+              CELL - 10, Color::Black);
+  fb.fillRect(0, EPD_H - 14, EPD_W, 14, k % 2 ? Color::Black : Color::White);
+  snprintf(label, sizeof(label), "epd %lu/%lu", static_cast<unsigned long>(k),
+           static_cast<unsigned long>(epdBench));
+  fb.drawText(4, EPD_H - 12, label, gfx::FONT_6X10, Color::Invert);
+}
+
+bool showBenchFrame() {
+  drawBenchFrame(epdShown);
+  epdFullsAtShow = epaper::stats().full;
+  refreshMs = -1;
+  start(EPD, cfg::epaper::BUSY_TIMEOUT_MS + 1000);
+  return epaper::show(epdFrame);
+}
+
+void finishBench() {
+  benching = false;
+  const epaper::Stats stats = epaper::stats();
+  const bool pass = partialCount > 0 && stats.timeouts == 0 &&
+                    partialMax <= bc::EPD_PARTIAL_MAX_MS &&
+                    benchFullMax <= bc::EPD_REFRESH_MAX_MS;
+  holdUi = true; // El cuadro en blanco queda para revisar los fantasmas
+  finish(pass,
+         "parcial=%lu/%lu/%lu ms (min/prom/max, n=%lu, max %lu) "
+         "completo_max=%lu ms (n=%lu) timeouts=%lu",
+         static_cast<unsigned long>(partialMin),
+         static_cast<unsigned long>(partialSum / max(partialCount, 1UL)),
+         static_cast<unsigned long>(partialMax),
+         static_cast<unsigned long>(partialCount),
+         static_cast<unsigned long>(bc::EPD_PARTIAL_MAX_MS),
+         static_cast<unsigned long>(benchFullMax),
+         static_cast<unsigned long>(benchFullCount),
+         static_cast<unsigned long>(stats.timeouts));
+}
+
+void updateBench() {
+  if (refreshMs >= 0) {
+    const uint32_t ms = static_cast<uint32_t>(refreshMs);
+    if (epaper::stats().full != epdFullsAtShow) {
+      benchFullMax = max(benchFullMax, ms);
+      ++benchFullCount;
+    } else {
+      partialMin = min(partialMin, ms);
+      partialMax = max(partialMax, ms);
+      partialSum += ms;
+      ++partialCount;
+    }
+    if (epdShown++ == epdBench) {
+      finishBench();
+    } else if (epdShown % 100 == 0) {
+      Serial.printf("  %lu/%lu cuadros, parcial max=%lu ms\r\n",
+                    static_cast<unsigned long>(epdShown),
+                    static_cast<unsigned long>(epdBench),
+                    static_cast<unsigned long>(partialMax));
+    }
+    if (benching && !showBenchFrame()) {
+      benching = false;
+      finish(false, "show() falló en el cuadro %lu",
+             static_cast<unsigned long>(epdShown));
+    }
+  } else if (expired()) {
+    benching = false;
+    finish(false, "el cuadro %lu no terminó (BUSY atascado)",
+           static_cast<unsigned long>(epdShown));
+  }
+}
+
 void updateEpaper() {
+  if (benching) {
+    updateBench();
+    return;
+  }
   if (refreshMs >= 0) {
     epaper::sleep();
     const bool inRange =
         refreshMs >= static_cast<int32_t>(bc::EPD_REFRESH_MIN_MS) &&
         refreshMs <= static_cast<int32_t>(bc::EPD_REFRESH_MAX_MS);
+    if (inRange && epdBench > 0) {
+      Serial.printf("  patrón: refresco=%ld ms; %lu cuadros...\r\n",
+                    static_cast<long>(refreshMs),
+                    static_cast<unsigned long>(epdBench));
+      benching = true;
+      if (!showBenchFrame()) {
+        finish(false, "show() falló en el primer cuadro");
+      }
+      return;
+    }
     finish(inRange, "refresco=%ld ms (esperado %lu-%lu)",
            static_cast<long>(refreshMs),
            static_cast<unsigned long>(bc::EPD_REFRESH_MIN_MS),
@@ -2956,7 +3070,7 @@ void handleLine(char *line) {
     startBus(max(arg(1, bc::BUS_STRESS_CYCLES), 1L),
              constrain(arg(2, 0), 0L, 0x7FL));
   } else if (strcmp(cmd, "epd") == 0) {
-    startEpaper();
+    startEpaper(constrain(arg(1, 0), 0L, 100000L));
   } else if (strcmp(cmd, "irrx") == 0 || strcmp(cmd, "sniff") == 0) {
     startIrRx(max(arg(1, bc::IR_RX_TEST_MS / 1000), 1L), cmd[0] == 's');
   } else if (strcmp(cmd, "irtx") == 0) {
