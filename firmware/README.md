@@ -31,6 +31,7 @@ firmware/
         │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
+        │   ├── futbolito.h/.cpp      Futbolito de mesa: el badge acostado, inclinar = barras, golpe = patear
         │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por selección, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   ├── settings.h/.cpp       Ajustes: borrar el progreso o todos los datos, con confirmación
@@ -777,6 +778,44 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
   `SHAKE_HITS` y `SHAKE_GAP_MS` son **VERIFICAR** en la PCB: caminar con el
   badge colgado no debe llegar, una sacudida sí.
 
+### Futbolito de mesa (`src/apps/futbolito`, F7.11)
+
+Vista cenital de un futbolín con el badge **acostado sobre la mesa**; reglas
+en `games/futbolito.h` (F7.9, cancha de 5 × 7, 3 goles o 170 ticks). En
+"Juegos" y con `game fut [semilla]` (sin premio: también en un badge
+provisionado).
+
+| Pantalla | Qué pasa |
+|---|---|
+| "Pon el badge sobre la mesa" | Con \|z\| ≥ `FLAT_MG` (850 mg) durante `FLAT_MS` (1 s) toma el cero de la inclinación (promedio de ese segundo) y empieza en modo mesa. A = modo botones (en el cordón, sin sensor) |
+| Partido | Un tick por cuadro de la e-paper (`app_manager::idle()`, al menos `TICK_MS` = 800 ms). Inclinar (eje `TILT_AXIS`, signo `TILT_SIGN`) da el shift −2…+2 con `futbolito::tiltShift()`: ±1 a `TILT_DEADBAND_MG` (80), ±2 a + `TILT_STEP_MG` (120), se suelta `TILT_HYST_MG` (30) abajo; se toma al empezar cada tick e ignora `TAP_BLANK_MS` (150 ms) tras un golpe. Golpe (click del acelerómetro, F7.10) o A = patada en el tick siguiente. En modo botones Izq/Der mueven las barras un paso |
+| Pausa | Sin plano durante `LIFT_MS` (500 ms), solo en modo mesa: suelta `power::Hold::Game` y apaga los LEDs; de vuelta en la mesa 1 s, sigue con un cero nuevo (o A, con botones) |
+| Final | Ganaste/perdiste/empate, marcador, duración y golpes. A = otra |
+
+- **Dibujo:** columnas de 40 px y filas de 24 px; porterías punteadas, tus
+  muñecos en negro y los de la CPU en blanco (`SPRITE_DOLL`/`_CPU`,
+  `firmware/art/sprites/doll*.txt`). Una flecha va del balón a la celda a la
+  que llegará (con el rebote en la banda); un recuadro marca el balón frenado
+  (es el momento de patear). El cuadro de cada gol ("¡GOL!" / "Gol de la
+  CPU") pide refresco completo (`app_manager::invalidate(true)`), el resto son
+  parciales.
+- **LEDs:** `Rods` sigue a la inclinación cada `POLL_MS` (20 ms), `Goal` o
+  `Error` en cada gol y al final. El LED 0 es el de la izquierda
+  (**VERIFICAR** en la PCB con F7.12, como el eje y los umbrales).
+- **Energía:** el acelerómetro va en modo juego (100 Hz + click) mientras la
+  app está abierta; `onExit` lo regresa a 10 Hz con INT1 (B, `IDLE_ROOT_MS`).
+  `Hold::Game` y `holdOpen()` solo mientras se juega sin pausa: en la pausa,
+  a los 60 s sin botones regresa al gafete.
+- **Logs** (`[futbolito]`): `partido semilla= modo=`, una línea por tick
+  (`t= in=<shift>,<patada> ev= lado= balon=<fila>,<col>,<dir>,<deriva> cpu=`),
+  `barras <n>`, `gol`, `pausa`/`sigue`, `fin <resultado> a-b dur= ticks=
+  golpes= semilla=` y `abandonado`. Con la semilla y las entradas se repite
+  el partido en la PC tick por tick.
+- **Prueba sin sensor:** `acc sim 0 0 1000` es la mesa (empieza al segundo),
+  `acc sim 260 0 1000` inclina a +2, `acc sim 0 0 300` lo levanta y
+  `acc tap` es un golpe. `acc sim` responde `t=<millis>` para medir cuánto
+  tardan los LEDs en seguirla.
+
 ### Ajustes (`src/apps/settings`)
 
 | Opción | Borra | Se queda |
@@ -831,6 +870,7 @@ envía a la cadena los cuadros que cambian.
 | `Tap` | una vez (0.2 s) | Un LED se enciende y se desvanece: respuesta a un botón (`led_fx::tap(led, color)`) |
 | `Morse` | una vez | Un texto en Morse con los 6 LEDs en blanco (`led_fx::morse(texto)`, devuelve la duración; secreto de N2) |
 | `Fill` | fijo hasta `stop()` | Los 6 LEDs de un color (`led_fx::fill(color)`; luces de N1) |
+| `Rods` | fijo hasta `stop()` | Dos LEDs verdes adyacentes = posición de las barras del futbolito (`led_fx::rods(posición, patada)`; blanco 120 ms al patear). Como `meter()`, el cuadro sale antes de regresar si cambió |
 
 - **Brillo:** `setBrightness()` no pasa de `MAX_BRIGHTNESS` (64).
 - **Corriente:** si la estimación del cuadro (`CHANNEL_MA` por canal a 255)
