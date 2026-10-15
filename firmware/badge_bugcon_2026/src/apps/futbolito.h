@@ -13,6 +13,11 @@
  *    patear, gol o error en cada gol; cada gol se dibuja con refresco
  *    completo. Levantarlo LIFT_MS pausa (de vuelta a la mesa, sigue).
  *  - Final: marcador, duración y golpes. Sin récords ni estampas (D-21).
+ *  - Tutorial: sale solo la primera vez (luego, con Arriba en la pantalla de
+ *    la mesa). Pantallas de las reglas y tres retos sobre la cancha con la CPU
+ *    quieta: atrapar el balón 3 veces, cruzar el tiro para vencer al portero
+ *    y atajar un tiro con rebote. B lo salta, A repite un reto fallido.
+ *    futbolito.bin marca que ya se vio.
  *
  * El acelerómetro va en modo juego (100 Hz + click) mientras la app está
  * abierta y power::Hold::Game mientras se juega sin pausa. Logs [futbolito]:
@@ -30,6 +35,9 @@ namespace futbolito_app {
 
 /** El próximo partido usa esta semilla (consola, pruebas); 0 = al azar. */
 void setSeed(uint32_t seed);
+
+/** El tutorial vuelve a salir al abrir el futbolito (Borrar datos). */
+bool resetTutorial();
 
 extern const app_manager::App APP; // "futbolito"
 

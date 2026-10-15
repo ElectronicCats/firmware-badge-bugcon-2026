@@ -16,6 +16,7 @@
 #include "../peripherals/buttons.h"
 #include "../sensors/accelerometer.h"
 #include "../services/power.h"
+#include "../services/storage.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -34,7 +35,63 @@ constexpr int16_t COL_W = 40;
 constexpr int16_t ROW_H = 24;
 static_assert(COL_W * COLUMNS <= 200, "la cancha no cabe a lo ancho");
 
-enum class Phase : uint8_t { Place, Play, Final };
+// Tutorial: sale solo mientras no exista este archivo (se crea al terminarlo
+// o saltarlo) y se repite con Arriba en la pantalla de la mesa. Los retos usan
+// la cancha de verdad con la CPU quieta: atrapar el balón, cruzar el tiro y
+// atajar.
+constexpr const char *FILE_NAME = "futbolito.bin";
+constexpr uint16_t FILE_VERSION = 1;
+constexpr uint8_t SEEN = 1;
+constexpr uint8_t CATCHES = 3; // Balones que atrapar en el primer reto
+
+enum class Kind : uint8_t { Text, Catch, Shoot, Save };
+struct Lesson {
+  Kind kind;
+  const char *title;
+  const char *text; // Renglones de 32 caracteres; en un reto, pista al fallar
+  const char *win;  // Reto: letrero al lograrlo y al fallar
+  const char *lose;
+};
+const Lesson LESSONS[] = {
+    {Kind::Text, "¡Futbolito!",
+     "Tus muñecos negros contra los\nblancos de la CPU. Gana quien\nmeta 3 "
+     "goles, o el que lleve\nmás al acabarse el tiempo.\n\nAprende en tres "
+     "retos o salta\ncon B cuando quieras.",
+     nullptr, nullptr},
+    {Kind::Text, "Tus barras",
+     "Defiendes abajo y atacas hacia\narriba. Tienes 2 barras: 3\ndelanteros "
+     "y tu portero.\n¡Se mueven juntas!\n\nIzq/Der las mueven; en la mesa,\n"
+     "inclinando el badge. Los LEDs\nte dicen dónde están.\n\nReto: pon un "
+     "muñeco sobre el\nbalón. ¡Tres veces!",
+     nullptr, nullptr},
+    {Kind::Catch, "Atrapa el balón", nullptr, "¡Crack!", nullptr},
+    {Kind::Text, "Patea y apunta",
+     "A patea; en la mesa, un golpe\njunto al badge. Solo patea el\nmuñeco "
+     "que toca el balón.\n\nEl tiro sale hacia el lado al\nque tienes tus "
+     "barras: a la\nizquierda, derecho o a la\nderecha.\n\nReto: el portero "
+     "tapa el\ncentro. ¡Gánale!",
+     nullptr, nullptr},
+    {Kind::Shoot, "Vence al portero", "Tip: barras a un lado y patea", "¡GOL!",
+     "¡La atajó!"},
+    {Kind::Text, "Defiende",
+     "La flecha marca a dónde va el\nbalón (rebota en las bandas).\nPon un "
+     "muñeco en su camino y\nlo frenas: el recuadro dice\n¡patea ya! Si nadie "
+     "patea,\nsale débil y derecho.\n\nReto: la CPU tira. ¡Atájalo\ncon tu "
+     "portero!",
+     nullptr, nullptr},
+    {Kind::Save, "Ataja el tiro", "Tip: sigue la flecha", "¡Atajada!",
+     "¡Se te fue!"},
+    {Kind::Text, "¡A la cancha!",
+     "Pon el badge en la mesa con la\npantalla arriba, quieto un\nsegundo: "
+     "empieza el partido.\n\nInclínalo para mover tus barras\ny golpea la "
+     "mesa para patear.\nLevántalo para pausar.\n\nSin mesa: A juega con "
+     "botones.\n¿Repasar? Arriba en la\npantalla de la mesa.",
+     nullptr, nullptr},
+};
+constexpr uint8_t LESSON_COUNT = sizeof(LESSONS) / sizeof(LESSONS[0]);
+
+enum class Phase : uint8_t { Tutorial, Place, Play, Final };
+enum class Verdict : uint8_t { None, Wrong, Right };
 
 game::State<Phase> phase;
 Match match;
@@ -59,6 +116,12 @@ int32_t flatSum = 0;
 uint16_t flatSamples = 0;
 int16_t zero = 0;
 uint32_t liftedSince = 0; // 0 = plano
+// Tutorial: la cancha de los retos (solo balón y barras) y cómo va.
+Match practice;
+uint8_t lesson = 0;
+uint8_t caught = 0;
+Verdict verdict = Verdict::None;
+const char *note = nullptr; // Letrero chico del reto
 
 int16_t tiltAxis(const accelerometer::Sample &s) {
   return fc::TILT_AXIS == 0 ? s.xMg : s.yMg;
@@ -140,7 +203,182 @@ void finish() {
   enter(Phase::Final, true);
 }
 
+// --- Tutorial ----------------------------------------------------------------
+Kind kindNow() { return LESSONS[lesson].kind; }
+
+// Una columna que tus delanteros no tapan con las barras donde están.
+int8_t looseColumn() {
+  int8_t loose[COLUMNS];
+  uint8_t n = 0;
+  for (int8_t c = 0; c < COLUMNS; ++c) {
+    if (!covers(ROD[PLAYER_FORWARDS], shift, c)) {
+      loose[n++] = c;
+    }
+  }
+  return loose[esp_random() % n]; // 3 muñecos nunca tapan las 5
+}
+
+// Cada vuelta (y cada "Otra vez") arranca con las barras al centro.
+void setupDrill() {
+  verdict = Verdict::None;
+  note = nullptr;
+  caught = 0;
+  shift = 0;
+  practice.shift[PLAYER] = practice.shift[CPU] = 0;
+  steppedAt = millis();
+  switch (kindNow()) {
+  case Kind::Catch:
+    practice.ball = {ROD[PLAYER_FORWARDS].row, looseColumn(), 0, 0};
+    break;
+  case Kind::Shoot: // El portero tapa el centro: derecho no entra
+    practice.ball = {ROD[PLAYER_FORWARDS].row, CENTER_COLUMN, 0, 0};
+    break;
+  case Kind::Save: {
+    // Desde el centro: a ±1 tras rebotar o a ±2 derecho, nunca al centro
+    // (ahí ya está tu portero).
+    const int8_t r = static_cast<int8_t>(esp_random() % 3) - 1;
+    const int8_t side = esp_random() % 2 != 0 ? 1 : -1;
+    practice.ball = {CENTER_ROW, static_cast<int8_t>(CENTER_COLUMN + r), 1,
+                     r != 0 ? r : side};
+    break;
+  }
+  case Kind::Text:
+    stopRods();
+    return;
+  }
+  const Ball &b = practice.ball;
+  LOG_I(TAG, "reto %u balon=%d,%d,%d,%d", lesson + 1, b.row, b.col, b.dir,
+        b.drift);
+  showRods();
+}
+
+void showLesson(uint8_t n) {
+  lesson = n;
+  setupDrill();
+  enter(Phase::Tutorial);
+}
+
+void startTutorial() {
+  LOG_I(TAG, "tutorial");
+  showLesson(0);
+}
+
+void endTutorial(bool done) {
+  LOG_I(TAG, "tutorial %s en %u de %u", done ? "terminado" : "saltado",
+        lesson + 1, LESSON_COUNT);
+  if (!storage::exists(FILE_NAME) &&
+      !storage::save(FILE_NAME, FILE_VERSION, &SEEN, sizeof(SEEN))) {
+    LOG_W(TAG, "no se guardó %s", FILE_NAME);
+  }
+  shift = 0;
+  flatRun = false;
+  stopRods();
+  enter(Phase::Place);
+}
+
+void judge(bool right) {
+  verdict = right ? Verdict::Right : Verdict::Wrong;
+  led_fx::play(right ? led_fx::Effect::Goal : led_fx::Effect::Error);
+  LOG_I(TAG, "reto %u %s", lesson + 1, right ? "bien" : "mal");
+}
+
+void moveDrill(int8_t step) {
+  setShift(constrain(shift + step, -MAX_SHIFT, MAX_SHIFT));
+  practice.shift[PLAYER] = shift;
+  note = nullptr;
+  if (kindNow() == Kind::Catch &&
+      covers(ROD[PLAYER_FORWARDS], shift, practice.ball.col)) {
+    if (++caught == CATCHES) {
+      judge(true);
+    } else {
+      showRods(true); // Destello blanco y el balón salta a otro lado
+      practice.ball.col = looseColumn();
+    }
+  }
+  app_manager::invalidate();
+}
+
+// A o un golpe: solo patea el muñeco que toca el balón frenado.
+void kickDrill() {
+  Ball &b = practice.ball;
+  if (kindNow() != Kind::Shoot || verdict != Verdict::None || b.dir != 0) {
+    return;
+  }
+  if (covers(ROD[PLAYER_FORWARDS], shift, b.col)) {
+    b.dir = forward(PLAYER);
+    b.drift = sign(shift);
+    note = nullptr;
+    steppedAt = millis();
+    showRods(true);
+  } else {
+    note = "Ningún muñeco toca el balón";
+  }
+  app_manager::invalidate();
+}
+
+bool rolling() {
+  return phase.is(Phase::Tutorial) && kindNow() != Kind::Text &&
+         verdict == Verdict::None && practice.ball.dir != 0;
+}
+
+// Como Match::step() con la CPU quieta: sus barras ni se mueven ni patean.
+void drillStep(uint32_t now) {
+  steppedAt = now;
+  Ball &b = practice.ball;
+  const Rod *rod = rodAt(b.row);
+  if (rod != nullptr && b.dir == -forward(rod->side) &&
+      covers(*rod, practice.shift[rod->side], b.col)) {
+    b.dir = 0;
+    judge(rod->side == PLAYER); // Atajada tuya o del portero de la CPU
+  } else {
+    roll(b);
+    if (b.row == 0 || b.row == ROWS - 1) {
+      judge(b.row == 0);
+    }
+  }
+  app_manager::invalidate();
+}
+
+// B salta. En un reto sin lograr, Izq/Der mueven las barras y A patea o,
+// tras fallar, lo repite; si no, Izq regresa y A/Der siguen.
+bool onTutorialEvent(Id id) {
+  if (id == Id::B) {
+    endTutorial(false);
+    return true;
+  }
+  if (kindNow() != Kind::Text && verdict != Verdict::Right) {
+    if (verdict == Verdict::Wrong) {
+      if (id == Id::A) {
+        setupDrill();
+        app_manager::invalidate();
+      }
+    } else if (id == Id::Left || id == Id::Right) {
+      moveDrill(id == Id::Left ? -1 : 1);
+    } else if (id == Id::A) {
+      kickDrill();
+    }
+    return true;
+  }
+  if (id == Id::Left) {
+    if (lesson > 0) {
+      showLesson(lesson - 1);
+    }
+  } else if (id == Id::A || id == Id::Right) {
+    if (lesson + 1 < LESSON_COUNT) {
+      showLesson(lesson + 1);
+    } else {
+      endTutorial(true);
+    }
+  }
+  return true;
+}
+
+// --- Partido -----------------------------------------------------------------
 void kick(uint32_t now) {
+  if (phase.is(Phase::Tutorial)) {
+    kickDrill(); // El golpe en la mesa también patea en el reto
+    return;
+  }
   if (!phase.is(Phase::Play)) {
     return;
   }
@@ -238,7 +476,11 @@ void onEnter() {
   accelerometer::setGameMode(true);
   accelerometer::Sample s;
   sensor = accelerometer::read(s);
-  enter(Phase::Place);
+  if (storage::exists(FILE_NAME)) {
+    enter(Phase::Place);
+  } else {
+    startTutorial();
+  }
 }
 
 void onExit() {
@@ -258,9 +500,15 @@ bool onEvent(const ::Event &event) {
   }
   const auto id = static_cast<Id>(event.source);
   switch (phase.get()) {
+  case Phase::Tutorial:
+    return onTutorialEvent(id);
   case Phase::Place:
     if (id == Id::A) {
       play(false);
+      return true;
+    }
+    if (id == Id::Up) {
+      startTutorial();
       return true;
     }
     return false;
@@ -290,6 +538,9 @@ void tick() {
   if (now - polledAt >= fc::POLL_MS) {
     polledAt = now;
     poll(now);
+  }
+  if (rolling() && app_manager::idle() && now - steppedAt >= fc::TICK_MS) {
+    drillStep(now);
   }
   if (!phase.is(Phase::Play)) {
     return;
@@ -331,10 +582,10 @@ void drawPlace(gfx::Framebuffer &fb, const Area &area) {
     y += big.lineHeight + 6;
     theme::drawCentered(fb, body, y, "Juega con los botones");
   }
-  const char *const help[] = {"Inclina: mueve tus barras",
-                              "Golpea la mesa: patea",
-                              "Botones: Izq/Der y A patea"};
-  y = body.y + body.h - 3 * row - 2;
+  const char *const help[] = {
+      "Inclina: mueve tus barras", "Golpea la mesa: patea",
+      "Botones: Izq/Der y A patea", "Arriba: ¿Cómo se juega?"};
+  y = body.y + body.h - 4 * row - 2;
   for (const char *line : help) {
     theme::drawCentered(fb, body, y, line);
     y += row;
@@ -427,6 +678,56 @@ void drawPlay(gfx::Framebuffer &fb, const Area &area) {
   }
 }
 
+// En un reto el título dice qué hacer (o la pista tras fallar) y la cancha
+// llena el cuerpo; el resultado va en un letrero sobre el medio campo.
+void drawTutorial(gfx::Framebuffer &fb, const Area &area) {
+  const Lesson &l = LESSONS[lesson];
+  const bool drill = l.kind != Kind::Text;
+  const bool done = !drill || verdict == Verdict::Right;
+  char title[40];
+  if (verdict == Verdict::Wrong) {
+    strlcpy(title, l.text, sizeof(title));
+  } else if (l.kind == Kind::Catch) {
+    snprintf(title, sizeof(title), "%u/%u %s %u/%u", lesson + 1, LESSON_COUNT,
+             l.title, caught, CATCHES);
+  } else {
+    snprintf(title, sizeof(title), "%u/%u %s", lesson + 1, LESSON_COUNT,
+             l.title);
+  }
+  Area body = theme::drawTitle(fb, area, title);
+  body = theme::drawSoftkeys(fb, body,
+                             verdict == Verdict::Wrong            ? "Otra vez"
+                             : done && lesson + 1 == LESSON_COUNT ? "¡Jugar!"
+                             : done                               ? "Sigue"
+                             : l.kind == Kind::Shoot              ? "Patear"
+                                                                  : nullptr,
+                             "Saltar");
+  if (drill) {
+    const Area field = drawField(fb, body, practice);
+    if (verdict != Verdict::None) {
+      banner(fb, field, verdict == Verdict::Right ? l.win : l.lose,
+             gfx::FONT_12X24B);
+    } else if (note != nullptr) {
+      banner(fb, field, note, theme::FONT);
+    }
+    return;
+  }
+  int16_t y = body.y + 4;
+  if (lesson == 0) {
+    // Una barra de muñecos con el balón en medio.
+    const int16_t cx = body.x + body.w / 2;
+    y += 6;
+    fb.drawHLine(cx - 60, y, 120, Color::Black);
+    theme::drawSprite(fb, cx - 40, y, theme::SPRITE_DOLL);
+    theme::drawSprite(fb, cx, y, theme::SPRITE_BALL_FAR);
+    theme::drawSprite(fb, cx + 40, y, theme::SPRITE_DOLL_CPU);
+    y += 14;
+  }
+  fb.drawText(body.x + 4, y, l.text, theme::FONT, Color::Black);
+  theme::drawCentered(fb, body, body.y + body.h - theme::FONT.lineHeight,
+                      lesson > 0 ? "Izq: atrás · Der: sigue" : "Der: sigue");
+}
+
 void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Final");
   body = theme::drawSoftkeys(fb, body, "Otra", "Salir");
@@ -458,6 +759,9 @@ void drawFinal(gfx::Framebuffer &fb, const Area &area) {
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
   switch (phase.get()) {
+  case Phase::Tutorial:
+    drawTutorial(fb, area);
+    break;
   case Phase::Place:
     drawPlace(fb, area);
     break;
@@ -473,6 +777,10 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 } // namespace
 
 void setSeed(uint32_t value) { nextSeed = value; }
+
+bool resetTutorial() {
+  return !storage::exists(FILE_NAME) || storage::remove(FILE_NAME);
+}
 
 const app_manager::App APP = {"futbolito", false, onEnter, onExit,
                               onEvent,     draw,  tick};
