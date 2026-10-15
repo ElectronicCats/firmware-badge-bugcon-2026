@@ -50,6 +50,7 @@
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "cup.h"
+#include "futbolito.h"
 #include "penalty.h"
 
 namespace bringup {
@@ -206,6 +207,8 @@ constexpr const char *HELP =
     "                    (solo sin provisión)\r\n"
     "  game rec          récords de los penales (games.bin)\r\n"
     "  game cup [seed]   abre la Copa BugCon (F7.4); seed = el próximo "
+    "partido\r\n"
+    "  game fut [seed]   abre el futbolito (F7.11); seed = el próximo "
     "partido\r\n"
     "  card              mi estampa (gafete) y el catálogo de selecciones y\r\n"
     "                    posiciones\r\n"
@@ -2139,6 +2142,13 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
       app_manager::open(cup_app::APP.name);
     }
     Serial.println("OK copa");
+  } else if (strcmp(mode, "fut") == 0 && argc <= 3) {
+    // Sin premio: la semilla se acepta también con provisión.
+    futbolito_app::setSeed(argc == 3 ? static_cast<uint32_t>(numbers[2]) : 0);
+    if (app_manager::at(app_manager::depth() - 1) != &futbolito_app::APP) {
+      app_manager::open(futbolito_app::APP.name);
+    }
+    Serial.println("OK futbolito");
   } else if (strcmp(mode, "rec") == 0 && argc == 2) {
     const penalty_app::Records &r = penalty_app::records();
     Serial.printf("PEN partidas=%u ganadas=%u racha=%u mejor_racha=%u "
@@ -2148,7 +2158,8 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
                   specials::owned(specials::Id::GoldenGlove));
   } else {
     Serial.println("ERR uso: game [demo [semilla] | rng <semilla> [stream] "
-                   "[n] | pen [semilla] | cup [semilla] | rec]");
+                   "[n] | pen [semilla] | cup [semilla] | fut [semilla] | "
+                   "rec]");
   }
 }
 
@@ -2924,7 +2935,9 @@ void handleLine(char *line) {
         static_cast<int16_t>(constrain(arg(3, 0), -2000L, 2000L)),
         static_cast<int16_t>(constrain(arg(4, 0), -2000L, 2000L))};
     accelerometer::simulate(argc == 5 ? &sample : nullptr);
-    Serial.printf("OK acc sim %s\r\n", argc == 5 ? "on" : "off");
+    // t= para medir cuánto tardan en seguirla los LEDs del futbolito.
+    Serial.printf("OK acc sim %s t=%lu\r\n", argc == 5 ? "on" : "off",
+                  static_cast<unsigned long>(millis()));
   } else if (strcmp(cmd, "acc") == 0 && strcmp(argv[1], "game") == 0 &&
              argc <= 5) {
     startTap(constrain(arg(2, 30), 1L, 600L), max(arg(3, 0), 0L),
