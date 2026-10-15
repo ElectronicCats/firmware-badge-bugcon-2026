@@ -82,6 +82,12 @@ Observer observer();
 bool sendFrame(const ir_frame::Frame &frame);
 /** Transmite tiempos crudos (marca, espacio...); false si está ocupado. */
 bool sendRaw(const uint16_t *durationsUs, size_t length);
+/**
+ * Transmite un código de TV (F8, services/ir_codes) con su portadora y, al
+ * terminar, regresa a la del enlace. Si la del enlace es 0 (puente del
+ * DevKit), el código también sale sin portadora. false si está ocupado.
+ */
+bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz);
 /** Hay una transmisión en curso. */
 bool transmitting();
 

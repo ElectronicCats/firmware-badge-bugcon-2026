@@ -47,6 +47,8 @@ ir_frame::Frame rxFrame;
 bool loopback_ = false;
 bool transmitting_ = false;
 Sender txFrom = CONSOLE;
+bool restoreCarrier = false; // Tras un código de TV, la del enlace
+uint32_t linkCarrier = 0;
 bool portActive_ = false;
 uint32_t portUntil = 0;
 Observer observer_ = nullptr;
@@ -169,6 +171,10 @@ void onTxDone(const Event &event, void *) {
   transmitting_ = false;
   counters.lastAirtimeMs = event.value;
   ir_receiver::setEnabled(true);
+  if (restoreCarrier) {
+    restoreCarrier = false;
+    ir_transmitter::setCarrier(linkCarrier);
+  }
   const uint32_t now = millis();
   if (txFrom == MINE) {
     mine.onTxDone(now);
@@ -262,6 +268,21 @@ bool sendFrame(const ir_frame::Frame &frame) {
 
 bool sendRaw(const uint16_t *durationsUs, size_t length) {
   return !ir_transmitter::busy() && startTx(durationsUs, length, CONSOLE);
+}
+
+bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz) {
+  const uint32_t link = ir_transmitter::carrier();
+  if (transmitting_ || ir_transmitter::busy() ||
+      !ir_transmitter::setCarrier(link == 0 ? 0 : carrierHz)) {
+    return false;
+  }
+  if (!startTx(durationsUs, length, CONSOLE)) {
+    ir_transmitter::setCarrier(link);
+    return false;
+  }
+  restoreCarrier = true;
+  linkCarrier = link;
+  return true;
 }
 
 bool transmitting() { return transmitting_; }
