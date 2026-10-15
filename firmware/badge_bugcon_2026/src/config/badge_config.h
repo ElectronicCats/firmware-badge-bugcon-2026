@@ -115,7 +115,7 @@ constexpr uint8_t PARTIALS_PER_FULL = 20;
 namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
-constexpr size_t MAX_APPS = 18;   // APPS[] del .ino (tiempo por app, F4.7)
+constexpr size_t MAX_APPS = 19;   // APPS[] del .ino (tiempo por app, F4.7)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -414,6 +414,30 @@ constexpr uint32_t CLICK_LATENCY_MS = 100; // Sin otro golpe (rebote de la mesa)
 // `acc tap st`: 2 muestras a 100 Hz arriba del umbral (con 10 ms no siempre
 // cae una; con 60 ms ya es más largo que CLICK_LIMIT_MS).
 constexpr uint32_t SELF_TEST_TAP_MS = 20;
+// App (F7.11, apps/futbolito). Inclinar = levantar un borde: la gravedad en
+// el eje TILT_AXIS (0 = X, 1 = Y) por TILT_SIGN, menos el cero tomado en la
+// mesa; positivo = barras a la derecha (el borde derecho abajo). VERIFICAR en
+// F7.12 con `acc` en la PCB acostada: el eje que cambia al bajar el borde
+// derecho, con su signo.
+constexpr uint8_t TILT_AXIS = 0;
+constexpr int8_t TILT_SIGN = 1;
+// Shift ±1 a TILT_DEADBAND_MG (~5°) y ±2 a + TILT_STEP_MG (~12°); se suelta
+// TILT_HYST_MG abajo (futbolito::tiltShift()). Provisionales (F7.12).
+constexpr int16_t TILT_DEADBAND_MG = 80;
+constexpr int16_t TILT_STEP_MG = 120;
+constexpr int16_t TILT_HYST_MG = 30;
+// Plano = |z| ≥ FLAT_MG (~32°) durante FLAT_MS: empieza o reanuda y toma el
+// cero; sin plano durante LIFT_MS (un golpe no basta), pausa.
+constexpr int16_t FLAT_MG = 850;
+constexpr uint32_t FLAT_MS = 1000;
+constexpr uint32_t LIFT_MS = 500;
+// Golpear el badge lo ladea: la inclinación no cuenta este tiempo.
+constexpr uint32_t TAP_BLANK_MS = 150;
+constexpr uint32_t POLL_MS = 20; // X/Y/Z + golpe; los LEDs siguen al instante
+// Mínimo entre ticks: la e-paper marca el ritmo (app_manager::idle(), ~0.7 s
+// por parcial) y esto deja cada cuadro un momento quieto antes del siguiente.
+// Primera perilla si el playtest (F7.7) lo siente lento o rápido.
+constexpr uint32_t TICK_MS = 800;
 } // namespace futbolito
 
 // ---------------------------------------------------------------------------
