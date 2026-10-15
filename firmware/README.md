@@ -77,6 +77,7 @@ firmware/
         │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
+        │   ├── ir_codes.h/.cpp       Códigos de apagado de TV (F8.1), generados por ../tools/ir_codes.py (no editar el .cpp)
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1, F9.4): etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
@@ -336,8 +337,8 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = criterio de F2 (1000 parciales; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
-| `irloop [n] [B]` · `irx [n]` · `ircar [hz]` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED. En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx` |
-| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) |
+| `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora (apuntar a una TV, F8.5) |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba |
@@ -1221,6 +1222,21 @@ Capas, de abajo arriba:
 - **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
   eco propio), no transmite con el canal ocupado, publica `IrLinkChanged`. Modo
   lazo con un par virtual "Eco" para probar con un solo badge.
+  `sendCode()` manda un código de TV con su portadora y regresa a la del
+  enlace al terminar (con la del enlace en 0, el código también sale sin
+  portadora: así pasa por el puente del DevKit).
+- **`services/ir_codes`** — base propia de códigos de apagado de TV para
+  TV-Gone (F8, D-12): Samsung, LG/Vizio, Roku TV, Sony, Hisense, Panasonic,
+  Philips (RC6 y RC5), Toshiba, Sharp y RCA, de 36 a 56 kHz; 688 ms en el aire
+  todos juntos. `tools/ir_codes.py` (biblioteca estándar) tiene la lista
+  (marca, protocolo, datos en el orden en que salen los bits; formato en su
+  docstring), codifica cada protocolo en la PC y genera `ir_codes.cpp` con los
+  tiempos listos para el RMT, las repeticiones de cada protocolo incluidas
+  (Sony ×3, la trama invertida de Sharp). El badge no lleva codificadores ni
+  bibliotecas. Para agregar una marca: editar `CODES` y correr
+  `./tools/ir_codes.py --all`; `tools/test_ir_codes.py` decodifica cada código
+  con un lector aparte y falla si el `.cpp` no está al día. Los marcados
+  VERIFICAR en el script no se han probado con una TV (F8.5).
 - **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
   Activar/Desactivar puerto), "Buscando…" con el radar de LEDs, "Puerto IR
   activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
