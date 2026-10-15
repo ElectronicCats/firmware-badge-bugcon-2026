@@ -92,6 +92,8 @@ extern const Sprite SPRITE_KEEPER;           // Portero de frente
 extern const Sprite SPRITE_KEEPER_DIVE_LEFT; // Lanzado, cabeza a la izquierda
 extern const Sprite SPRITE_KEEPER_DIVE_RIGHT; // El mismo en espejo
 extern const Sprite SPRITE_PITCH;             // Cancha vista desde arriba
+extern const Sprite SPRITE_DOLL;     // Muñeco del futbolito desde arriba (tuyo)
+extern const Sprite SPRITE_DOLL_CPU; // El mismo en blanco (de la CPU)
 
 /** Sprite centrado en (cx, cy): primero el papel, luego la tinta. */
 void drawSprite(gfx::Framebuffer &fb, int16_t cx, int16_t cy,

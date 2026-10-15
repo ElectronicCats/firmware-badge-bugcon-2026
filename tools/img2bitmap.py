@@ -56,6 +56,8 @@ ART = [
     ("sprites/keeper.txt", "SPRITE_KEEPER_DIVE_LEFT", "sprite", "ccw"),
     ("sprites/keeper.txt", "SPRITE_KEEPER_DIVE_RIGHT", "sprite", "cw"),
     ("sprites/pitch.txt", "SPRITE_PITCH", "sprite", None),
+    ("sprites/doll.txt", "SPRITE_DOLL", "sprite", None),
+    ("sprites/doll_cpu.txt", "SPRITE_DOLL_CPU", "sprite", None),
 ]
 
 
