@@ -79,11 +79,18 @@ bool busy();
 
 /**
  * Refrescos iniciados desde el encendido o un reset (sobreviven al deep sleep
- * del badge; F4.7). Incluyen los de la consola.
+ * del badge; F4.7). Incluyen los de la consola. Las duraciones van del
+ * MASTER_ACTIVATION a que BUSY baja (métrica de salud: muy largas = BUSY o
+ * RES# fallan); un timeout cuenta como cfg::epaper::BUSY_TIMEOUT_MS.
  */
 struct Stats {
   uint32_t full;
   uint32_t partial;
+  uint32_t lastFullMs;
+  uint32_t maxFullMs;
+  uint32_t lastPartialMs;
+  uint32_t maxPartialMs;
+  uint32_t timeouts; // BUSY no bajó en BUSY_TIMEOUT_MS
 };
 Stats stats();
 

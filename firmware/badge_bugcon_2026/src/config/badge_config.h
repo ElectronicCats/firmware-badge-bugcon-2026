@@ -105,7 +105,8 @@ constexpr uint32_t RESET_PULSE_MS = 10;
 constexpr uint32_t BUSY_TIMEOUT_MS = 5000;
 constexpr uint32_t POLL_PERIOD_MS = 20;
 // Refrescos parciales seguidos antes de forzar uno completo, que limpia los
-// fantasmas. VERIFICAR en el panel.
+// fantasmas. Revisado en el DevKit con `epd 1007` (el cuadro en blanco del
+// final cae en el 20.º parcial).
 constexpr uint8_t PARTIALS_PER_FULL = 20;
 } // namespace epaper
 
@@ -388,9 +389,9 @@ constexpr uint32_t TEST_WAKE_HOLD_MS = 100;
 // Juegos: motor de F7.1 (games/engine.h)
 // ---------------------------------------------------------------------------
 namespace game {
-// Mínimo entre cuadros de una animación de pantalla (game::Frames): un
-// refresco parcial de la e-paper, meta del futbolito de F7 (<= 300 ms).
-// VERIFICAR con el panel en F2.1; si tarda más, Frames espera a la pantalla.
+// Mínimo entre cuadros de una animación de pantalla (game::Frames). El
+// parcial de la e-paper tarda ~670 ms (F2.1: 641 ms + despertar), así que en
+// la práctica manda la pantalla: Frames espera a app_manager::idle().
 constexpr uint32_t FRAME_MS = 300;
 // Penales (F7.2, apps/penalty). Las reglas están en games/penalty.h.
 // Vaivén del medidor: de 0 a lleno en la mitad del periodo.
@@ -459,9 +460,10 @@ constexpr int32_t GRAVITY_MAX_MG = 1200;
 constexpr uint32_t BUS_STRESS_CYCLES = 10000;
 constexpr uint32_t BUS_SLICE_MS = 20; // Tiempo máximo por vuelta del scheduler
 // Refresco completo aceptable. Muy rápido = BUSY no funciona; muy lento =
-// BUSY/RST defectuoso (lección del keychain: ~1.6 s). VERIFICAR con el panel.
+// BUSY/RST defectuoso. Medido en el DevKit (WeAct, mismo panel): 1.52 s.
 constexpr uint32_t EPD_REFRESH_MIN_MS = 300;
 constexpr uint32_t EPD_REFRESH_MAX_MS = 4000;
+constexpr uint32_t EPD_PARTIAL_MAX_MS = 1000; // `epd <n>`: peor parcial
 constexpr uint32_t IR_RX_TEST_MS = 20000;
 constexpr uint32_t IR_TX_FRAMES = 20;
 constexpr uint32_t IR_TX_PERIOD_MS = 250; // Silencio entre tramas de irtx

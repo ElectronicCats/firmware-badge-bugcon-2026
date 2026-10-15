@@ -40,11 +40,14 @@ constexpr uint8_t RAM_Y_COUNTER = 0x4F;
 
 // Secuencias de 0x22: reloj y analógico on, temperatura, LUT, refresco y
 // analógico/reloj off. Modo 1 = completo; modo 2 = parcial (solo cambia lo
-// que difiere de la RAM 0x26).
+// que difiere de la RAM 0x26). Las dos usan la LUT de OTP, como
+// GxEPD2_154_D67 (0xF7 y 0xFC); el parcial lleva además el apagado (0x03)
+// porque el panel duerme tras cada refresco (F4.4). GxEPD2 midió en este
+// panel 96 ms de encendido + 457 ms de parcial + 141 ms de apagado.
 constexpr uint8_t UPDATE_FULL = 0xF7;
-constexpr uint8_t UPDATE_PARTIAL = 0xFF;    // VERIFICAR fantasmas en el panel
+constexpr uint8_t UPDATE_PARTIAL = 0xFF;
 constexpr uint8_t DATA_ENTRY_XY_INC = 0x03; // X+ y Y+, avanza en X: filas
-constexpr uint8_t BORDER_WHITE = 0x05;      // VERIFICAR el color del borde
+constexpr uint8_t BORDER_WHITE = 0x05; // Sigue a la LUT del blanco (= GxEPD2)
 constexpr uint8_t TEMP_INTERNAL = 0x80;
 constexpr uint8_t DEEP_SLEEP_MODE1 = 0x01; // Conserva la RAM
 constexpr uint8_t ROW_BYTES = (cfg::epaper::WIDTH + 7) / 8;
@@ -62,6 +65,7 @@ bool asleep = false;  // Deep sleep o reset sin configurar: requiere init()
 bool needFull = true; // `onScreen` no es lo que está en pantalla
 uint8_t partials = 0; // Refrescos parciales desde el último completo
 bool refreshing = false;
+bool refreshFull = false; // Tipo del refresco en curso (para las duraciones)
 uint32_t refreshStartMs = 0;
 bool ownFrame = false; // El refresco en curso es de show(): deja `onScreen`
 // Lo que muestra el panel: referencia del parcial (RAM 0x26). El panel duerme
@@ -127,9 +131,19 @@ bool refresh(uint8_t sequence) {
     return false;
   }
   refreshing = true;
+  refreshFull = sequence == UPDATE_FULL;
   refreshStartMs = millis();
-  ++(sequence == UPDATE_FULL ? stats_.full : stats_.partial);
+  ++(refreshFull ? stats_.full : stats_.partial);
   return true;
+}
+
+// Métrica de salud: un panel o un cable de BUSY/RES# que falla se nota en la
+// duración (lección del keychain).
+void recordDuration(uint32_t ms) {
+  uint32_t &last = refreshFull ? stats_.lastFullMs : stats_.lastPartialMs;
+  uint32_t &peak = refreshFull ? stats_.maxFullMs : stats_.maxPartialMs;
+  last = ms;
+  peak = max(peak, ms);
 }
 
 bool initPanel() {
@@ -306,12 +320,15 @@ void update() {
     needFull = !ownFrame;
     panelCrc = ownFrame ? crcOf(onScreen) : 0;
     ownFrame = false;
+    recordDuration(elapsed);
     sleep();
     event_bus::publish(EventType::DisplayRefreshDone, 0, elapsed);
   } else if (elapsed >= cfg::epaper::BUSY_TIMEOUT_MS) {
     refreshing = false;
     ownFrame = false;
     needFull = true;
+    recordDuration(elapsed);
+    ++stats_.timeouts;
     LOG_E(TAG, "timeout en refresco");
   }
 }
