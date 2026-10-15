@@ -122,6 +122,28 @@ inline int8_t reach(const Rod &rod, int8_t col, int8_t from) {
   return best;
 }
 
+/**
+ * Inclinación → shift de tus barras (F7.11). `tiltMg` = gravedad en el eje de
+ * inclinar menos el cero tomado en la mesa, con signo. El nivel k
+ * (1..MAX_SHIFT) se alcanza a `deadbandMg` + (k−1)·`stepMg` y, si ya se
+ * tenía (`current`), se suelta hasta `hystMg` por debajo: el ruido del
+ * sensor en un borde no hace temblar las barras.
+ */
+inline int8_t tiltShift(int tiltMg, int8_t current, int deadbandMg, int stepMg,
+                        int hystMg) {
+  const int8_t side = sign(tiltMg);
+  const int mag = tiltMg * side;
+  const int held = sign(current) == side ? current * side : 0;
+  int8_t level = 0;
+  for (int8_t k = 1; k <= MAX_SHIFT; ++k) {
+    const int on = deadbandMg + (k - 1) * stepMg;
+    if (mag >= (k <= held ? on - hystMg : on)) {
+      level = k;
+    }
+  }
+  return side * level;
+}
+
 /** Barra en la fila `row`, o nullptr. */
 inline const Rod *rodAt(int8_t row) {
   for (const Rod &rod : ROD) {
