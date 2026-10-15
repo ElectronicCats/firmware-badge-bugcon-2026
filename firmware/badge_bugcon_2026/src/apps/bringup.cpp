@@ -147,7 +147,8 @@ constexpr const char *HELP =
     "  bus [n] [addr]    estrés I2C/SPI alternado, n ciclos (10000); addr =\r\n"
     "                    verificar con el ACK de otro dispositivo (sin "
     "LIS2DH)\r\n"
-    "  epd [n]           BUSY/RST, test pattern y duración del refresco; con\r\n"
+    "  epd [n]           BUSY/RST, test pattern y duración del refresco; "
+    "con\r\n"
     "                    n, además n cuadros por la UI (parcial y completo\r\n"
     "                    cada PARTIALS_PER_FULL) y uno en blanco al final\r\n"
     "                    para ver fantasmas\r\n"
@@ -323,7 +324,7 @@ uint8_t epdFrame[epaper::frameSize(EPD_W, EPD_H)];
 int32_t refreshMs = -1;
 uint32_t epdBench = 0; // `epd <n>`: cuadros por mostrar con show() (0 = no)
 bool benching = false;
-uint32_t epdShown = 0; // Cuadros del banco ya refrescados
+uint32_t epdShown = 0;       // Cuadros del banco ya refrescados
 uint32_t epdFullsAtShow = 0; // epaper::stats().full al pedir el cuadro
 uint32_t partialMin = 0, partialMax = 0, partialSum = 0, partialCount = 0;
 uint32_t benchFullMax = 0, benchFullCount = 0;
