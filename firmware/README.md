@@ -2,7 +2,8 @@
 
 Arquitectura base del firmware para el badge basado en **ESP32-S3-MINI-1-N8**.
 Se compila con `arduino-cli` y no usa bibliotecas de terceros: solo el core
-oficial `esp32:esp32` (Wire, SPI, RMT, LEDC y FreeRTOS).
+oficial `esp32:esp32` (Wire, SPI, RMT, LEDC, FreeRTOS y, para el Wi-Fi de
+configuración, `esp_wifi` y `esp_http_server` de ESP-IDF).
 
 La referencia de hardware es [Badge_Bugcon_2026_conexiones.md](Badge_Bugcon_2026_conexiones.md).
 
@@ -12,6 +13,7 @@ La referencia de hardware es [Badge_Bugcon_2026_conexiones.md](Badge_Bugcon_2026
 firmware/
 ├── Badge_Bugcon_2026_conexiones.md   Conexiones del esquema (fuente de los pines)
 ├── PLAN_DE_IMPLEMENTACION.md         Plan por fases y Progress Log
+├── art/                              Iconos y sprites fuente (../tools/img2bitmap.py → src/ui/icons.cpp)
 ├── docs/
 │   └── BRINGUP.md                    Procedimiento de bring-up en la PCB de producción
 ├── scripts/
@@ -31,6 +33,9 @@ firmware/
         │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
+        │   ├── games.h/.cpp          Lista "Juegos": Penales, Copa BugCon y Futbolito
+        │   ├── penalty.h/.cpp        Penales contra la CPU (tanda de 5 y muerte súbita, Guante de Oro)
+        │   ├── cup.h/.cpp            Copa BugCon: partido por tácticas con la plantilla del álbum
         │   ├── futbolito.h/.cpp      Futbolito de mesa: el badge acostado, inclinar = barras, golpe = patear
         │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por selección, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
@@ -49,14 +54,23 @@ firmware/
         │   └── scheduler.h/.cpp      Planificador cooperativo de tareas periódicas
         ├── drivers/
         │   └── shared_bus.h/.cpp     Árbitro del bus compartido I²C / SPI
+        ├── games/                    Reglas de los juegos, header-only y sin Arduino (se prueban en la PC)
+        │   ├── engine.h              Motor: estados, RNG PCG32 con semilla, temporizadores; todo recibe `now`
+        │   ├── penalty.h             Penales: zonas, potencia, portero de la CPU
+        │   ├── cup.h                 Copa: ciclo de tácticas y rivales
+        │   └── futbolito.h           Futbolito: cancha de 5 × 7 por ticks y la CPU
         ├── gfx/
         │   ├── framebuffer.h/.cpp    Framebuffer 1 bpp: rotación, inversión, primitivas y texto UTF-8
         │   ├── font.h                Formato de las fuentes bitmap (Latin-1)
         │   ├── qr.h/.cpp             Códigos QR (versión ≤ 10, ECC L/M) con el qrcodegen del core y su dibujo
         │   └── fonts/                Fuentes generadas por ../tools/fontgen.py (no editar) y su licencia OFL
         ├── sensors/
-        │   └── accelerometer.h/.cpp  LIS2DH (I²C + interrupción INT1)
+        │   └── accelerometer.h/.cpp  LIS2DH (I²C + INT1): movimiento a 10 Hz y modo juego con click/golpe
         ├── services/
+        │   ├── power.h/.cpp          Energía: ACTIVO/REPOSO/SUEÑO/USB, light y deep sleep, holds y contadores de PWR
+        │   ├── wifi_config.h/.cpp    AP + servidor HTTP bajo demanda para editar la estampa desde el teléfono
+        │   ├── wifi_page.h           Página del teléfono en gzip (../tools/embed_page.py desde ../web/phone/; no editar)
+        │   ├── captive_dns.h         DNS del portal cautivo: todo nombre → la IP del AP (sin Arduino)
         │   ├── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
         │   ├── identity.h/.cpp       Dorsal y K_dev (NVS), firma de la estampa y tokens HMAC-SHA256 (§3.3)
         │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
@@ -87,17 +101,36 @@ firmware/
 
 ## Capas y reglas de dependencia
 
+Cada capa incluye solo las de abajo (las flechas de la derecha son eventos,
+no `#include`):
+
 ```
-  .ino (aplicación) ──suscribe──►  core/event_bus  ◄──publica── sensors/, peripherals/
-        │                                                              │
-        └──registra update()──►  core/scheduler                        ▼
-                                                              drivers/shared_bus
-                                                                       │
-                                               config/badge_config.h ◄─┘ (todos lo leen)
+  .ino         MODULES[] (orden de init), APPS[], scheduler::add(), loop() y sueño
+    │
+  apps/        Pantallas: una app_manager::App por archivo; se suscriben en su init()
+    │  ├──────────────► games/   reglas puras (header-only, sin Arduino)
+    ▼  ▼
+  ui/          app_manager (pila, botones, cuadros), theme, card_face, led_fx
+    │  ├──────────────► gfx/     framebuffer, fuentes, QR (sin Arduino)
+    ▼
+  services/    Estado y lógica: storage, card, album, ir_link, power, usb_protocol…
+    │                                       ▲ suscriben
+    ▼                                       │
+  peripherals/, sensors/  ───publican──►  core/event_bus   core/scheduler
+    │
+    ▼
+  drivers/shared_bus        config/badge_config.h y utils/log.h: todos los leen
 ```
 
+Excepciones hacia arriba, a propósito: `services/power` y `services/secrets`
+usan `ui/led_fx` (destello al despertar, Morse), `services/usb_protocol` usa
+`ui/app_manager` (`QA` abre la app qa, `PWR` lee el tiempo por app) y
+`ui/card_face` dibuja un `card::Card`. Ningún archivo fuera del `.ino`
+incluye `apps/` (salvo apps entre sí: Ajustes borra los récords de los
+juegos).
+
 1. **Los módulos de hardware no se incluyen entre sí.** Se comunican publicando
-   eventos; la aplicación decide qué hacer con ellos.
+   eventos; los servicios y las apps deciden qué hacer con ellos.
 2. **Las ISRs solo publican** (`event_bus::publishFromISR`). Ningún acceso a I²C,
    SPI o Serial dentro de una interrupción.
 3. **Nadie usa `Wire` o `SPI` directamente**: siempre `shared_bus::acquire()` /
@@ -119,18 +152,41 @@ falta instanciar objetos):
 
 ### Eventos
 
-| Evento               | Origen            | `source`       | `value`                   |
-|----------------------|-------------------|----------------|---------------------------|
-| `ButtonPressed`      | buttons           | `buttons::Id`  | 0                         |
-| `ButtonReleased`     | buttons           | `buttons::Id`  | ms presionado             |
-| `ButtonLongPress`    | buttons           | `buttons::Id`  | ms presionado             |
-| `MotionDetected`     | accelerometer ISR | 0              | 0                         |
-| `Tap`                | `accelerometer::readClick()` (modo juego) | 0 | `CLICK_SRC`        |
-| `IrFrameReceived`    | ir_receiver       | 0              | duraciones capturadas     |
-| `IrTxDone`           | ir_transmitter    | 0              | ms en el aire             |
-| `IrLinkChanged`      | ir_link           | `ir_session::State` | `ir_session::Result` si terminó un intercambio, 0 si no |
-| `DisplayRefreshDone` | epaper            | 0              | ms que tardó el refresco  |
-| `ImageShowRequested` | usb_protocol      | slot, o `slots::NONE` (CLR) | 0              |
+`core/events.h` es el catálogo. `event_bus::dispatch()` corre en `loop()`,
+fuera de las ISRs, así que los suscriptores pueden usar I²C, SPI y el flash.
+
+| Evento               | Origen            | `source`       | `value`                   | Suscriptores |
+|----------------------|-------------------|----------------|---------------------------|--------------|
+| `ButtonPressed`      | buttons           | `buttons::Id`  | 0                         | app_manager, power, specials (Debut), secrets (Konami), bringup |
+| `ButtonReleased`     | buttons           | `buttons::Id`  | ms presionado             | app_manager, power |
+| `ButtonLongPress`    | buttons           | `buttons::Id`  | ms presionado             | app_manager |
+| `MotionDetected`     | accelerometer ISR | 0              | 0                         | app_manager, power, bringup |
+| `Tap`                | `accelerometer::readClick()` (modo juego) | 0 | `CLICK_SRC` | app_manager, power |
+| `IrFrameReceived`    | ir_receiver       | 0              | duraciones capturadas     | ir_link, power |
+| `IrTxDone`           | ir_transmitter    | 0              | ms en el aire             | ir_link |
+| `IrLinkChanged`      | ir_link           | `ir_session::State` | `ir_session::Result` si terminó un intercambio, 0 si no | album, challenge_engine, apps/ir_share |
+| `DisplayRefreshDone` | epaper            | 0              | ms que tardó el refresco  | bringup, apps/qa |
+| `ImageShowRequested` | usb_protocol      | slot, o `slots::NONE` (CLR) | 0            | apps/frame |
+| `CardChanged`        | card (consola, `NICK`/`CARD`/`AVTR`, Mi Estampa, teléfono) | 0 | 0 | app_manager (redibuja), specials, apps/card (avatar) |
+| `AlbumChanged`       | album (alta, actualización, carga en lote) | 0 | estampas en el álbum | specials (hitos de colección) |
+| `SpecialAwarded`     | specials          | `card::SPECIAL` o `card::CHALLENGE` | número de la especial | apps/album (aviso) |
+
+`app_manager` pasa a la app de arriba los botones, `MotionDetected` y `Tap`
+por su `onEvent`; los demás eventos los atiende quien se suscribe.
+
+**Agregar un evento:**
+
+1. Un valor en `EventType` de `core/events.h`, antes de `Count`, con el
+   significado de `source` y `value` en su comentario (y una fila aquí).
+2. Publicarlo con `event_bus::publish(tipo, source, value)` o, desde una
+   ISR, `publishFromISR()`. Un evento lleva solo dos números: el dato grande
+   se lee del módulo que lo publicó (p. ej. `ir_receiver` guarda la trama).
+3. Suscribirse con `event_bus::subscribe(tipo, manejador)` (firma
+   `void (const Event &, void *contexto)`) en el `init()` del servicio o de
+   la app. La tabla es una sola para todos los eventos:
+   `cfg::sys::MAX_SUBSCRIBERS` = 32 y hoy se usan 28. Si se llena,
+   `subscribe()` devuelve `false` y el `init()` lo reporta en el arranque;
+   súbela en `badge_config.h`.
 
 ## Compilar y cargar
 
@@ -895,9 +951,9 @@ Una app es una tabla de funciones (`app_manager::App`), igual que `MODULES[]`.
 | `name` | Nombre corto: `app_manager::open("menu")`, consola (`ui`) y logs |
 | `statusBar` | `false` = pantalla completa (gafete) |
 | `onEnter` / `onExit` | Al abrir y al cerrar la app (tapada por otra no recibe nada) |
-| `onEvent` | Botones y movimiento, solo la app de arriba; `true` = atendido |
+| `onEvent` | Botones, `MotionDetected` y `Tap`, solo la app de arriba; `true` = atendido |
 | `draw(fb, area)` | Dibuja en `area` (sin la barra de estado), tinta negra sobre blanco |
-| `tick` | Cada 5 ms mientras está arriba (tiempos, animaciones) |
+| `tick` | Cada `cfg::ui::POLL_PERIOD_MS` (5 ms) mientras está arriba (tiempos, animaciones, juegos) |
 
 Todas las funciones son opcionales.
 
@@ -914,9 +970,11 @@ Todas las funciones son opcionales.
   El tiempo cuenta desde el último botón o desde la última app abierta: una
   app que abre un evento (el marco por `SHOW`/`UPLD`, el resultado IR) tiene
   sus 60 s aunque nadie haya tocado un botón.
-  `app_manager::showRoot()` regresa a la raíz y la envía a la pantalla
-  esperando a que llegue: lo usará `services/power` (F4) antes de dormir; hoy
-  lo usa `pwr light|deep`.
+  Solo con la raíz arriba y nada pendiente `loop()` deja que `services/power`
+  entre en deep sleep (SUEÑO), así el gafete es lo que se queda en la
+  e-paper. Una app que no debe regresar al gafete sin botones (Wi-Fi, QA,
+  futbolito en la mesa) llama a `app_manager::holdOpen()` mientras tanto. `app_manager::showRoot()` regresa a
+  la raíz y espera a que llegue a la pantalla (`pwr light|deep`).
 - **Dibujo:** las apps llaman a `invalidate()` cuando cambia su estado y
   `update()` dibuja (≤ 1.1 ms) y envía el cuadro a la e-paper sin bloquear:
   parcial dentro de las apps, completo al llegar al gafete o con
@@ -924,8 +982,8 @@ Todas las funciones son opcionales.
   siguiente cuadro espera.
 - **Barra de estado:** hora (`--:--` hasta fijarla), "IR" con el puerto activo
   (lo pone `apps/ir_share`) y pila con la batería estimada (sin icono si se
-  desconoce). Hasta que existan `services/power` y `clock`, la batería y la
-  hora se fijan con `ui bat|time`.
+  desconoce). Hasta la estimación de F4.5 y el reloj, la batería y la hora
+  se fijan con `ui bat|time`.
 - **Pantalla:** la e-paper SSD1681 de 200×200 (`peripherals/epaper`, el módulo
   WeAct en el DevKit con los pines de J4). Medido en el DevKit: completo
   1.52 s, parcial 0.64 s (≈ 96 ms de encendido + 457 ms de forma de onda
@@ -937,8 +995,8 @@ Todas las funciones son opcionales.
   (no muestra nada que caduque, como la hora). Franja negra con la selección
   (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
   (`theme::fitFont`, de 32 a 16 px; en dos renglones si así cabe una mayor) y
-  al pie la posición y el dorsal. Todo sale del área: probado en la PC a
-  128×64, 250×122 y 122×250. A abre el menú **al soltarlo**, para que A+B (en
+  al pie la posición y el dorsal. Todo sale del área (probado en la PC también
+  a 250×122 y 122×250, por si cambia el panel). A abre el menú **al soltarlo**, para que A+B (en
   cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
   `app_manager::isHeld()` dice qué botones están presionados. El D-pad abre
   las luces de N1 (ver [N1](#n1-luces-srcappslights-f92)).
@@ -959,12 +1017,11 @@ Todas las funciones son opcionales.
     formato más grande en el que caben con dos cifras. Izquierda/derecha: la
     anterior/siguiente que tengo.
   - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
-    (solo el número): 4×3 en la OLED, 5×4 a 250×122, 2×9 a 122×250 (probado
-    en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
+    (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
     dibuja con `ui/card_face`, igual que en Mi Estampa.
   - *Código QR* (F5.6): título "Álbum x/400" y el QR de `album::qrText()`
-    centrado a la escala entera más grande (OLED: 1 px por módulo, 45 px,
-    sin teclas; 200×200: 3 px, 135 px, con "Atrás" al pie; 250×122: 2 px).
+    centrado a la escala entera más grande (200×200: 3 px por módulo,
+    135 px, con "Atrás" al pie; 250×122: 2 px).
     Se codifica al abrir y solo de nuevo si el texto cambia (llega una
     estampa o cambia mi dorsal con la pantalla abierta): ~43 ms en DevKit,
     no en cada cuadro.
@@ -995,9 +1052,8 @@ Todas las funciones son opcionales.
     `setFields()`.
   - Sin cambios, `OK`/Guardar no escriben el flash. Cada guardado firma la
     estampa (`services/card`).
-  - Las teclas A/B al pie solo se dibujan si dejan lugar al contenido: en la
-    OLED (128×64) se omiten en la vista, el teclado y las estadísticas; en el
-    panel de 200×200 (D-03), no. Probado en la PC a 128×64, 200×200 y
+  - Las teclas A/B al pie solo se dibujan si dejan lugar al contenido; en el
+    panel de 200×200 (D-03) siempre caben. Probado en la PC a 200×200 y
     250×122.
 - **Desde el teléfono** (`apps/wifi_setup`, F6.13; Mi Estampa > Editar):
   al abrirse enciende el AP de `services/wifi_config` y al cerrarse lo apaga.
@@ -1015,24 +1071,23 @@ Todas las funciones son opcionales.
   cambio es un refresco de la e-paper). Mientras el AP está encendido no
   regresa al gafete por inactividad (`app_manager::holdOpen()`). Fin de la
   sesión: guardó → el gafete ya actualizado; tiempo límite → la pantalla
-  anterior; B (o B sostenido) apaga el radio. OLED: QR v3 a 1 px, sin
-  teclas; 200×200: 3 px y "Cancelar" al pie.
+  anterior; B (o B sostenido) apaga el radio. A 200×200 el QR va a 3 px por
+  módulo con "Cancelar" al pie.
 - **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
   del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
   (`cfg::ui::BOOT_MS`) o con cualquier botón.
 
 ### Tema (`src/ui/theme`)
 
-Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper
-aunque hoy se vea en la OLED:
+Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
 
 - **Tinta negra sobre blanco y sin animaciones en pantalla:** en la e-paper
   cada cuadro es un refresco parcial de cientos de ms. El movimiento lo ponen
   los LEDs. La selección es una celda en negativo del tamaño del icono, no
   zonas negras grandes que cambien (dejan fantasma).
-- **Tamaños desde el área de la app:** el mismo código sirve en 128×64 y en el
-  panel de D-03. Probado en la PC a 250×122 y 122×250: los iconos se dibujan a
-  ×2 cuando la celda lo permite.
+- **Tamaños desde el área de la app:** nada supone 200×200; probado en la PC
+  también a 250×122 y 122×250. Los iconos se dibujan a ×2 cuando la celda lo
+  permite.
 - `theme::FONT` (`FONT_6X12`, 12 px), `fitFont()` (la negrita más grande que
   cabe en un área, para el nickname y cifras grandes), `drawBigText()`
   (texto grande centrado, en dos renglones si así cabe una fuente mayor: el
@@ -1056,13 +1111,16 @@ aunque hoy se vea en la OLED:
   y si sale girada. Tras cambiar un dibujo: `./tools/img2bitmap.py --all`;
   `tools/test_img2bitmap.py` falla si `icons.cpp` no está al día.
 - **Menú:** cuadrícula 3×3 a pantalla completa (el título de la sección
-  elegida ocupa el lugar de la barra de estado: en la OLED no caben las dos).
+  elegida ocupa el lugar de la barra de estado).
   Izquierda/derecha avanzan en orden, arriba/abajo cambian de fila; todo da la
   vuelta. La selección se conserva al regresar.
 
-Capturas: `ui shot` imprime el último cuadro (1 = tinta, ya sin la inversión
-de la OLED) y `tools/ui_shot.py` (raíz del repo, pyserial) lo guarda como PNG,
-opcionalmente tras presionar botones:
+Capturas: `ui shot` imprime el último cuadro **dibujado** (1 = tinta), que
+puede ir adelante de lo que muestra la e-paper mientras refresca, y
+`tools/ui_shot.py` (raíz del repo, pyserial) lo guarda como PNG, opcionalmente
+tras presionar botones. Tras el último botón espera un refresco completo
+(1.6 s): un cuadro nuevo no se dibuja hasta que termina el refresco anterior
+(0.64 s parcial, 1.52 s completo).
 
 ```bash
 ./tools/ui_shot.py -o menu.png --keys "a right"
@@ -1070,13 +1128,67 @@ opcionalmente tras presionar botones:
 
 ### Cómo agregar una app
 
-1. `src/apps/<app>.h/.cpp` con `extern const app_manager::App APP;`.
-2. Una línea en `APPS[]` del `.ino`.
-3. Si va en el menú, su `name` en `ENTRIES[]` de `apps/menu.cpp` (mientras no
-   está en la tabla, el menú muestra "Próximamente"); el icono de la sección
-   ya está en `firmware/art/icons/` (generado en `ui/icons.cpp`).
-4. Para que se vea como las demás: `theme::drawTitle()` arriba,
-   `theme::drawSoftkeys()` al pie y `theme::FONT`.
+`apps/games.cpp` es el ejemplo más corto (una lista que abre otras apps):
+
+```cpp
+// src/apps/trivia.h
+#pragma once
+#include "../ui/app_manager.h"
+namespace trivia {                    // <nombre>_app si ya hay un servicio con ese nombre
+extern const app_manager::App APP;    // "trivia"
+}
+
+// src/apps/trivia.cpp
+#include "trivia.h"
+#include "../ui/theme.h"
+namespace trivia {
+namespace {
+void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
+  app_manager::Area body = theme::drawTitle(fb, area, "Trivia");
+  body = theme::drawSoftkeys(fb, body, "Responder", "Atrás");
+  // ... dibuja solo a partir del estado, sin leer el flash
+}
+bool onEvent(const Event &event) {
+  // ... cambia el estado y llama a app_manager::invalidate(); true = atendido
+  return false;                       // false: B cierra la app
+}
+} // namespace
+const app_manager::App APP = {"trivia", true, nullptr, nullptr, onEvent, draw, nullptr};
+} // namespace trivia
+```
+
+1. **Registrarla:** `#include "src/apps/<app>.h"` y `&<app>::APP` en `APPS[]`
+   del `.ino`; sube `cfg::ui::MAX_APPS` (el `static_assert` lo pide: es el
+   tamaño de los contadores por app de `PWR`).
+2. **Cómo se llega:** desde el menú, su `name` en `ENTRIES[]` de
+   `apps/menu.cpp` (mientras no está en `APPS[]`, el menú muestra
+   "Próximamente"; los iconos de las 9 secciones ya existen); un juego, en
+   `ENTRIES[]` de `apps/games.cpp`; desde otra app o la consola,
+   `app_manager::open("<name>")`.
+3. **Dibujo en la e-paper:** cada `invalidate()` es un refresco parcial de
+   ~0.64 s y los cuadros no se encolan (el siguiente sale cuando `idle()`).
+   Pocos cuadros y poca tinta que cambie; el movimiento va en los LEDs con
+   `led_fx`, no con `leds::`. `invalidate(true)` pide un completo (1.5 s, sin
+   fantasmas) para cambios grandes, como un gol. Lo animado por tiempo va en
+   `tick` con `games/engine.h` (`Timer`, `Frames`) y recibe `millis()`.
+4. **Aspecto:** `theme::drawTitle()`, `theme::drawSoftkeys()`, `theme::FONT`
+   y `theme::fitFont()` para texto grande. Arte nuevo en `firmware/art/` y
+   `./tools/img2bitmap.py --all` (nunca editar `ui/icons.cpp`).
+5. **Eventos con la app tapada:** `onEvent` solo llega a la app de arriba.
+   Si necesita otros (p. ej. `CardChanged`), una función `init()` que se
+   suscribe y su llamada en `setup()` del `.ino`, como `card_app::init()`.
+6. **Energía:** sin botones, a los `IDLE_ROOT_MS` (60 s) regresa al gafete y
+   el badge puede dormir. Si la app trabaja sin botones (sensor, radio),
+   `app_manager::holdOpen()` mientras tanto y `power::holdAwake(Hold::<x>)`
+   / `power::release()` en `onEnter`/`onExit` (un valor nuevo en
+   `power::Hold`). `onExit` también corre al regresar por inactividad: ahí se
+   apaga lo que la app encendió (ver el acelerómetro del futbolito).
+7. **Datos:** un registro propio con `storage::save()`/`load()` (versión y
+   CRC, escritura atómica). Si es progreso del usuario, bórralo también en
+   `apps/settings.cpp` ("Borrar progreso" o "Borrar datos").
+8. **Probarla sin tocar el badge:** `key <botón>` y `ui` en la consola (pila
+   y cuadros), `ui shot`/`tools/ui_shot.py --keys` para la captura y
+   `LOG_I(TAG, …)` para lo que un script deba esperar.
 
 ## Enlace infrarrojo BugBeam (F3)
 
@@ -1193,15 +1305,13 @@ if (gfx::qr::encode(url, gfx::qr::Ecc::Medium, code)) {
   lado. `draw()` usa la escala entera más grande que cabe en el área (o
   devuelve 0 y no dibuja). En los 122 px de la e-paper caben a 2 px por módulo
   hasta la v9; entre las barras de título y de teclas (94 px), hasta la v5. En
-  la OLED de 64 px, solo la v1 va a 2 px y la v10 no cabe.
+  los 200 px del panel, la v10 (65 módulos con el margen) va a 3 px.
 - **Costo:** codificar bloquea 12 ms (v1) a 96 ms (v10) a 240 MHz, casi todo
   en elegir la máscara; hacerlo al abrir la pantalla y guardar el `Code`.
   Dibujar tarda 1–3 ms. Flash: +9 KB.
 - `draw()` pinta los módulos oscuros en `Black` y el margen en `White`: en la
-  e-paper sale tinta sobre blanco. En la OLED, el QR de la UI (pantalla QR
-  del álbum) sale en negativo porque el framebuffer se invierte; `ui shot`
-  da los colores lógicos y se decodifica. La consola `qr` dibuja sin
-  invertir.
+  e-paper sale tinta sobre blanco. `qr shot` y `ui shot` dan la captura que
+  se decodifica en la PC.
 
 ## Cómo agregar un módulo
 
