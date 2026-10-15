@@ -402,6 +402,20 @@ constexpr uint32_t RESULT_MS = 1500; // Resultado del tiro antes del siguiente
 constexpr uint32_t CUP_RESULT_MS = 3000;
 } // namespace game
 
+// Futbolito de mesa (F7.9-F7.12). Las reglas están en games/futbolito.h.
+namespace futbolito {
+// Golpe = click simple en Z del acelerómetro en modo juego (F7.10). Provisional
+// con el LIS3DH del DevKit; ajustar en la PCB con pilas (F7.12): la masa
+// cambia el golpe y la mesa de al lado no debe patear. `acc game` lo prueba
+// con otro umbral sin regrabar.
+constexpr uint16_t CLICK_THS_MG = 400;     // 16 mg por paso
+constexpr uint32_t CLICK_LIMIT_MS = 50;    // Golpe = sube y baja en este tiempo
+constexpr uint32_t CLICK_LATENCY_MS = 100; // Sin otro golpe (rebote de la mesa)
+// `acc tap st`: 2 muestras a 100 Hz arriba del umbral (con 10 ms no siempre
+// cae una; con 60 ms ya es más largo que CLICK_LIMIT_MS).
+constexpr uint32_t SELF_TEST_TAP_MS = 20;
+} // namespace futbolito
+
 // ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
 // ---------------------------------------------------------------------------

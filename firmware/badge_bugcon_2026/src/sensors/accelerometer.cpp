@@ -29,6 +29,14 @@ constexpr uint8_t OUT_X_L = 0x28;
 constexpr uint8_t INT1_CFG = 0x30;
 constexpr uint8_t INT1_THS = 0x32;
 constexpr uint8_t INT1_DUR = 0x33;
+// Click: 0x38-0x3D iguales en el LIS2DH12 y el LIS3DH del DevKit (VERIFICAR
+// con el datasheet del U10 de la PCB en F7.12).
+constexpr uint8_t CLICK_CFG = 0x38;
+constexpr uint8_t CLICK_SRC = 0x39;
+constexpr uint8_t CLICK_THS = 0x3A;
+constexpr uint8_t TIME_LIMIT = 0x3B;
+constexpr uint8_t TIME_LATENCY = 0x3C;
+constexpr uint8_t TIME_WINDOW = 0x3D;
 constexpr uint8_t AUTO_INC =
     0x80; // Bit de autoincremento en lecturas múltiples
 } // namespace reg
@@ -42,9 +50,34 @@ constexpr uint8_t CTRL3_I1_IA1 = 0x40;      // Evento IA1 enrutado a INT1
 constexpr uint8_t INT1_CFG_XYZ_HIGH = 0x2A; // OR de XH, YH, ZH
 constexpr uint16_t THS_MG_PER_LSB = 16;     // A ±2 g
 
+// Modo juego (F7.10): 100 Hz low-power (corriente: VERIFICAR en F7.12) y
+// click simple en Z con el pasa-altos solo hacia el click.
+constexpr uint8_t CTRL1_100HZ_LP_XYZ = 0x5F; // ODR = 100 Hz, LPen, X/Y/Z on
+constexpr uint32_t GAME_ODR_HZ = 100;        // TIME_* cuentan en 1/ODR
+constexpr uint8_t CTRL2_HP_CLICK = 0x04;     // HPCLICK
+constexpr uint8_t CLICK_CFG_ZS = 0x10;       // Click simple en Z
+// LIR_Click: IA se queda hasta leer CLICK_SRC. Si el U10 no lo tuviera, IA
+// dura TIME_LATENCY y readClick() igual ve el flanco.
+constexpr uint8_t CLICK_THS_LIR = 0x80;
+constexpr uint8_t CLICK_SRC_IA = 0x40;
+// Leer CLICK_SRC mientras dura el golpe lo anula (medido en el LIS3DH del
+// DevKit: con lecturas cada 5-10 ms nunca llega IA). El click va a INT1 y
+// readClick() solo mira el pin; CLICK_SRC se lee en el flanco (suelta IA).
+constexpr uint8_t CTRL3_I1_CLICK = 0x80;
+// Autotest 0: fuerza electrostática de ~+380 mg en Z en el LIS3DH del DevKit
+// (+400 en X/Y): un pulso corto es un golpe sin nadie que golpee.
+constexpr uint8_t CTRL4_ST0 = 0x02;
+
 uint8_t i2cAddress = 0;
 bool simulated = false;
 Sample simulatedSample = {};
+bool gameOn = false;
+bool clickHigh = false;  // INT1 (click) en la lectura anterior
+bool tapPending = false; // `acc tap`
+
+uint8_t ticksAtGameOdr(uint32_t ms) {
+  return min<uint32_t>(ms * GAME_ODR_HZ / 1000, 0xFF);
+}
 
 bool writeRegister(uint8_t addr, uint8_t value) {
   if (!shared_bus::acquire(shared_bus::Mode::I2C)) {
@@ -97,8 +130,11 @@ bool init() {
     return false;
   }
 
+  // Un reinicio del ESP (p. ej. a medio partido) no reinicia el sensor: el
+  // click del modo juego se apaga aquí.
   const bool ok = writeRegister(reg::CTRL_REG1, CTRL1_10HZ_LP_XYZ) &&
-                  writeRegister(reg::CTRL_REG4, CTRL4_BDU_2G);
+                  writeRegister(reg::CTRL_REG4, CTRL4_BDU_2G) &&
+                  writeRegister(reg::CLICK_CFG, 0);
   pinMode(cfg::pins::ACCEL_INT1, INPUT);
   LOG_I(TAG, "LIS2DH en 0x%02X %s", i2cAddress,
         ok ? "listo" : "con error de config");
@@ -111,13 +147,16 @@ uint8_t address() { return i2cAddress; }
 
 bool verifyConfig() {
   uint8_t id = 0;
-  uint8_t ctrl1 = 0;
-  uint8_t ctrl4 = 0;
+  uint8_t ctrl[4] = {}; // CTRL_REG1..4
+  uint8_t click = 0;
   return isPresent() && readRegisters(i2cAddress, reg::WHO_AM_I, &id, 1) &&
-         readRegisters(i2cAddress, reg::CTRL_REG1, &ctrl1, 1) &&
-         readRegisters(i2cAddress, reg::CTRL_REG4, &ctrl4, 1) &&
-         id == cfg::accel::WHO_AM_I_VALUE && ctrl1 == CTRL1_10HZ_LP_XYZ &&
-         ctrl4 == CTRL4_BDU_2G;
+         readRegisters(i2cAddress, reg::CTRL_REG1, ctrl, sizeof(ctrl)) &&
+         readRegisters(i2cAddress, reg::CLICK_CFG, &click, 1) &&
+         id == cfg::accel::WHO_AM_I_VALUE && ctrl[3] == CTRL4_BDU_2G &&
+         (gameOn ? ctrl[0] == CTRL1_100HZ_LP_XYZ && ctrl[2] == CTRL3_I1_CLICK &&
+                       click == CLICK_CFG_ZS
+                 : ctrl[0] == CTRL1_10HZ_LP_XYZ && ctrl[2] == CTRL3_I1_IA1 &&
+                       click == 0);
 }
 
 bool read(Sample &out) {
@@ -168,6 +207,78 @@ bool enableMotionInterrupt(uint16_t thresholdMg) {
 void disableMotionInterrupt() {
   detachInterrupt(digitalPinToInterrupt(cfg::pins::ACCEL_INT1));
   writeRegister(reg::CTRL_REG3, 0);
+}
+
+bool setGameMode(bool on, uint16_t clickThsMg) {
+  if (!isPresent()) {
+    return false;
+  }
+  if (!on) {
+    gameOn = false;
+    const bool ok = writeRegister(reg::CLICK_CFG, 0) &&
+                    writeRegister(reg::CTRL_REG1, CTRL1_10HZ_LP_XYZ) &&
+                    enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
+    LOG_I(TAG, "modo normal (10 Hz, INT1)%s", ok ? "" : ": error de I2C");
+    return ok;
+  }
+  const uint16_t mg = clickThsMg ? clickThsMg : cfg::futbolito::CLICK_THS_MG;
+  const uint8_t threshold = min<uint16_t>(mg / THS_MG_PER_LSB, 0x7F);
+  uint8_t dummy;
+  disableMotionInterrupt();
+  gameOn = writeRegister(reg::CTRL_REG1, CTRL1_100HZ_LP_XYZ) &&
+           writeRegister(reg::CTRL_REG2, CTRL2_HP_CLICK) &&
+           readRegisters(i2cAddress, reg::REFERENCE, &dummy, 1) && // Filtro a 0
+           writeRegister(reg::CLICK_THS, CLICK_THS_LIR | threshold) &&
+           writeRegister(reg::TIME_LIMIT,
+                         ticksAtGameOdr(cfg::futbolito::CLICK_LIMIT_MS)) &&
+           writeRegister(reg::TIME_LATENCY,
+                         ticksAtGameOdr(cfg::futbolito::CLICK_LATENCY_MS)) &&
+           writeRegister(reg::TIME_WINDOW, 0) && // Sin doble click
+           writeRegister(reg::CLICK_CFG, CLICK_CFG_ZS) &&
+           readRegisters(i2cAddress, reg::CLICK_SRC, &dummy, 1) && // Suelta IA
+           writeRegister(reg::CTRL_REG3, CTRL3_I1_CLICK);
+  clickHigh = false;
+  if (!gameOn) {
+    LOG_E(TAG, "no se pudo entrar al modo juego");
+    setGameMode(false);
+    return false;
+  }
+  LOG_I(TAG, "modo juego (100 Hz, click Z >= %u mg)",
+        static_cast<unsigned>(threshold * THS_MG_PER_LSB));
+  return true;
+}
+
+bool gameMode() { return gameOn; }
+
+bool readClick() {
+  uint8_t src = 0;
+  bool tap = false;
+  if (tapPending) {
+    tapPending = false;
+    tap = true;
+    src = CLICK_SRC_IA;
+  } else if (gameOn && !simulated) {
+    // Solo el flanco: sin LIR_Click, INT1 sigue en alto toda la latencia.
+    const bool high = digitalRead(cfg::pins::ACCEL_INT1);
+    tap = high && !clickHigh &&
+          readRegisters(i2cAddress, reg::CLICK_SRC, &src, 1);
+    clickHigh = high;
+  }
+  if (tap) {
+    event_bus::publish(EventType::Tap, 0, src);
+  }
+  return tap;
+}
+
+void simulateTap() { tapPending = true; }
+
+bool pulseSelfTest() {
+  if (!gameOn) {
+    return false;
+  }
+  const bool ok = writeRegister(reg::CTRL_REG4, CTRL4_BDU_2G | CTRL4_ST0);
+  delay(cfg::futbolito::SELF_TEST_TAP_MS);
+  return writeRegister(reg::CTRL_REG4, CTRL4_BDU_2G) && ok;
 }
 
 } // namespace accelerometer

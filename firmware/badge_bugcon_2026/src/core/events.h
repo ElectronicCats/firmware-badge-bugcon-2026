@@ -23,6 +23,10 @@ enum class EventType : uint8_t {
   // Acelerómetro. Publicado desde la ISR de INT1; value = 0.
   // La lectura I²C se hace fuera de la ISR, en quien atienda el evento.
   MotionDetected,
+  // Golpe en la mesa o en el badge (click del acelerómetro en modo juego,
+  // F7.10). Lo publica accelerometer::readClick() fuera de la ISR; source =
+  // 0, value = CLICK_SRC. Cuenta como entrada (power, app_manager).
+  Tap,
 
   // Infrarrojo. value = número de duraciones capturadas en la trama.
   IrFrameReceived,
