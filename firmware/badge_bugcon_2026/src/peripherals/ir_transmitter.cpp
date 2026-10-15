@@ -55,20 +55,20 @@ bool pushHalf(uint8_t level, uint16_t ticks) {
 bool init() {
   ready = rmtInit(cfg::pins::IR_TX, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1,
                   cfg::ir::RMT_RESOLUTION_HZ) &&
-          rmtSetEOT(cfg::pins::IR_TX, LOW) && setCarrier(carrierHz);
+          rmtSetEOT(cfg::pins::IR_TX, LOW) &&
+          setCarrier(carrierHz, cfg::ir::CARRIER_DUTY);
   if (!ready) {
     LOG_E(TAG, "no se pudo configurar el RMT");
   }
   return ready;
 }
 
-bool setCarrier(uint32_t hz) {
+bool setCarrier(uint32_t hz, float duty) {
   if (sending) {
     return false;
   }
   carrierHz = hz;
-  return rmtSetCarrier(cfg::pins::IR_TX, hz != 0, false, hz,
-                       cfg::ir::CARRIER_DUTY);
+  return rmtSetCarrier(cfg::pins::IR_TX, hz != 0, false, hz, duty);
 }
 
 uint32_t carrier() { return carrierHz; }

@@ -173,7 +173,7 @@ void onTxDone(const Event &event, void *) {
   ir_receiver::setEnabled(true);
   if (restoreCarrier) {
     restoreCarrier = false;
-    ir_transmitter::setCarrier(linkCarrier);
+    ir_transmitter::setCarrier(linkCarrier, cfg::ir::CARRIER_DUTY);
   }
   const uint32_t now = millis();
   if (txFrom == MINE) {
@@ -273,11 +273,12 @@ bool sendRaw(const uint16_t *durationsUs, size_t length) {
 bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz) {
   const uint32_t link = ir_transmitter::carrier();
   if (transmitting_ || ir_transmitter::busy() ||
-      !ir_transmitter::setCarrier(link == 0 ? 0 : carrierHz)) {
+      !ir_transmitter::setCarrier(link == 0 ? 0 : carrierHz,
+                                  cfg::ir::TV_CARRIER_DUTY)) {
     return false;
   }
   if (!startTx(durationsUs, length, CONSOLE)) {
-    ir_transmitter::setCarrier(link);
+    ir_transmitter::setCarrier(link, cfg::ir::CARRIER_DUTY);
     return false;
   }
   restoreCarrier = true;
@@ -304,7 +305,9 @@ bool echoSearch() { return echoActive && echo.search(millis()); }
 
 const ir_session::Peer &echoPeer() { return echo.peer(); }
 
-bool setCarrier(uint32_t hz) { return ir_transmitter::setCarrier(hz); }
+bool setCarrier(uint32_t hz) {
+  return ir_transmitter::setCarrier(hz, cfg::ir::CARRIER_DUTY);
+}
 uint32_t carrier() { return ir_transmitter::carrier(); }
 
 bool setTiming(const ir_frame::Timing &timing) {

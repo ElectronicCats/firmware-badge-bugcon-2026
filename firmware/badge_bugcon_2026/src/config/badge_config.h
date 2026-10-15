@@ -166,6 +166,12 @@ namespace ir {
 // canal, así que 36/38/40/56 kHz salen con < 0.1 % de error (F8).
 constexpr uint32_t CARRIER_HZ = 36000; // Igual que el TSOP34436
 constexpr float CARRIER_DUTY = 0.33f; // Fracción del ciclo con el LED encendido
+// Códigos de TV (F8.3): el receptor filtra la fundamental de la portadora,
+// que con la corriente fija por R12 (~6 mA, D-04) crece con sin(π·ciclo) y es
+// máxima en 50 % (+15 % de amplitud contra 33 %), igual en todo protocolo. El
+// enlace se queda en 33 %: su alcance corto es a propósito (H-6). VERIFICAR
+// en F8.5 con TVs reales.
+constexpr float TV_CARRIER_DUTY = 0.50f;
 constexpr uint32_t RMT_RESOLUTION_HZ = 1000000; // 1 tick = 1 µs
 // RX (peripherals/ir_receiver): duraciones guardadas por trama. Cabe la trama
 // BugBeam más larga (ir_frame::MAX_DURATIONS = 1619) y sobra para los
