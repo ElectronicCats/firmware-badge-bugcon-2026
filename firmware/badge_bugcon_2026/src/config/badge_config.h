@@ -475,6 +475,9 @@ constexpr size_t IR_PING_BYTES = 16;      // Payload de las tramas de prueba
 constexpr uint32_t IR_LOOP_FRAMES = 50;
 constexpr uint32_t IR_LOOP_TIMEOUT_MS = 2000; // Por trama
 constexpr uint16_t IR_TIMING_TOL_US = 40;
+// `irtv`: cada código de TV (F8.1) por el mismo lazo. Espera tras el fin de
+// la transmisión a que el RX cierre la última trama (FRAME_GAP_US + sondeo).
+constexpr uint32_t IR_TV_SETTLE_MS = 100;
 // `irx`: intercambios completos contra el par virtual del lazo. Criterio de
 // F3: < 3 s por intercambio en ambos sentidos.
 constexpr uint32_t IR_XCHG_RUNS = 10;

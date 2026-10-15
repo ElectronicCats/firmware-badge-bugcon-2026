@@ -38,6 +38,7 @@
 #include "../services/card.h"
 #include "../services/challenge_engine.h"
 #include "../services/identity.h"
+#include "../services/ir_codes.h"
 #include "../services/ir_link.h"
 #include "../services/power.h"
 #include "../services/secrets.h"
@@ -61,7 +62,8 @@ namespace bc = cfg::bringup;
 // Bloques en el orden de F1.2.
 // PART revisa la tabla de particiones grabada y FS el almacenamiento (F2.8).
 // FX es la demo de ui/led_fx (F2.7). IRLOOP, IRX e IRCAR son del enlace IR
-// (F3): lazo TX -> RX, intercambio completo contra el par virtual y portadora.
+// (F3): lazo TX -> RX, intercambio completo contra el par virtual y portadora;
+// IRTV pasa los códigos de TV (F8.1) por el mismo lazo.
 // ALBUM es `album stress`/`album check` (cortes durante el alta, F5.8).
 // TAP es `acc game`: golpes del modo juego del acelerómetro (F7.10).
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
@@ -81,13 +83,15 @@ enum Test : uint8_t {
   IRLOOP,
   IRX,
   IRCAR,
+  IRTV,
   ALBUM,
   TAP,
   PWR
 };
-constexpr const char *NAMES[] = {
-    "-",    "btn", "led", "acc",    "i2c", "bus",   "epd",   "irrx", "irtx",
-    "part", "fs",  "fx",  "irloop", "irx", "ircar", "album", "tap",  "pwr"};
+constexpr const char *NAMES[] = {"-",    "btn",   "led",    "acc",  "i2c",
+                                 "bus",  "epd",   "irrx",   "irtx", "part",
+                                 "fs",   "fx",    "irloop", "irx",  "ircar",
+                                 "irtv", "album", "tap",    "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
@@ -168,6 +172,9 @@ constexpr const char *HELP =
     "duración\r\n"
     "  ircar [hz]        mide la portadora (36000) en el pin del LED con el "
     "PCNT\r\n"
+    "  irtv              cada código de TV (F8.1) por el lazo TX->RX contra "
+    "la\r\n"
+    "                    base. DevKit: puente IO18-IO17 y 'ir carrier 0'\r\n"
     "  ir                estado del enlace IR y contadores\r\n"
     "  ir port <0|1>     puerto IR activo (10 min)\r\n"
     "  ir send|cancel    busca otro badge e intercambia / cancela\r\n"
@@ -176,6 +183,8 @@ constexpr const char *HELP =
     "  ir echo           con 'ir loop 1': Eco busca (probar el puerto "
     "activo)\r\n"
     "  ir carrier <hz>   portadora (0 = sin portadora, para el puente)\r\n"
+    "  ir tv [i]         lista los códigos de TV / envía el i con su "
+    "portadora\r\n"
     "  ir timing [lm ls m s0 s1] tiempos de símbolo en us (F3.2); sin\r\n"
     "                    números vuelve a los de badge_config.h\r\n"
     "  part              tabla de particiones, uso de NVS y de LittleFS\r\n"
@@ -353,6 +362,8 @@ uint8_t irEchoKey[identity::KEY_BYTES]; // Para verificar a Eco en irx
 bool irPreviousPort = false;
 uint32_t irCarrierHz = 0;
 uint32_t irPreviousCarrier = 0;
+size_t irTvNext = 0; // irtv: inicio del siguiente tramo en los tiempos
+bool irTvOk = false;
 pcnt_unit_handle_t pcntUnit = nullptr;
 pcnt_channel_handle_t pcntChannel = nullptr;
 
@@ -1368,12 +1379,99 @@ void updateIrCarrier() {
          static_cast<unsigned long>(errPermil % 10));
 }
 
+// irtv: cada código sale con ir_link::sendCode() y regresa partido en
+// tramas donde tiene un silencio de FRAME_GAP_US o más (las repeticiones de
+// Sony, la trama invertida de Sharp); cada trama se compara con su tramo.
+void startIrTv() {
+  irSent = irBeam = 0;
+  irMaxMarkErr = irMaxSpaceErr = 0;
+  irWaiting = false;
+  ir_link::setLoopback(true, false);
+  Serial.printf("Lazo de códigos de TV: %u códigos, portadora del enlace "
+                "%lu Hz\r\n",
+                static_cast<unsigned>(ir_codes::COUNT),
+                static_cast<unsigned long>(ir_link::carrier()));
+  start(IRTV, 0);
+}
+
+void finishIrTv(bool cancelled) {
+  ir_link::setLoopback(false, false);
+  const bool pass = !cancelled && irBeam == ir_codes::COUNT &&
+                    irMaxMarkErr <= bc::IR_TIMING_TOL_US &&
+                    irMaxSpaceErr <= bc::IR_TIMING_TOL_US;
+  finish(pass, "ok=%lu/%u err_marca=%uus err_espacio=%uus%s",
+         static_cast<unsigned long>(irBeam),
+         static_cast<unsigned>(ir_codes::COUNT), irMaxMarkErr, irMaxSpaceErr,
+         irBeam == 0 && ir_link::carrier() != 0
+             ? " (en el DevKit con puente: 'ir carrier 0')"
+             : "");
+}
+
+void onIrFrameInTv(const uint16_t *d, size_t n) {
+  if (!irWaiting) {
+    return;
+  }
+  const ir_codes::Code &code = ir_codes::CODES[irSent - 1];
+  size_t end = irTvNext;
+  while (end < code.length &&
+         !(end % 2 == 1 && code.durations[end] >= cfg::ir::FRAME_GAP_US)) {
+    ++end;
+  }
+  ++irFrames;
+  irTvOk = irTvOk && n == end - irTvNext;
+  for (size_t i = 0; i < n && irTvNext + i < end; ++i) {
+    const size_t at = irTvNext + i;
+    const uint16_t err = abs(static_cast<int>(d[i]) - code.durations[at]);
+    uint16_t &worst = at % 2 == 0 ? irMaxMarkErr : irMaxSpaceErr;
+    worst = max(worst, err);
+  }
+  irTvNext = end + 1; // Salta el silencio entre tramas
+}
+
+void updateIrTv() {
+  if (irWaiting) {
+    if (ir_link::transmitting()) {
+      irSentAt = millis(); // La espera cuenta desde el final
+      return;
+    }
+    if (millis() - irSentAt < bc::IR_TV_SETTLE_MS) {
+      return;
+    }
+    irWaiting = false;
+    const ir_codes::Code &code = ir_codes::CODES[irSent - 1];
+    const bool ok = irTvOk && irTvNext >= code.length;
+    irBeam += ok;
+    Serial.printf("  %lu %s %s %luHz n=%u tramas=%lu: %s\r\n",
+                  static_cast<unsigned long>(irSent - 1), code.brand,
+                  code.protocol, static_cast<unsigned long>(code.carrierHz),
+                  code.length, static_cast<unsigned long>(irFrames),
+                  ok ? "ok" : "FALLA");
+    return;
+  }
+  if (irSent >= ir_codes::COUNT) {
+    finishIrTv(false);
+    return;
+  }
+  const ir_codes::Code &code = ir_codes::CODES[irSent];
+  if (!ir_link::sendCode(code.durations, code.length, code.carrierHz)) {
+    return; // Canal ocupado: se reintenta en la siguiente vuelta
+  }
+  irTvNext = 0;
+  irTvOk = true;
+  irFrames = 0;
+  ++irSent;
+  irSentAt = millis();
+  irWaiting = true;
+}
+
 void onIrFrameInTest(const uint16_t *d, size_t n, ir_frame::Status status,
                      const ir_frame::Frame &frame) {
   if (active == IRRX) {
     onIrFrameInRx(d, n, status, frame);
   } else if (active == IRLOOP) {
     onIrFrameInLoop(d, n, status, frame);
+  } else if (active == IRTV) {
+    onIrFrameInTv(d, n);
   }
 }
 
@@ -1437,9 +1535,28 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
     ok = ok && ir_link::setTiming(t);
   } else if (strcmp(mode, "timing") == 0 && argc == 2) {
     ok = ir_link::setTiming(ir_frame::DEFAULT_TIMING);
+  } else if (strcmp(mode, "tv") == 0 && argc == 2) {
+    for (size_t i = 0; i < ir_codes::COUNT; ++i) {
+      const ir_codes::Code &code = ir_codes::CODES[i];
+      uint32_t airUs = 0;
+      for (size_t j = 0; j < code.length; ++j) {
+        airUs += code.durations[j];
+      }
+      Serial.printf("TV %u %s %s %luHz n=%u aire=%lums\r\n",
+                    static_cast<unsigned>(i), code.brand, code.protocol,
+                    static_cast<unsigned long>(code.carrierHz), code.length,
+                    static_cast<unsigned long>(airUs / 1000));
+    }
+  } else if (strcmp(mode, "tv") == 0 && argc == 3) {
+    const ir_codes::Code *code =
+        numbers[2] >= 0 && static_cast<size_t>(numbers[2]) < ir_codes::COUNT
+            ? &ir_codes::CODES[numbers[2]]
+            : nullptr;
+    ok = code != nullptr &&
+         ir_link::sendCode(code->durations, code->length, code->carrierHz);
   } else {
     Serial.println("ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
-                   "echo | carrier <hz> | timing [lm ls m s0 s1]]");
+                   "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i]]");
     return;
   }
   Serial.println(ok ? "OK" : "ERR ocupado o valor no válido");
@@ -2912,6 +3029,8 @@ void stop() {
     finishIrRx(); // Las estadísticas parciales sí sirven
   } else if (active == IRLOOP) {
     finishIrLoop(true);
+  } else if (active == IRTV) {
+    finishIrTv(true);
   } else if (active == IRX) {
     finishIrExchange(true);
   } else if (active == PWR) {
@@ -3086,6 +3205,8 @@ void handleLine(char *line) {
     startIrExchange(max(arg(1, bc::IR_XCHG_RUNS), 1L));
   } else if (strcmp(cmd, "ircar") == 0) {
     startIrCarrier(constrain(arg(1, cfg::ir::CARRIER_HZ), 1000L, 100000L));
+  } else if (strcmp(cmd, "irtv") == 0) {
+    startIrTv();
   } else if (strcmp(cmd, "ir") == 0) {
     runIr(argc > 1 ? argv[1] : "", argc, numbers);
   } else if (strcmp(cmd, "part") == 0) {
@@ -3222,6 +3343,9 @@ void updateTest() {
     break;
   case IRCAR:
     updateIrCarrier();
+    break;
+  case IRTV:
+    updateIrTv();
     break;
   case FS:
     updateFsStress();
