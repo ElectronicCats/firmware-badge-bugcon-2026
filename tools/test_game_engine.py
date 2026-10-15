@@ -620,6 +620,17 @@ int main() {
   CHECK(rodAt(0) == nullptr && rodAt(3) == nullptr &&
         rodAt(5) == &ROD[PLAYER_KEEPER]);
 
+  // Inclinación (F7.11): zona muerta 80, paso 120, histéresis 30 mg.
+  CHECK(tiltShift(0, 0, 80, 120, 30) == 0 && tiltShift(79, 0, 80, 120, 30) == 0);
+  CHECK(tiltShift(80, 0, 80, 120, 30) == 1 && tiltShift(-80, 0, 80, 120, 30) == -1);
+  CHECK(tiltShift(200, 0, 80, 120, 30) == 2 && tiltShift(900, 0, 80, 120, 30) == 2);
+  CHECK(tiltShift(60, 1, 80, 120, 30) == 1);    // Histéresis: se sostiene...
+  CHECK(tiltShift(49, 1, 80, 120, 30) == 0);    // ...hasta 30 mg abajo
+  CHECK(tiltShift(175, 2, 80, 120, 30) == 2 && tiltShift(169, 2, 80, 120, 30) == 1);
+  CHECK(tiltShift(175, 1, 80, 120, 30) == 1);   // Subir no usa la histéresis
+  CHECK(tiltShift(-60, 1, 80, 120, 30) == 0);   // Al otro lado, sin histéresis
+  CHECK(tiltShift(-900, 2, 80, 120, 30) == -2);
+
   // Patada: sale hacia arriba con la deriva de la barra (shift +1 → +1).
   Match m = at({5, 3, 1, 0}, 0, 0);
   Step s = m.step({1, true});
