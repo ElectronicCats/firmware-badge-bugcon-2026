@@ -9,6 +9,7 @@
 #include <Wire.h>
 #include <atomic>
 #include <dirent.h>
+#include <driver/gpio.h>
 #include <driver/pulse_cnt.h>
 #include <errno.h>
 #include <esp_mac.h>
@@ -21,6 +22,8 @@
 #include <esp_wifi.h>
 #include <lwip/sockets.h>
 #include <nvs.h>
+#include <soc/gpio_periph.h>
+#include <soc/io_mux_reg.h>
 #include <stdarg.h>
 
 #include "../config/badge_config.h"
@@ -172,6 +175,7 @@ constexpr const char *HELP =
     "duración\r\n"
     "  ircar [hz]        mide la portadora (36000) en el pin del LED con el "
     "PCNT\r\n"
+    "                    y su ciclo de trabajo (33 %)\r\n"
     "  irtv              cada código de TV (F8.1) por el lazo TX->RX contra "
     "la\r\n"
     "                    base. DevKit: puente IO18-IO17 y 'ir carrier 0'\r\n"
@@ -185,6 +189,7 @@ constexpr const char *HELP =
     "  ir carrier <hz>   portadora (0 = sin portadora, para el puente)\r\n"
     "  ir tv [i]         lista los códigos de TV / envía el i con su "
     "portadora\r\n"
+    "                    y mide su ciclo de trabajo (50 %)\r\n"
     "  ir timing [lm ls m s0 s1] tiempos de símbolo en us (F3.2); sin\r\n"
     "                    números vuelve a los de badge_config.h\r\n"
     "  part              tabla de particiones, uso de NVS y de LittleFS\r\n"
@@ -364,7 +369,8 @@ uint8_t irEchoKey[identity::KEY_BYTES]; // Para verificar a Eco en irx
 bool irPreviousPort = false;
 uint32_t irCarrierHz = 0;
 uint32_t irPreviousCarrier = 0;
-size_t irTvNext = 0; // irtv: inicio del siguiente tramo en los tiempos
+uint32_t irCarrierDuty = 0; // ircar: % en alto durante la marca
+size_t irTvNext = 0;        // irtv: inicio del siguiente tramo en los tiempos
 bool irTvOk = false;
 pcnt_unit_handle_t pcntUnit = nullptr;
 pcnt_channel_handle_t pcntChannel = nullptr;
@@ -1313,6 +1319,20 @@ void updateIrExchange() {
 
 // ircar: el PCNT cuenta los flancos de subida en el pin del LED (entrada del
 // pad, sirve también en la PCB) durante una marca larga.
+
+// Ciclo de trabajo de la portadora (F8.3): % de lecturas del pin del LED en
+// alto durante `us` µs, que deben caer dentro de una marca. Bloquea `us` µs.
+uint32_t sampleDutyPercent(uint32_t us) {
+  PIN_INPUT_ENABLE(GPIO_PIN_MUX_REG[cfg::pins::IR_TX]);
+  const gpio_num_t pin = static_cast<gpio_num_t>(cfg::pins::IR_TX);
+  uint32_t high = 0;
+  uint32_t total = 0;
+  for (const uint32_t from = micros(); micros() - from < us; ++total) {
+    high += gpio_get_level(pin);
+  }
+  return total ? high * 100 / total : 0;
+}
+
 void pcntRelease() {
   if (pcntUnit != nullptr) {
     pcnt_unit_stop(pcntUnit);
@@ -1355,7 +1375,9 @@ void startIrCarrier(uint32_t hz) {
     pcntRelease();
     ir_link::setCarrier(irPreviousCarrier);
     finish(false, "el transmisor está ocupado");
+    return;
   }
+  irCarrierDuty = sampleDutyPercent(bc::IR_DUTY_SAMPLE_US);
 }
 
 void updateIrCarrier() {
@@ -1372,13 +1394,18 @@ void updateIrCarrier() {
       static_cast<uint64_t>(edges) * 1000000 / bc::IR_CARRIER_MARK_US;
   const uint32_t errPermil =
       expected ? abs(edges - static_cast<int>(expected)) * 1000 / expected : 0;
-  finish(expected > 0 && errPermil <= bc::IR_CARRIER_TOL_PERMIL,
-         "pedida=%luHz medida=%luHz flancos=%d/%lu error=%lu.%lu%%",
+  const int dutyErr =
+      static_cast<int>(irCarrierDuty) - lroundf(cfg::ir::CARRIER_DUTY * 100);
+  finish(expected > 0 && errPermil <= bc::IR_CARRIER_TOL_PERMIL &&
+             abs(dutyErr) <= bc::IR_DUTY_TOL_PCT,
+         "pedida=%luHz medida=%luHz flancos=%d/%lu error=%lu.%lu%% "
+         "ciclo=%lu%%",
          static_cast<unsigned long>(irCarrierHz),
          static_cast<unsigned long>(measured), edges,
          static_cast<unsigned long>(expected),
          static_cast<unsigned long>(errPermil / 10),
-         static_cast<unsigned long>(errPermil % 10));
+         static_cast<unsigned long>(errPermil % 10),
+         static_cast<unsigned long>(irCarrierDuty));
 }
 
 // irtv: cada código sale con ir_link::sendCode() y regresa partido en
@@ -1556,6 +1583,11 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
             : nullptr;
     ok = code != nullptr &&
          ir_link::sendCode(code->durations, code->length, code->carrierHz);
+    if (ok) { // Dentro de la primera marca (F8.3; 100 % sin portadora)
+      Serial.printf("TV ciclo=%lu%%\r\n",
+                    static_cast<unsigned long>(
+                        sampleDutyPercent(code->durations[0] * 3 / 4)));
+    }
   } else {
     Serial.println("ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
                    "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i]]");

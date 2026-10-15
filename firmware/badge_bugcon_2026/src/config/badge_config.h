@@ -490,6 +490,10 @@ constexpr uint32_t IR_XCHG_RUNS = 10;
 constexpr uint32_t IR_XCHG_MAX_MS = 3000;
 // `ircar`: marca continua contada con el PCNT en el pin del LED.
 constexpr uint32_t IR_CARRIER_MARK_US = 30000;
+// `ircar` e `ir tv <i>` también leen el pin del LED en un ciclo dentro de la
+// marca (F8.3) y dan la fracción en alto = ciclo de trabajo de la portadora.
+constexpr uint32_t IR_DUTY_SAMPLE_US = 5000;
+constexpr uint8_t IR_DUTY_TOL_PCT = 3;         // ±3 puntos contra el pedido
 constexpr uint32_t IR_CARRIER_TOL_PERMIL = 10; // ±1 %
 // Con USB conectado la batería (J1) queda fuera del circuito: `pwr` da este
 // tiempo para desconectarlo antes de dormir y medir en J1.
