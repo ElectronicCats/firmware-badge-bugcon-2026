@@ -71,12 +71,12 @@ const Lesson LESSONS[] = {
      "cuando quieras."},
     {Kind::Text, "Tu plantilla",
      "Juegan tu estampa y las de tu\nálbum. ¡Cada intercambio por IR\nes un "
-     "fichaje!\n\nArriba/Abajo: elige un lugar.\nIzq/Der: cambia quién "
-     "juega.\nSi faltan estampas, entra\nun Suplente."},
+     "fichaje!\n\nCada lugar es una posición.\nArriba/Abajo: elige un lugar."
+     "\nIzq/Der: cambia quién juega.\nSi faltan, entra un Suplente."},
     {Kind::Text, "Estadísticas",
      "ATK  tira y mete goles\nDEF  corta ataques y ataja\nHAX  gana y guarda "
      "el balón\nSUE  ayuda en cada tiro\n\nLa posición pesa: el Delantero\n"
-     "pega más fuerte y el Portero\nataja el doble. ¡Ponle uno!"},
+     "pega más fuerte y el Portero\nataja el doble. ¡Acomódalos!"},
     {Kind::Text, "Cada jugada",
      "Tú y la CPU eligen táctica a\nla vez, sin verse:\n\n1. HAX: quién se "
      "lleva el balón\n2. ATK contra DEF: ¿pasa?\n3. Tiro contra el portero\n\n"
@@ -157,11 +157,13 @@ void slotName(uint8_t i, char *out) {
   }
 }
 
+// Formación fija: el lugar i juega la posición i (como la CPU), no la de la
+// estampa; así se elige la posición acomodando al jugador.
 cup::Player slotPlayer(uint8_t i) {
-  cup::Player p = {{0, 0, 0, 0}, card::NONE};
+  static_assert(cup::SQUAD == cup::POSITION_COUNT, "un lugar por posición");
+  cup::Player p = {{0, 0, 0, 0}, i};
   if (const card::Card *c = slotCard(i)) {
     memcpy(p.stats, c->stats, sizeof(p.stats));
-    p.position = c->position;
   }
   return p;
 }
@@ -191,21 +193,18 @@ void buildCandidates() {
                    });
 }
 
-// El Portero con más DEF y luego los de más estadísticas; suplentes si faltan.
+// En la portería (lugar 0) el de más DEF y luego los de más estadísticas;
+// suplentes si faltan.
 void autoSquad() {
-  int16_t keeper = BENCH;
-  for (size_t i = 0; i < candidateCount; ++i) {
-    const card::Card &c = *cardOf(candidates[i]);
-    if (c.position == cup::KEEPER &&
-        (keeper == BENCH ||
-         c.stats[card::DEF] > cardOf(candidates[keeper])->stats[card::DEF])) {
+  int16_t keeper = 0;
+  for (size_t i = 1; i < candidateCount; ++i) {
+    if (cardOf(candidates[i])->stats[card::DEF] >
+        cardOf(candidates[keeper])->stats[card::DEF]) {
       keeper = i;
     }
   }
   uint8_t next = 0;
-  if (keeper != BENCH) {
-    slot[next++] = keeper;
-  }
+  slot[next++] = keeper;
   for (size_t i = 0; i < candidateCount && next < cup::SQUAD; ++i) {
     if (static_cast<int16_t>(i) != keeper) {
       slot[next++] = i;
@@ -548,9 +547,7 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
     const Color ink = listRow(fb, body, y, i == selectedSlot);
     slotName(i, text);
     fb.drawText(body.x + 2, y, text, theme::FONT, ink);
-    const card::Card *c = slotCard(i);
-    const char *pos = c != nullptr ? card::positionName(c->position) : nullptr;
-    drawRight(fb, right, y, pos != nullptr ? pos : "-", ink);
+    drawRight(fb, right, y, card::positionName(slotPlayer(i).position), ink);
   }
   if (played) {
     helpRow();
@@ -561,8 +558,8 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
     theme::drawCentered(fb, body, y + row / 2, "Tutorial con retos");
   } else {
     const cup::Player p = slotPlayer(selectedSlot);
-    const char *pos = card::positionName(p.position);
-    snprintf(text, sizeof(text), "Posición: %s", pos != nullptr ? pos : "-");
+    snprintf(text, sizeof(text), "Posición: %s",
+             card::positionName(p.position));
     theme::drawCentered(fb, body, y, text);
     snprintf(text, sizeof(text), "ATK %u DEF %u HAX %u SUE %u", p.stats[0],
              p.stats[1], p.stats[2], p.stats[3]);
