@@ -13,6 +13,7 @@
 #include "../ui/theme.h"
 #include "../utils/log.h"
 #include "cup.h"
+#include "futbolito.h"
 #include "penalty.h"
 
 namespace settings {
@@ -65,6 +66,7 @@ bool erase(size_t option) {
   ok = challenge_engine::clearShares() && ok;
   if (option == DATA) {
     ok = cup_app::resetTutorial() && ok;
+    ok = futbolito_app::resetTutorial() && ok;
     ok = card::reset() && ok;
   }
   LOG_I(TAG, "%s: %s", CHOICES[option].label, ok ? "ok" : "falló");
