@@ -361,7 +361,19 @@ void drawGoal(gfx::Framebuffer &fb, const Area &field, int8_t row) {
                Color::Black);
 }
 
-void drawField(gfx::Framebuffer &fb, const Area &body) {
+// Letrero sobre el medio campo (gol, reto logrado o fallido).
+void banner(gfx::Framebuffer &fb, const Area &field, const char *text,
+            const gfx::Font &font) {
+  const int16_t w = gfx::Framebuffer::textWidth(text, font) + 16;
+  const int16_t h = font.lineHeight + 8;
+  const int16_t x = field.x + (field.w - w) / 2;
+  const int16_t y = cellY(field, CENTER_ROW) - h / 2;
+  fb.fillRect(x, y, w, h, Color::White);
+  fb.drawRect(x, y, w, h, Color::Black);
+  theme::drawCentered(fb, field, y + 4, text, Color::Black, font);
+}
+
+Area drawField(gfx::Framebuffer &fb, const Area &body, const Match &m) {
   const Area field = {
       static_cast<int16_t>(body.x + (body.w - COLUMNS * COL_W) / 2),
       static_cast<int16_t>(body.y + (body.h - ROWS * ROW_H) / 2),
@@ -376,7 +388,7 @@ void drawField(gfx::Framebuffer &fb, const Area &body) {
     const int16_t y = cellY(field, rod.row);
     fb.drawHLine(field.x, y, field.w, Color::Black);
     for (uint8_t i = 0; i < rod.dolls; ++i) {
-      const int8_t col = dollColumn(rod, match.shift[rod.side], i);
+      const int8_t col = dollColumn(rod, m.shift[rod.side], i);
       if (col >= 0 && col < COLUMNS) {
         theme::drawSprite(fb, cellX(field, col), y,
                           rod.side == PLAYER ? theme::SPRITE_DOLL
@@ -385,7 +397,7 @@ void drawField(gfx::Framebuffer &fb, const Area &body) {
     }
   }
 
-  const Ball &b = match.ball;
+  const Ball &b = m.ball;
   const int16_t bx = cellX(field, b.col);
   const int16_t by = cellY(field, b.row);
   const bool scored = b.row == 0 || b.row == ROWS - 1;
@@ -402,24 +414,17 @@ void drawField(gfx::Framebuffer &fb, const Area &body) {
                 Color::Invert); // Frenado: ¡patea!
   }
   theme::drawSprite(fb, bx, by, theme::SPRITE_BALL_FAR);
-
-  if (last.events & GOAL) {
-    const gfx::Font &big = gfx::FONT_12X24B;
-    const char *text = last.side == PLAYER ? "¡GOL!" : "Gol de la CPU";
-    const int16_t w = gfx::Framebuffer::textWidth(text, big) + 16;
-    const int16_t h = big.lineHeight + 8;
-    const int16_t x = field.x + (field.w - w) / 2;
-    const int16_t y = cellY(field, CENTER_ROW) - h / 2;
-    fb.fillRect(x, y, w, h, Color::White);
-    fb.drawRect(x, y, w, h, Color::Black);
-    theme::drawCentered(fb, body, y + 4, text, Color::Black, big);
-  }
+  return field;
 }
 
 void drawPlay(gfx::Framebuffer &fb, const Area &area) {
   Area body = scoreTitle(fb, area);
   body = theme::drawSoftkeys(fb, body, "Patear", "Salir");
-  drawField(fb, body);
+  const Area field = drawField(fb, body, match);
+  if (last.events & GOAL) {
+    banner(fb, field, last.side == PLAYER ? "¡GOL!" : "Gol de la CPU",
+           gfx::FONT_12X24B);
+  }
 }
 
 void drawFinal(gfx::Framebuffer &fb, const Area &area) {
