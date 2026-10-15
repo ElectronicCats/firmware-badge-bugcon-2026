@@ -194,6 +194,8 @@ constexpr const char *HELP =
     "energía\r\n"
     "  fs check          verifica lo que dejó 'fs stress' tras el corte\r\n"
     "  fs clean          borra los archivos de prueba\r\n"
+    "  fs rm <archivo>   borra un archivo (p. ej. tvgone.bin: vuelve el "
+    "aviso)\r\n"
     "  fx                demo de led_fx: ola, radar, gol, error y carga;\r\n"
     "                    confirmar con A/B o s/n\r\n"
     "  fx <efecto> [br]  wave|radar|goal|error|load|meter|fill en segundo\r\n"
@@ -1876,7 +1878,7 @@ void updateFsStress() {
   ++fsSeq;
 }
 
-void runFs(const char *mode, long cycles) {
+void runFs(const char *mode, long cycles, const char *name) {
   if (mode[0] == '\0') {
     listFiles();
   } else if (strcmp(mode, "test") == 0) {
@@ -1888,8 +1890,10 @@ void runFs(const char *mode, long cycles) {
   } else if (strcmp(mode, "clean") == 0) {
     storage::remove(FS_TEST_FILE);
     Serial.println("OK");
+  } else if (strcmp(mode, "rm") == 0 && name[0] != '\0') {
+    Serial.println(storage::remove(name) ? "OK" : "ERR no se pudo borrar");
   } else {
-    Serial.println("ERR usa: fs [test [n] | stress | check | clean]");
+    Serial.println("ERR usa: fs [test [n] | stress | check | clean | rm <f>]");
   }
 }
 
@@ -3119,7 +3123,8 @@ void handleLine(char *line) {
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
       strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0 ||
       strcmp(cmd, "wifi") == 0 || keyEdge ||
-      (strcmp(cmd, "chal") == 0 && argc > 1 && strcmp(argv[1], "add") == 0);
+      (strcmp(cmd, "chal") == 0 && argc > 1 && strcmp(argv[1], "add") == 0) ||
+      (strcmp(cmd, "fs") == 0 && argc > 1 && strcmp(argv[1], "rm") == 0);
   const size_t firstNumber =
       isText ? argc
       : strcmp(cmd, "pwr") == 0 || strcmp(cmd, "fs") == 0 ||
@@ -3212,7 +3217,8 @@ void handleLine(char *line) {
   } else if (strcmp(cmd, "part") == 0) {
     runPartitions();
   } else if (strcmp(cmd, "fs") == 0) {
-    runFs(argc > 1 ? argv[1] : "", arg(2, bc::FS_TEST_CYCLES));
+    runFs(argc > 1 ? argv[1] : "", arg(2, bc::FS_TEST_CYCLES),
+          argc > 2 ? argv[2] : "");
   } else if (strcmp(cmd, "fx") == 0 && argc == 1) {
     startFxDemo();
   } else if (strcmp(cmd, "fx") == 0) {
