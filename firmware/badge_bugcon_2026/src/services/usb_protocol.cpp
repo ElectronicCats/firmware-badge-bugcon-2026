@@ -69,6 +69,19 @@ void replyOk() { Serial.print("OK\r\n"); }
 
 void replyErr(const char *reason) { Serial.printf("ERR %s\r\n", reason); }
 
+// UPLD, SHOW y CLR: el "slow=<ms>" del keychain. El OK sale antes de dibujar,
+// así que avisa del último refresco: con BUSY o RES# mal, todos tardan (o
+// llegan al timeout) y el configurador lo muestra desde la primera imagen.
+void replyDrawn() {
+  const epaper::Stats epd = epaper::stats();
+  const uint32_t ms = max(epd.lastFullMs, epd.lastPartialMs);
+  if (ms > cfg::bringup::EPD_REFRESH_MAX_MS) {
+    Serial.printf("OK slow=%lu\r\n", static_cast<unsigned long>(ms));
+  } else {
+    replyOk();
+  }
+}
+
 void replyEdit(card::Edit result) {
   if (result == card::Edit::Ok) {
     replyOk();
@@ -129,7 +142,7 @@ void uploadDone() {
     return;
   }
   requestShow(uploadSlot);
-  replyOk();
+  replyDrawn();
 }
 
 void runUpload(const char *arg) {
@@ -145,7 +158,7 @@ void runShow(const char *arg) {
     replyErr("flash");
   } else {
     requestShow(slot);
-    replyOk();
+    replyDrawn();
   }
 }
 
@@ -163,7 +176,7 @@ void runRead(const char *arg) {
 
 void runClear(const char *) {
   requestShow(slots::NONE);
-  replyOk();
+  replyDrawn();
 }
 
 // Diagnóstico de BUSY y RES# del keychain: BUSY activo en reposo es normal
@@ -236,12 +249,19 @@ void runPower(const char *) {
   const power::SleepStats sleep = power::sleepStats();
   const epaper::Stats epd = epaper::stats();
   Serial.printf(" ligero=%lu dormido=%lu profundo=%lu completos=%lu "
-                "parciales=%lu ir=%lu apps=",
+                "parciales=%lu completo_ms=%lu completo_max_ms=%lu "
+                "parcial_ms=%lu parcial_max_ms=%lu epd_timeouts=%lu ir=%lu "
+                "apps=",
                 static_cast<unsigned long>(sleep.sleeps),
                 static_cast<unsigned long>(sleep.sleptMs),
                 static_cast<unsigned long>(sleep.deepSleeps),
                 static_cast<unsigned long>(epd.full),
                 static_cast<unsigned long>(epd.partial),
+                static_cast<unsigned long>(epd.lastFullMs),
+                static_cast<unsigned long>(epd.maxFullMs),
+                static_cast<unsigned long>(epd.lastPartialMs),
+                static_cast<unsigned long>(epd.maxPartialMs),
+                static_cast<unsigned long>(epd.timeouts),
                 static_cast<unsigned long>(ir_transmitter::sent()));
   for (size_t i = 0; i < app_manager::appCount(); ++i) {
     const app_manager::AppTime app = app_manager::appTime(i);

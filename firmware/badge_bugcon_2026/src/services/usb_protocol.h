@@ -31,7 +31,9 @@
  *   ALBM             -> OK <bytes>\r\n + bytes   álbum con tokens (F5.7)
  *   PWR              -> OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms>
  *                       USB=<ms> ligero=<n> dormido=<ms> profundo=<n>
- *                       completos=<n> parciales=<n> ir=<n>
+ *                       completos=<n> parciales=<n> completo_ms=<ms>
+ *                       completo_max_ms=<ms> parcial_ms=<ms>
+ *                       parcial_max_ms=<ms> epd_timeouts=<n> ir=<n>
  *                       apps=<app>:<ms>,<app>:<ms>,...   energía (F4.7)
  *   FLAG <texto>     -> OK <etapa>  flag de un reto de N3 (F9.1): verificada
  *                                   por hash (services/challenge_engine);
@@ -50,8 +52,9 @@
  * B = cfg::slots::BYTES (1 bpp, filas completas, MSB primero, 1 = blanco, del
  * tamaño de `panel`); el payload de UPLD, CARD y AVTR debe llegar completo en
  * cfg::usb::PAYLOAD_TIMEOUT_MS. La imagen se muestra sin bloquear (apps/frame,
- * evento ImageShowRequested): el OK no espera al refresco y todavía no lleva
- * el "slow=<ms>" del keychain (TODO(panel), F2.1).
+ * evento ImageShowRequested): el OK no espera al refresco. UPLD, SHOW y CLR
+ * responden "OK slow=<ms>" (como el keychain) si el último refresco de la
+ * e-paper pasó de cfg::bringup::EPD_REFRESH_MAX_MS: BUSY o RES# fallan.
  *
  * CARD: los bytes 0..47 de la estampa v1 (card::Card, §3.2). Se toman
  * nickname (no vacío), team, position (índice o 0xFF = ninguna), stats (cada
@@ -81,7 +84,9 @@
  * (cuyo tiempo cuenta como SUENO). <e> = ACTIVO | REPOSO | SUENO | USB (con
  * el puerto abierto, siempre USB). ligero/dormido = light sleeps y ms
  * dormido en ellos (dentro de REPOSO y SUENO); profundo = deep sleeps;
- * completos/parciales = refrescos de la e-paper; ir = transmisiones IR de
+ * completos/parciales = refrescos de la e-paper; *_ms = duración del último
+ * y la más larga de cada tipo, epd_timeouts = refrescos en que BUSY no bajó
+ * (salud del panel, epaper::Stats); ir = transmisiones IR de
  * cualquier protocolo; apps = ms con cada app de APPS[] arriba (en ese orden;
  * incluye el light sleep, no el deep sleep). Con la corriente medida de cada
  * estado, refresco y app (F1.3) da el consumo (F4.5, F4.8).
