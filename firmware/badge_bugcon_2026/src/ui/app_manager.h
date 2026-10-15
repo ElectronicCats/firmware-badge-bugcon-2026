@@ -97,8 +97,11 @@ bool showRoot();
 size_t depth();
 const App *at(size_t index);
 
-/** Pide redibujar la pantalla. */
-void invalidate();
+/**
+ * Pide redibujar la pantalla. full = ese cuadro con refresco completo (limpia
+ * los fantasmas; ~1.5 s): el futbolito lo pide en cada gol (F7.11).
+ */
+void invalidate(bool full = false);
 
 /**
  * Lo último que pidió la app ya está en la pantalla (o no hay pantalla): no

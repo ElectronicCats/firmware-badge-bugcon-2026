@@ -54,6 +54,7 @@ uint32_t frameStartedAt = 0;
 // raíz es completo: el parcial deja fantasmas de la pantalla anterior (la
 // copa del arranque, el menú, un juego) alrededor del nickname.
 bool rootShown = false;
+bool fullFrame = false; // invalidate(true): el próximo cuadro es completo
 
 // Barra de estado.
 int8_t battery = -1;
@@ -283,7 +284,10 @@ const App *at(size_t index) {
   return index < stackDepth ? stack[index] : nullptr;
 }
 
-void invalidate() { dirty = true; }
+void invalidate(bool full) {
+  dirty = true;
+  fullFrame |= full;
+}
 
 bool idle() { return !paused_ && !sending && !(dirty && epaper::isPresent()); }
 
@@ -380,7 +384,8 @@ void update() {
   render();
   // Dentro de una app basta el parcial; al llegar al gafete, uno completo.
   const bool isRoot = app == stack[0];
-  sending = epaper::show(pixels, isRoot && !rootShown);
+  sending = epaper::show(pixels, (isRoot && !rootShown) || fullFrame);
+  fullFrame = false;
   rootShown = isRoot && (sending || rootShown);
 }
 
