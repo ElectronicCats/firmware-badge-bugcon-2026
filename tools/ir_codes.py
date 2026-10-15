@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""
+ir_codes.py — Base de códigos de apagado de TV del badge (TV-Gone, F8.1).
+
+La base es propia (D-12): una lista de (marca, protocolo, datos) con los
+valores públicos de cada fabricante, sin copiar tablas de otros proyectos. Los
+protocolos se codifican aquí, en la PC, y el firmware recibe solo los tiempos
+listos para el RMT de ir_transmitter (marca, espacio, …, en µs, empezando y
+terminando con marca) y la portadora de cada código. Así el badge no lleva
+codificadores ni bibliotecas (IRremoteESP8266 no hizo falta, D-07).
+
+Formato de CODES:
+  - marca: texto corto para la pantalla (ASCII).
+  - protocolo: llave de PROTOCOLS (portadora, bits y forma de la trama).
+  - datos: los bits en el orden en que salen, el primero en el bit más alto
+    (la notación "0x20DF10EF" de LG en NEC, incluidos los bytes invertidos).
+    Excepciones: rc5 = 11 bits (dirección 5 + comando 6; la consola pone los
+    bits de inicio y el toggle en 0), rc6 = 16 bits (dirección 8 + comando 8,
+    modo 0, toggle 0), sharp = la primera trama de 15 bits (la segunda,
+    invertida, la arma el script).
+  El orden de la lista es el de envío (F8.3 lo ajusta por probabilidad).
+  Se usan los códigos de encendido/apagado (toggle) más conocidos de cada
+  marca; los marcados VERIFICAR no se han probado con una TV (F8.5).
+
+Genera firmware/badge_bugcon_2026/src/services/ir_codes.cpp. Solo usa la
+biblioteca estándar; el .cpp generado se guarda en el repositorio.
+
+Uso:
+  ./tools/ir_codes.py --all     # regenera ir_codes.cpp
+  ./tools/ir_codes.py --check   # falla si ir_codes.cpp no está al día
+  ./tools/ir_codes.py           # lista los códigos con su duración
+"""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUTPUT = ROOT / "firmware/badge_bugcon_2026/src/services/ir_codes.cpp"
+FRAME_GAP_US = 10000  # cfg::ir::FRAME_GAP_US: el RX parte las tramas aquí
+
+CODES = [
+    ("Samsung", "samsung32", 0xE0E040BF),
+    ("LG/Vizio", "nec", 0x20DF10EF),
+    ("Roku TV", "nec", 0x57E3E817),  # TCL, Hisense, Sharp, Onn con Roku
+    ("Sony", "sirc12", 0xA90),
+    ("Hisense", "nec", 0x00FDB04F),  # VIDAA. VERIFICAR
+    ("Panasonic", "kaseikyo", 0x40040100BCBD),
+    ("Philips", "rc6", 0x000C),
+    ("Philips RC5", "rc5", 0x00C),
+    ("Toshiba", "nec", 0x02FD48B7),
+    ("Sharp", "sharp", 0x41A2),  # VERIFICAR
+    ("RCA", "rca", 0xF540AB),  # 56 kHz. VERIFICAR
+]
+
+
+def pulse_distance(data, bits, header, mark, zero, one):
+    out = list(header)
+    for i in reversed(range(bits)):
+        out += [mark, one if data >> i & 1 else zero]
+    return out + [mark]
+
+
+def sony(data, bits):
+    out = [2400, 600]
+    for i in reversed(range(bits)):
+        out += [1200 if data >> i & 1 else 600, 600]
+    return out[:-1]
+
+
+def biphase(halves, t):
+    """(nivel, medios bits) → tiempos que empiezan y terminan con marca."""
+    out, level = [], 1
+    for on, n in halves:
+        if out and on == level:
+            out[-1] += n
+        elif out or on:
+            out.append(n)
+            level = on
+    if level == 0:
+        out.pop()
+    return [round(n * t) for n in out]
+
+
+def rc5(data):
+    bits = [1, 1, 0] + [data >> i & 1 for i in reversed(range(11))]
+    halves = []
+    for b in bits:  # 1 = espacio y marca; 0 = marca y espacio
+        halves += [(0, 1), (1, 1)] if b else [(1, 1), (0, 1)]
+    return biphase(halves, 889)
+
+
+def rc6(data):
+    def bit(b, n=1):  # 1 = marca y espacio; 0 = espacio y marca
+        return [(1, n), (0, n)] if b else [(0, n), (1, n)]
+    halves = [(1, 6), (0, 2)] + bit(1) + bit(0) * 3 + bit(0, 2)
+    for i in reversed(range(16)):
+        halves += bit(data >> i & 1)
+    return biphase(halves, 444.44)
+
+
+def complement_ok(data, field_bits, fields):
+    """Cada par (campo, campo invertido), del bit más alto al más bajo."""
+    mask = (1 << field_bits) - 1
+    values = [data >> (field_bits * i) & mask for i in range(fields * 2)]
+    return all(values[i] == values[i + 1] ^ mask
+               for i in range(0, len(values), 2))
+
+
+def nec_ok(data):  # El comando y su inverso (la dirección puede ser de 16)
+    return (data & 0xFF) == (data >> 8 & 0xFF) ^ 0xFF
+
+
+def kaseikyo_ok(data):  # Último byte = XOR de los tres anteriores
+    b = data.to_bytes(6, "big")
+    return b[5] == b[2] ^ b[3] ^ b[4]
+
+
+# protocolo: (portadora Hz, bits de datos, tramas(datos) -> [tramas],
+#             periodo entre inicios de trama o None, silencio entre tramas,
+#             validación de los datos)
+NEC = (9000, 4500), 560, 560, 1690
+PROTOCOLS = {
+    "nec": (38000, 32, lambda d: [pulse_distance(d, 32, *NEC)], None, 0,
+            nec_ok),
+    "samsung32": (38000, 32,
+                  lambda d: [pulse_distance(d, 32, (4500, 4500), 560, 560,
+                                            1690)], None, 0, nec_ok),
+    "sirc12": (40000, 12, lambda d: [sony(d, 12)] * 3, 45000, 0, None),
+    "kaseikyo": (37000, 48,
+                 lambda d: [pulse_distance(d, 48, (3456, 1728), 432, 432,
+                                           1296)], None, 0, kaseikyo_ok),
+    "rc5": (36000, 11, lambda d: [rc5(d)], None, 0, None),
+    "rc6": (36000, 16, lambda d: [rc6(d)], None, 0, None),
+    "sharp": (38000, 15,
+              lambda d: [pulse_distance(x, 15, (), 320, 680, 1680)
+                         for x in (d, d ^ 0x3FF)], None, 40000, None),
+    "rca": (56000, 24,
+            lambda d: [pulse_distance(d, 24, (4000, 4000), 500, 1000, 2000)],
+            None, 0, lambda d: complement_ok(d, 12, 1)),
+}
+
+
+def encode(protocol, data):
+    """Tiempos de un código: tramas unidas por su silencio, sin el final."""
+    _, bits, frames, period, gap, check = PROTOCOLS[protocol]
+    if data >> bits or (check and not check(data)):
+        raise ValueError(f"{protocol} 0x{data:X}: datos no válidos")
+    out = []
+    for frame in frames(data):
+        if out:
+            out.append(period - sum(previous) if period else gap)
+        out += frame
+        previous = frame
+    return out
+
+
+def hex_data(protocol, data):
+    return f"0x{data:0{(PROTOCOLS[protocol][1] + 3) // 4}X}"
+
+
+def generate():
+    lines = [
+        "/**\n"
+        " * @file ir_codes.cpp\n"
+        " * @brief Base de códigos de apagado de TV (F8.1).\n"
+        " *\n"
+        " * GENERADO por tools/ir_codes.py: no editar a mano. Se cambia la\n"
+        " * lista CODES del script y se corre `./tools/ir_codes.py --all`.\n"
+        " */\n"
+        '#include "ir_codes.h"\n\n'
+        "namespace ir_codes {\n"
+        "namespace {\n\n"
+        "// clang-format off\n"
+    ]
+    entries = []
+    for i, (brand, protocol, data) in enumerate(CODES):
+        durations = encode(protocol, data)
+        lines.append(f"\n// {brand}: {protocol} {hex_data(protocol, data)}\n"
+                     f"const uint16_t CODE_{i}[] = {{\n")
+        for j in range(0, len(durations), 12):
+            row = ", ".join(str(d) for d in durations[j:j + 12])
+            lines.append(f"    {row},\n")
+        lines.append("};\n")
+        entries.append(f'    {{"{brand}", "{protocol}", '
+                       f"{PROTOCOLS[protocol][0]}, CODE_{i}, "
+                       f"{len(durations)}}},\n")
+    lines.append("\n// clang-format on\n\n} // namespace\n\n"
+                 "const Code CODES[] = {\n")
+    lines += entries
+    lines.append("};\n"
+                 "const size_t COUNT = sizeof(CODES) / sizeof(CODES[0]);\n\n"
+                 "} // namespace ir_codes\n")
+    return "".join(lines)
+
+
+def main(argv):
+    if argv == ["--all"]:
+        OUTPUT.write_text(generate(), encoding="utf-8")
+        print(f"{OUTPUT.relative_to(ROOT)}: {len(CODES)} códigos")
+    elif argv == ["--check"]:
+        if OUTPUT.read_text(encoding="utf-8") != generate():
+            print(f"{OUTPUT.relative_to(ROOT)} no está al día: corre "
+                  "./tools/ir_codes.py --all", file=sys.stderr)
+            return 1
+    elif not argv:
+        total = 0
+        for i, (brand, protocol, data) in enumerate(CODES):
+            d = encode(protocol, data)
+            total += sum(d)
+            print(f"{i:2} {brand:12} {protocol:10} {hex_data(protocol, data)} "
+                  f"{PROTOCOLS[protocol][0] // 1000} kHz n={len(d)} "
+                  f"{sum(d) / 1000:.1f} ms")
+        print(f"total {total / 1000:.1f} ms en el aire")
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
