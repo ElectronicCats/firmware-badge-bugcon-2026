@@ -78,8 +78,7 @@ firmware/
         ├── peripherals/
         │   ├── buttons.h/.cpp        6 botones con antirrebote y pulsación larga
         │   ├── leds.h/.cpp           6 × WS2812E-1313 vía RMT
-        │   ├── epaper.h/.cpp         Transporte SPI de la e-paper (SSD16xx)
-        │   ├── oled.h/.cpp           SSD1306 128×64 por I²C (pantalla de la UI en el DevKit; opcional en el SAO)
+        │   ├── epaper.h/.cpp         E-paper 1.54" 200×200 (SSD1681) por SPI: init, refresco completo y parcial sin bloquear, deep sleep tras cada refresco, duraciones
         │   ├── ir_receiver.h/.cpp    TSOP34436, captura de tiempos por ISR con filtro de glitches
         │   └── ir_transmitter.h/.cpp LED IR por RMT: portadora por hardware (36 kHz o la que se pida), no bloquea
         └── utils/
@@ -276,11 +275,10 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `acc game [s] [n] [mg]` | Modo juego del futbolito (100 Hz + *click* en Z por INT1) durante `s` segundos (30), leyendo golpe y X/Y/Z como la app; imprime cada golpe. PASS si hubo `n` golpes (0 = prueba de golpes falsos) y regresó a 10 Hz con INT1 de movimiento. `mg` = umbral (`cfg::futbolito::CLICK_THS_MG`) |
 | `acc tap` · `acc tap st` | Golpe simulado (lo entrega el siguiente `readClick()`, también durante `acc game`) · golpe eléctrico con el autotest del sensor (~380 mg en Z en el LIS3DH del DevKit: usar `mg` ≤ 368) |
 | `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
-| `oled [addr]` | SSD1306 128×64 (0x3C por omisión): init, pantalla completa y tablero; confirmar con A/B o `s`/`n` |
-| `gfx [rot] [inv]` | Escena de prueba del framebuffer en la SSD1306 (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
-| `qr <L\|M> <texto>` · `qr shot` | Código QR de `gfx/qr` en la SSD1306 (el texto admite espacios y UTF-8, hasta 271 B con L y 213 B con M); responde `QR <módulos> v<versión> ecc=<L\|M\|Q\|H> escala=<px> codificar=<µs> dibujar=<µs>`, la matriz en hex (una fila por línea, 1 = oscuro) y `OK` · captura de la SSD1306 en el formato de `ui shot` |
+| `gfx [rot] [inv]` | Escena de prueba del framebuffer en la e-paper (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
+| `qr <L\|M> <texto>` · `qr shot` | Código QR de `gfx/qr` en la e-paper (el texto admite espacios y UTF-8, hasta 271 B con L y 213 B con M); responde `QR <módulos> v<versión> ecc=<L\|M\|Q\|H> escala=<px> codificar=<µs> dibujar=<µs>`, la matriz en hex (una fila por línea, 1 = oscuro) y `OK` · captura de la e-paper en el formato de `ui shot` |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
-| `epd` | BUSY/RST, test pattern y duración del refresco |
+| `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = criterio de F2 (1000 parciales; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED. En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx` |
 | `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) |
@@ -320,16 +318,16 @@ hasta tener la respuesta.
 | Comando | Respuesta | Acción |
 |---|---|---|
 | `INFO` | `OK BB26 <fw> no=<dorsal> panel=<W>x<H> album=<k>/<N> slots=4 current=<slot\|-1> used=<bits>` | Estado; `used` = un `0`/`1` por slot, el 0 primero |
-| `UPLD <n>` + B bytes | `OK` | Guarda el slot n (0–3) y lo muestra; el payload debe llegar completo en 3 s |
-| `SHOW <n>` | `OK` | Muestra el slot n |
+| `UPLD <n>` + B bytes | `OK` · `OK slow=<ms>` | Guarda el slot n (0–3) y lo muestra; el payload debe llegar completo en 3 s |
+| `SHOW <n>` | `OK` · `OK slow=<ms>` | Muestra el slot n |
 | `READ <n>` | `OK <B>` + B bytes | Devuelve el slot n tal como se guardó |
-| `CLR` | `OK` | Pantalla en blanco; los slots no cambian |
+| `CLR` | `OK` · `OK slow=<ms>` | Pantalla en blanco; los slots no cambian |
 | `DBG` | `OK busy=<0\|1> float=<0\|1> postrst=<0\|1> panel=<0\|1>` | BUSY en reposo, BUSY flotante (sin panel), BUSY tras un reset y si la e-paper volvió a iniciar |
 | `NICK <texto>` | `OK` | Nickname de mi estampa (UTF-8; quita los espacios de los extremos y recorta a 16 B sin partir un carácter) |
 | `CARD` + 48 B | `OK` | Campos editables de mi estampa; el badge la firma |
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
 | `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
-| `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> ir=<n> apps=<app>:<ms>,…` | Energía (F4.7): tiempo en cada estado, sueños, refrescos de la e-paper, transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
+| `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> completo_ms=<ms> completo_max_ms=<ms> parcial_ms=<ms> parcial_max_ms=<ms> epd_timeouts=<n> ir=<n> apps=<app>:<ms>,…` | Energía (F4.7): tiempo en cada estado, sueños, refrescos de la e-paper con la duración del último y la más larga de cada tipo (salud del panel: ~1.5 s completo y ~0.64 s parcial en el DevKit), transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
 | `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción (F12.3); también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
 | `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
 | `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3 (F9.1), verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Sin vestidor, todas son `wrong`. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91-f94) |
@@ -342,16 +340,17 @@ agregan `badnick` (vacío, caracteres de control o UTF-8 mal formado),
 `badver`, `badteam`, `badpos`, `badstats` y `badhandle`. Con un error la
 estampa no cambia.
 
-- **Imagen:** B = `cfg::slots::BYTES` (122×250 → 4000 B mientras no se defina
-  el panel, D-03): 1 bpp, filas completas, MSB primero, 1 = blanco, del tamaño
-  `panel` de `INFO`, que es la pantalla tal como la ve la UI. Se guarda tal cual
-  en `slotN.bin` (registro atómico de `services/storage`) y la app `frame` la
-  dibuja 1:1; en la SSD1306 del DevKit, reducida conservando la proporción
-  (31×64, cada píxel negro si lo es la mayoría de su bloque). B = atrás.
+- **Imagen:** B = `cfg::slots::BYTES` (200×200 → 5000 B, como el keychain):
+  1 bpp, filas completas, MSB primero, 1 = blanco, del tamaño `panel` de
+  `INFO`, que es la pantalla tal como la ve la UI. Se guarda tal cual en
+  `slotN.bin` (registro atómico de `services/storage`) y la app `frame` la
+  dibuja 1:1. B = atrás.
 - **Sin bloquear:** el payload se lee por partes en cada vuelta del loop y la
   imagen se muestra con el evento `ImageShowRequested`; el `OK` no espera al
-  refresco, así que todavía no lleva el `slow=<ms>` del keychain (llega con la
-  e-paper, F2.1). La cola RX del USB (`cfg::sys::SERIAL_RX_BUFFER`) cabe un
+  refresco. Como el keychain, `UPLD`, `SHOW` y `CLR` responden `OK slow=<ms>`
+  si el **último** refresco de la e-paper pasó de `EPD_REFRESH_MAX_MS`
+  (4000 ms) o llegó al timeout: con BUSY o RES# mal todos tardan, así que el
+  configurador lo avisa desde la primera imagen. La cola RX del USB (`cfg::sys::SERIAL_RX_BUFFER`) cabe un
   payload completo: el HWCDC descarta lo que no cabe.
 - **Mi estampa (F5.7):** `CARD` lleva los bytes 0–47 de la estampa v1
   (`card::Card`, §3.2 del plan) con los textos rellenos de NUL. Se toman
@@ -919,16 +918,21 @@ Todas las funciones son opcionales.
   esperando a que llegue: lo usará `services/power` (F4) antes de dormir; hoy
   lo usa `pwr light|deep`.
 - **Dibujo:** las apps llaman a `invalidate()` cuando cambia su estado y
-  `update()` dibuja y envía el cuadro sin bloquear (en la OLED, una página de
-  128 B por vuelta del loop). Las apps dibujan como en la e-paper (negro sobre
-  blanco); el framebuffer de la OLED invierte al dibujar. Medido en DevKit:
-  dibujo ≤ 1.1 ms, cuadro completo en la OLED ≈ 41 ms.
+  `update()` dibuja (≤ 1.1 ms) y envía el cuadro a la e-paper sin bloquear:
+  parcial dentro de las apps, completo al llegar al gafete o con
+  `invalidate(true)`. Mientras la pantalla refresca, `idle()` es falso y el
+  siguiente cuadro espera.
 - **Barra de estado:** hora (`--:--` hasta fijarla), "IR" con el puerto activo
   (lo pone `apps/ir_share`) y pila con la batería estimada (sin icono si se
   desconoce). Hasta que existan `services/power` y `clock`, la batería y la
   hora se fijan con `ui bat|time`.
-- **Pantalla:** la SSD1306 de `cfg::oled` (DevKit o SAO). Si no hay, la UI
-  sigue sin pantalla (botones y LEDs). La e-paper se conecta aquí en F2.1.
+- **Pantalla:** la e-paper SSD1681 de 200×200 (`peripherals/epaper`, el módulo
+  WeAct en el DevKit con los pines de J4). Medido en el DevKit: completo
+  1.52 s, parcial 0.64 s (≈ 96 ms de encendido + 457 ms de forma de onda
+  + 141 ms de apagado según GxEPD2), + ~26 ms de despertar el panel (duerme
+  tras cada refresco, F4.4). Un completo cada `cfg::epaper::PARTIALS_PER_FULL`
+  (20) parciales limpia los fantasmas. Si no hay panel, la UI sigue sin
+  pantalla (botones y LEDs).
 - **Gafete** (`apps/home`, la raíz): pantalla completa sin barra de estado
   (no muestra nada que caduque, como la hora). Franja negra con la selección
   (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
@@ -1216,9 +1220,8 @@ Afectan directamente al firmware (detalle en §12 del documento de conexiones):
 - **LIS2DH:** SDO/SA0 y CS están sin conectar. El driver detecta la dirección
   (0x19 o 0x18) en tiempo de ejecución; si CS queda flotando, el modo I²C puede
   no habilitarse.
-- **E-paper:** el modelo del panel no está en el esquema. `WIDTH`, `HEIGHT`,
-  `BUSY_ACTIVE_LEVEL` y la secuencia de inicialización están marcados como
-  `VERIFICAR` / `TODO(panel)`.
+- **E-paper:** SSD1681 de 200×200 (D-03), validado en el DevKit con el módulo
+  WeAct (mismo panel). Falta repetir `epd 1007` en la PCB (F1.2).
 - **Botones:** sin pull-up externo; `buttons::init()` habilita los internos.
 - **IR TX:** ~6 mA por R12 = 330 Ω; alcance corto.
 - **IR RX:** los tiempos de símbolo BugBeam (`cfg::ir::BEAM_*`) y el filtro de
