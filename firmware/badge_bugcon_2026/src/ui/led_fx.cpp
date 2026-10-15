@@ -35,8 +35,9 @@ static_assert(sizeof(METER_COLORS) / sizeof(METER_COLORS[0]) == N,
               "un color por LED");
 constexpr Color TRICOLOR[] = {GREEN, WHITE, RED};
 
-constexpr const char *NAMES[] = {"off",  "wave", "radar", "goal",  "error",
-                                 "load", "tap",  "meter", "morse", "fill"};
+constexpr const char *NAMES[] = {"off",   "wave", "radar", "goal",
+                                 "error", "load", "tap",   "meter",
+                                 "morse", "fill", "rods"};
 static_assert(sizeof(NAMES) / sizeof(NAMES[0]) ==
                   static_cast<size_t>(Effect::Count),
               "un nombre por efecto");
@@ -53,6 +54,7 @@ constexpr uint32_t ERROR_BLINK_MS = 150;
 constexpr uint32_t ERROR_BLINKS = 3;
 constexpr uint32_t LOADING_PERIOD_MS = 1500;
 constexpr uint32_t TAP_MS = 200;
+constexpr uint32_t KICK_FLASH_MS = 120; // Barras en blanco al patear
 
 Effect effect = Effect::None;
 uint32_t startedAt = 0;
@@ -62,6 +64,8 @@ Color tapColor = WHITE;
 uint8_t meterLevel = 0;
 const char *morseText = "";
 Color fillColor = WHITE;
+uint8_t rodsPosition = 0;
+bool rodsKick = false;
 
 // Morse internacional de A a Z: '.' = punto, '-' = raya.
 constexpr const char *MORSE[26] = {
@@ -196,6 +200,12 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
       pixel = fillColor;
     }
     return true;
+  case Effect::Rods: {
+    const Color color = rodsKick && t < KICK_FLASH_MS ? WHITE : GREEN;
+    out[rodsPosition] = color;
+    out[rodsPosition + 1] = color;
+    return true;
+  }
   default:
     return false;
   }
@@ -262,6 +272,17 @@ uint32_t morse(const char *text) {
 void fill(Color color) {
   fillColor = color;
   play(Effect::Fill);
+}
+
+void rods(uint8_t position, bool kick) {
+  if (effect != Effect::Rods || kick) {
+    effect = Effect::Rods;
+    startedAt = millis();
+    rodsKick = kick;
+    dirty = true;
+  }
+  rodsPosition = min<uint8_t>(position, N - 2);
+  update(); // Solo envía si el cuadro cambió
 }
 
 void stop() {

@@ -38,6 +38,7 @@ enum class Effect : uint8_t {
   Meter,   // Medidor de potencia de los juegos (fijo hasta stop(); ver meter())
   Morse,   // Un texto en Morse con los 6 LEDs en blanco (una vez; ver morse())
   Fill,    // Los 6 LEDs de un color fijo (hasta stop(); ver fill())
+  Rods,    // Futbolito: 2 LEDs = posición de tus barras (hasta stop(); rods())
   Count
 };
 
@@ -77,6 +78,15 @@ uint32_t morse(const char *text);
  * arrancar, blanco).
  */
 void fill(leds::Color color);
+
+/**
+ * Barras del futbolito (F7.11): dos LEDs verdes adyacentes, del par de la
+ * izquierda (position 0) al de la derecha (COUNT - 2); `kick` los pone en
+ * blanco un instante. Como meter(): el juego lo llama en cada lectura y el
+ * cuadro sale antes de regresar si cambió (< 30 ms). Queda hasta stop() u
+ * otro play().
+ */
+void rods(uint8_t position, bool kick = false);
 
 /** Detiene el efecto y apaga los LEDs. */
 void stop();
