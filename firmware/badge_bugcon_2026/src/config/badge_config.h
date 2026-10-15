@@ -336,8 +336,9 @@ constexpr uint32_t JOB_TIMEOUT_MS = 2000;
 constexpr uint8_t HTTP_MAX_SOCKETS = 3; // Los teléfonos abren varias
 // Búferes del driver (RNF-08): por omisión el AP toma ~110 KB de heap. Una
 // página de ~5 KB y 64 B de estampa no necesitan caudal: menos búferes
-// estáticos y sin AMPDU. VERIFICAR con teléfonos en F6.14 (si se pierden
-// paquetes, subir los búferes primero).
+// estáticos y sin AMPDU. Con un Galaxy S24+ y un iPhone la página carga y
+// guarda sin reintentos (F6.14); si otro teléfono pierde paquetes, subir los
+// búferes primero.
 constexpr int STATIC_RX_BUFFERS = 4;  // 2..25 (core: 8)
 constexpr int STATIC_TX_BUFFERS = 4;  // 1..64 (core: 8)
 constexpr int MGMT_SHORT_BUFFERS = 8; // 6..32 (core: 32)
