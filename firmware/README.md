@@ -791,6 +791,7 @@ provisionado).
 | Partido | Un tick por cuadro de la e-paper (`app_manager::idle()`, al menos `TICK_MS` = 800 ms). Inclinar (eje `TILT_AXIS`, signo `TILT_SIGN`) da el shift −2…+2 con `futbolito::tiltShift()`: ±1 a `TILT_DEADBAND_MG` (80), ±2 a + `TILT_STEP_MG` (120), se suelta `TILT_HYST_MG` (30) abajo; se toma al empezar cada tick e ignora `TAP_BLANK_MS` (150 ms) tras un golpe. Golpe (click del acelerómetro, F7.10) o A = patada en el tick siguiente. En modo botones Izq/Der mueven las barras un paso |
 | Pausa | Sin plano durante `LIFT_MS` (500 ms), solo en modo mesa: suelta `power::Hold::Game` y apaga los LEDs; de vuelta en la mesa 1 s, sigue con un cero nuevo (o A, con botones) |
 | Final | Ganaste/perdiste/empate, marcador, duración y golpes. A = otra |
+| Tutorial | Sale solo mientras no exista `futbolito.bin` (se crea al terminarlo o saltarlo; "Borrar datos" lo borra) y con Arriba en "Pon el badge sobre la mesa". 5 pantallas de reglas y 3 retos sobre la cancha con la CPU quieta: atrapar el balón 3 veces (Izq/Der), cruzar el tiro para vencer al portero que tapa el centro (A o golpe) y atajar un tiro que puede rebotar en la banda. B lo salta, Izq regresa en las pantallas de texto, A repite un reto fallido (con la pista en el título). Logs `tutorial`, `reto <n> balon=`, `reto <n> bien\|mal`, `tutorial terminado\|saltado en <n> de 8` |
 
 - **Dibujo:** columnas de 40 px y filas de 24 px; porterías punteadas, tus
   muñecos en negro y los de la CPU en blanco (`SPRITE_DOLL`/`_CPU`,
