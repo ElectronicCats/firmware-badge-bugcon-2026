@@ -530,6 +530,229 @@ int main() {
 """
 
 
+FUTBOLITO = r"""
+#include <stdio.h>
+#include "games/futbolito.h"
+
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { printf("FAIL %d %s\n", __LINE__, #x); \
+                                  ++failures; } } while (0)
+
+using namespace futbolito;
+
+static bool same(const Ball &a, const Ball &b) {
+  return a.row == b.row && a.col == b.col && a.dir == b.dir &&
+         a.drift == b.drift;
+}
+
+// Un partido con el balón y las barras puestos a mano (sin saque).
+static Match at(Ball b, int8_t player, int8_t cpu, uint64_t seed = 1) {
+  Match m;
+  m.start(seed);
+  m.ball = b;
+  m.shift[PLAYER] = player;
+  m.shift[CPU] = cpu;
+  return m;
+}
+
+// Columna en la que el balón llegará a la fila `row` si nadie lo toca (lo
+// que el jugador ve venir en la pantalla); la actual si va al otro lado.
+static int8_t predict(Ball b, int8_t row) {
+  if (b.dir == 0 || sign(row - b.row) != b.dir) return b.col;
+  while (b.row != row) roll(b);
+  return b.col;
+}
+
+// Jugadores simulados (F7.7). lag = ticks que ve tarde el balón (la e-paper
+// va un tick atrás); aim = pone el muñeco donde va a llegar el balón (si no,
+// donde lo ve); eager = patea en todos los ticks (si no, cuando ve el balón
+// en una barra suya).
+struct Profile { bool plays; int lag; bool aim; bool eager; };
+struct Tally { int won, lost, ticks, goals; };
+static Input decide(const Profile &p, const Ball &v, int8_t from) {
+  if (!p.plays) return {0, false};
+  const int8_t dir = v.dir != 0 ? v.dir : forward(rodAt(v.row)->side);
+  const Rod &rod = dir > 0 && v.row > ROD[PLAYER_FORWARDS].row
+                       ? ROD[PLAYER_KEEPER] : ROD[PLAYER_FORWARDS];
+  const int8_t col = p.aim ? predict({v.row, v.col, dir, v.drift}, rod.row)
+                           : v.col;
+  const Rod *here = rodAt(v.row);
+  const bool kick = p.eager || (here != nullptr && here->side == PLAYER);
+  return {reach(rod, col, from), kick};
+}
+static Tally series(Profile p, int n) {
+  Tally t = {0, 0, 0, 0};
+  for (int i = 0; i < n; ++i) {
+    Match m;
+    m.start(i * 2654435761u);
+    Ball seen[2] = {m.ball, m.ball};  // [0] = el de hace un tick
+    while (!m.over()) {
+      const Input in = decide(p, seen[p.lag > 0 ? 0 : 1], m.shift[PLAYER]);
+      seen[0] = seen[1];
+      m.step(in);
+      seen[1] = m.ball;
+    }
+    t.won += m.winner() == 0;
+    t.lost += m.winner() == 1;
+    t.ticks += m.ticks;
+    t.goals += m.goals[PLAYER] + m.goals[CPU];
+  }
+  return t;
+}
+
+int main() {
+  // Cancha de 7 filas: 0 portería CPU, 1 su portero, 2 tus delanteros,
+  // 3 centro, 4 delanteros CPU, 5 tu portero, 6 tu portería.
+  CHECK(ROWS == 7 && CENTER_ROW == 3 && ROD[PLAYER_KEEPER].row == 5);
+  // Barras: muñecos y a dónde llegan.
+  CHECK(dollColumn(ROD[PLAYER_KEEPER], 0, 0) == CENTER_COLUMN);
+  CHECK(covers(ROD[PLAYER_FORWARDS], 0, 0) && covers(ROD[PLAYER_FORWARDS], 0, 4)
+        && !covers(ROD[PLAYER_FORWARDS], 0, 1));
+  CHECK(covers(ROD[CPU_FORWARDS], 1, 1) && covers(ROD[CPU_FORWARDS], 1, 3));
+  for (int8_t c = 0; c < COLUMNS; ++c)
+    for (const Rod &r : ROD)
+      for (int8_t from = -MAX_SHIFT; from <= MAX_SHIFT; ++from) {
+        const int8_t s = reach(r, c, from);  // Toda columna se alcanza
+        CHECK(s >= -MAX_SHIFT && s <= MAX_SHIFT && covers(r, s, c));
+      }
+  CHECK(reach(ROD[PLAYER_FORWARDS], 2, 2) == 2);   // El más cercano
+  CHECK(reach(ROD[PLAYER_FORWARDS], 2, -1) == -2);
+  CHECK(rodAt(0) == nullptr && rodAt(3) == nullptr &&
+        rodAt(5) == &ROD[PLAYER_KEEPER]);
+
+  // Patada: sale hacia arriba con la deriva de la barra (shift +1 → +1).
+  Match m = at({5, 3, 1, 0}, 0, 0);
+  Step s = m.step({1, true});
+  CHECK(s.events == KICK && s.side == PLAYER);
+  CHECK(same(m.ball, {4, 4, -1, 1}) && m.shift[PLAYER] == 1);
+  // Bloqueo: sin patada lo frena un tick; luego rebote débil derecho...
+  m = at({5, 1, 1, -1}, -1, 0);
+  s = m.step({-1, false});
+  CHECK(s.events == BLOCK && s.side == PLAYER && same(m.ball, {5, 1, 0, 0}));
+  s = m.step({0, false});                          // (aunque se quite)
+  CHECK(s.events == 0 && same(m.ball, {4, 1, -1, 0}));
+  // ...o, frenado, se patea en el tick siguiente.
+  m = at({5, 1, 1, 0}, -1, 0);
+  CHECK(m.step({-1, false}).events == BLOCK);
+  s = m.step({-1, true});
+  CHECK(s.events == KICK && same(m.ball, {4, 0, -1, -1}));
+  // Patear sin el balón no hace nada; el muñeco que no está no frena: gol.
+  m = at({5, 0, 1, 0}, 0, 0);
+  s = m.step({0, true});
+  CHECK(s.events == GOAL && s.side == CPU && m.goals[CPU] == 1);
+  CHECK(m.ball.row == ROWS - 1);
+  s = m.step({2, true});                           // Saque de quien recibió
+  CHECK(s.events == KICKOFF && s.side == PLAYER && m.ball.row == CENTER_ROW &&
+        m.ball.col == CENTER_COLUMN && m.ball.dir == -1 && m.shift[PLAYER] == 0);
+  // El balón propio que va hacia adelante pasa entre los muñecos.
+  m = at({2, 2, -1, 0}, 0, 0);
+  CHECK(m.step({0, false}).events == 0 && same(m.ball, {1, 2, -1, 0}));
+  // Rebote en la banda (y la entrada se recorta a ±MAX_SHIFT).
+  m = at({3, 4, -1, 1}, 0, 0);
+  s = m.step({9, false});
+  CHECK(s.events == WALL && same(m.ball, {2, 3, -1, -1}) &&
+        m.shift[PLAYER] == MAX_SHIFT);
+  // Gol en la portería de la CPU, entrando desde la banda.
+  m = at({1, 0, -1, -1}, 0, 2);                    // Portero CPU en la col 4
+  s = m.step({0, false});
+  CHECK(s.events == (WALL | GOAL) && s.side == PLAYER && m.goals[PLAYER] == 1);
+  CHECK(m.ball.row == 0 && m.ball.col == 1);
+  CHECK(m.step({0, false}).events == KICKOFF && m.ball.dir == 1);
+
+  // CPU: con el balón en su muñeco patea ~KICK_PERCENT con deriva al azar;
+  // si no, lo frena.
+  int kicks = 0, blocks = 0, drifts[3] = {};
+  for (int n = 0; n < 2000; ++n) {
+    Match c = at({4, 2, -1, 0}, 0, 0, n);
+    const Step x = c.step({0, false});
+    CHECK(x.side == CPU);
+    kicks += (x.events & KICK) != 0;
+    blocks += x.events == BLOCK;
+    if (x.events & KICK) {
+      CHECK(c.ball.dir == 1 && c.ball.row == 5);
+      ++drifts[c.ball.drift + 1];
+    }
+  }
+  CHECK(kicks * 100 > 2000 * (KICK_PERCENT - 5) &&
+        kicks * 100 < 2000 * (KICK_PERCENT + 5) && kicks + blocks == 2000);
+  CHECK(drifts[0] > kicks / 5 && drifts[1] > kicks / 5 && drifts[2] > kicks / 5);
+  // Se acerca una columna al balón con ~REACT_PERCENT.
+  int moved = 0;
+  for (int n = 0; n < 1000; ++n) {
+    Match c = at({3, 0, -1, 0}, 0, 2, n);
+    c.step({0, false});
+    CHECK(c.shift[CPU] == 1 || c.shift[CPU] == 2);
+    moved += c.shift[CPU] == 1;
+  }
+  CHECK(moved > 10 * (REACT_PERCENT - 5) && moved < 10 * (REACT_PERCENT + 5));
+  // Barra que vigila: la que va a recibir el balón; el frenado sale hacia
+  // adelante de quien lo frenó.
+  CHECK(&Match::cpuTarget({3, 0, -1, 0}) == &ROD[CPU_KEEPER]);
+  CHECK(&Match::cpuTarget({3, 0, 1, 0}) == &ROD[CPU_FORWARDS]);
+  CHECK(&Match::cpuTarget({4, 0, -1, 0}) == &ROD[CPU_FORWARDS]);
+  CHECK(&Match::cpuTarget({2, 0, 0, 0}) == &ROD[CPU_KEEPER]);
+  CHECK(&Match::cpuTarget({1, 0, 0, 0}) == &ROD[CPU_FORWARDS]);
+
+  // Tiempo: termina en MAX_TICKS y luego step() no cambia nada.
+  Match t;
+  t.start(5);
+  int guard = 0;
+  while (!t.over() && ++guard < 1000) t.step({(int8_t)(guard % 5 - 2), false});
+  CHECK(t.over() && t.ticks <= MAX_TICKS);
+  const Ball before = t.ball;
+  CHECK(t.step({0, true}).events == 0 && same(t.ball, before));
+
+  // Determinista: misma semilla y mismas entradas, mismo partido; en
+  // cualquier partido todo queda dentro de la cancha.
+  game::Rng in(3);
+  int differ = 0;
+  for (int n = 0; n < 300; ++n) {
+    Match a, b, d;
+    a.start(n * 7919u);
+    b.start(n * 7919u);
+    d.start(n * 7919u + 1);
+    while (!a.over()) {
+      const Input x = {(int8_t)((int)in.below(5) - MAX_SHIFT), in.chance(50)};
+      const Step p = a.step(x), q = b.step(x);
+      d.step(x);
+      CHECK(p.events == q.events && p.side == q.side && same(a.ball, b.ball) &&
+            a.shift[CPU] == b.shift[CPU]);
+      differ += !same(a.ball, d.ball);
+      CHECK(a.ball.row >= 0 && a.ball.row < ROWS && a.ball.col >= 0 &&
+            a.ball.col < COLUMNS && a.ball.drift >= -1 && a.ball.drift <= 1 &&
+            a.ball.dir >= -1 && a.ball.dir <= 1);
+      CHECK(a.shift[CPU] >= -MAX_SHIFT && a.shift[CPU] <= MAX_SHIFT);
+      if (a.ball.dir == 0) CHECK(rodAt(a.ball.row) != nullptr);
+    }
+    CHECK(a.goals[0] <= GOALS_TO_WIN && a.goals[1] <= GOALS_TO_WIN);
+    CHECK(a.ticks <= MAX_TICKS && a.winner() == b.winner());
+  }
+  CHECK(differ > 0);
+
+  // Dificultad con jugadores simulados (x1000 de 2000 partidos).
+  const int N = 2000;
+  const Tally none = series({false, 0, false, false}, N);  // No toca nada
+  // Ve la pantalla un tick tarde, adivina la deriva y patea cuando ve el
+  // balón en su barra (ya frenado).
+  const Tally late = series({true, 1, true, false}, N);
+  const Tally best = series({true, 0, true, true}, N);    // Perfecto
+  printf("FUTBOLITO ganadas %d/%d/%d perdidas %d/%d/%d ticks %d/%d/%d\n",
+         none.won * 1000 / N, late.won * 1000 / N, best.won * 1000 / N,
+         none.lost * 1000 / N, late.lost * 1000 / N, best.lost * 1000 / N,
+         none.ticks / N, late.ticks / N, best.ticks / N);
+  CHECK(none.lost * 1000 / N >= 900);
+  CHECK(late.won * 1000 / N >= 400 && late.won * 1000 / N <= 600);
+  CHECK(best.won * 1000 / N >= 800);
+  // Partido medio ≤ 3 min: tick medido ~700 ms (refresco parcial) y ~1.5 s
+  // de más por gol (refresco completo del saque).
+  const Tally all[] = {none, late, best};
+  for (const Tally &x : all)
+    CHECK((x.ticks * 700LL + x.goals * 1500LL) / N <= 180000);
+  return failures == 0 ? 0 : 1;
+}
+"""
+
+
 def build_and_run(program):
     with tempfile.TemporaryDirectory() as tmp:
         source, exe = Path(tmp, "t.cpp"), Path(tmp, "t")
@@ -582,6 +805,14 @@ class PenaltyTest(unittest.TestCase):
 class CupTest(unittest.TestCase):
     def test_rules(self):
         run = build_and_run(CUP)
+        self.assertEqual(failures(run), [])
+        self.assertEqual(run.returncode, 0)
+
+
+@unittest.skipUnless(CXX, "sin compilador de C++")
+class FutbolitoTest(unittest.TestCase):
+    def test_rules(self):
+        run = build_and_run(FUTBOLITO)
         self.assertEqual(failures(run), [])
         self.assertEqual(run.returncode, 0)
 
