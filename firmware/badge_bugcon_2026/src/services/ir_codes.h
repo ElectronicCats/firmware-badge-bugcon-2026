@@ -16,12 +16,17 @@
 
 namespace ir_codes {
 
+// Bits de Code::regions: dónde se venden esas TVs (la app tvgone, F8.2).
+constexpr uint8_t AMERICA = 1;
+constexpr uint8_t EUROPE = 2;
+
 struct Code {
   const char *brand;    // Texto corto para la pantalla
   const char *protocol; // nec, samsung32, sirc12, rc5, rc6, kaseikyo…
   uint32_t carrierHz;
   const uint16_t *durations;
   uint16_t length;
+  uint8_t regions; // AMERICA | EUROPE
 };
 
 extern const Code CODES[];

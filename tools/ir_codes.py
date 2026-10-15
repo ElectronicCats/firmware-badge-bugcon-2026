@@ -18,6 +18,9 @@ Formato de CODES:
     bits de inicio y el toggle en 0), rc6 = 16 bits (dirección 8 + comando 8,
     modo 0, toggle 0), sharp = la primera trama de 15 bits (la segunda,
     invertida, la arma el script).
+  - regiones: dónde se venden esas TVs, A = América, E = Europa (la app
+    tvgone envía solo los de la región elegida, F8.2). Es lo que se sabe de
+    cada marca, sin medir: F8.5 lo corrige.
   El orden de la lista es el de envío (F8.3 lo ajusta por probabilidad).
   Se usan los códigos de encendido/apagado (toggle) más conocidos de cada
   marca; los marcados VERIFICAR no se han probado con una TV (F8.5).
@@ -38,18 +41,19 @@ OUTPUT = ROOT / "firmware/badge_bugcon_2026/src/services/ir_codes.cpp"
 FRAME_GAP_US = 10000  # cfg::ir::FRAME_GAP_US: el RX parte las tramas aquí
 
 CODES = [
-    ("Samsung", "samsung32", 0xE0E040BF),
-    ("LG/Vizio", "nec", 0x20DF10EF),
-    ("Roku TV", "nec", 0x57E3E817),  # TCL, Hisense, Sharp, Onn con Roku
-    ("Sony", "sirc12", 0xA90),
-    ("Hisense", "nec", 0x00FDB04F),  # VIDAA. VERIFICAR
-    ("Panasonic", "kaseikyo", 0x40040100BCBD),
-    ("Philips", "rc6", 0x000C),
-    ("Philips RC5", "rc5", 0x00C),
-    ("Toshiba", "nec", 0x02FD48B7),
-    ("Sharp", "sharp", 0x41A2),  # VERIFICAR
-    ("RCA", "rca", 0xF540AB),  # 56 kHz. VERIFICAR
+    ("Samsung", "samsung32", 0xE0E040BF, "AE"),
+    ("LG/Vizio", "nec", 0x20DF10EF, "AE"),
+    ("Roku TV", "nec", 0x57E3E817, "A"),  # TCL, Hisense, Sharp, Onn con Roku
+    ("Sony", "sirc12", 0xA90, "AE"),
+    ("Hisense", "nec", 0x00FDB04F, "AE"),  # VIDAA. VERIFICAR
+    ("Panasonic", "kaseikyo", 0x40040100BCBD, "AE"),
+    ("Philips", "rc6", 0x000C, "AE"),
+    ("Philips RC5", "rc5", 0x00C, "E"),  # Modelos viejos, sobre todo Europa
+    ("Toshiba", "nec", 0x02FD48B7, "AE"),
+    ("Sharp", "sharp", 0x41A2, "AE"),  # VERIFICAR
+    ("RCA", "rca", 0xF540AB, "A"),  # 56 kHz. VERIFICAR
 ]
+REGIONS = {"A": 1, "E": 2}  # ir_codes::AMERICA, ir_codes::EUROPE
 
 
 def pulse_distance(data, bits, header, mark, zero, one):
@@ -157,6 +161,10 @@ def hex_data(protocol, data):
     return f"0x{data:0{(PROTOCOLS[protocol][1] + 3) // 4}X}"
 
 
+def region_mask(regions):
+    return sum(REGIONS[r] for r in set(regions))
+
+
 def generate():
     lines = [
         "/**\n"
@@ -172,7 +180,7 @@ def generate():
         "// clang-format off\n"
     ]
     entries = []
-    for i, (brand, protocol, data) in enumerate(CODES):
+    for i, (brand, protocol, data, regions) in enumerate(CODES):
         durations = encode(protocol, data)
         lines.append(f"\n// {brand}: {protocol} {hex_data(protocol, data)}\n"
                      f"const uint16_t CODE_{i}[] = {{\n")
@@ -182,7 +190,7 @@ def generate():
         lines.append("};\n")
         entries.append(f'    {{"{brand}", "{protocol}", '
                        f"{PROTOCOLS[protocol][0]}, CODE_{i}, "
-                       f"{len(durations)}}},\n")
+                       f"{len(durations)}, {region_mask(regions)}}},\n")
     lines.append("\n// clang-format on\n\n} // namespace\n\n"
                  "const Code CODES[] = {\n")
     lines += entries
@@ -203,12 +211,12 @@ def main(argv):
             return 1
     elif not argv:
         total = 0
-        for i, (brand, protocol, data) in enumerate(CODES):
+        for i, (brand, protocol, data, regions) in enumerate(CODES):
             d = encode(protocol, data)
             total += sum(d)
             print(f"{i:2} {brand:12} {protocol:10} {hex_data(protocol, data)} "
-                  f"{PROTOCOLS[protocol][0] // 1000} kHz n={len(d)} "
-                  f"{sum(d) / 1000:.1f} ms")
+                  f"{PROTOCOLS[protocol][0] // 1000} kHz {regions:2} "
+                  f"n={len(d)} {sum(d) / 1000:.1f} ms")
         print(f"total {total / 1000:.1f} ms en el aire")
     else:
         print(__doc__, file=sys.stderr)

@@ -124,17 +124,17 @@ const uint16_t CODE_10[] = {
 } // namespace
 
 const Code CODES[] = {
-    {"Samsung", "samsung32", 38000, CODE_0, 67},
-    {"LG/Vizio", "nec", 38000, CODE_1, 67},
-    {"Roku TV", "nec", 38000, CODE_2, 67},
-    {"Sony", "sirc12", 40000, CODE_3, 77},
-    {"Hisense", "nec", 38000, CODE_4, 67},
-    {"Panasonic", "kaseikyo", 37000, CODE_5, 99},
-    {"Philips", "rc6", 36000, CODE_6, 41},
-    {"Philips RC5", "rc5", 36000, CODE_7, 23},
-    {"Toshiba", "nec", 38000, CODE_8, 67},
-    {"Sharp", "sharp", 38000, CODE_9, 63},
-    {"RCA", "rca", 56000, CODE_10, 51},
+    {"Samsung", "samsung32", 38000, CODE_0, 67, 3},
+    {"LG/Vizio", "nec", 38000, CODE_1, 67, 3},
+    {"Roku TV", "nec", 38000, CODE_2, 67, 1},
+    {"Sony", "sirc12", 40000, CODE_3, 77, 3},
+    {"Hisense", "nec", 38000, CODE_4, 67, 3},
+    {"Panasonic", "kaseikyo", 37000, CODE_5, 99, 3},
+    {"Philips", "rc6", 36000, CODE_6, 41, 3},
+    {"Philips RC5", "rc5", 36000, CODE_7, 23, 2},
+    {"Toshiba", "nec", 38000, CODE_8, 67, 3},
+    {"Sharp", "sharp", 38000, CODE_9, 63, 3},
+    {"RCA", "rca", 56000, CODE_10, 51, 1},
 };
 const size_t COUNT = sizeof(CODES) / sizeof(CODES[0]);
 

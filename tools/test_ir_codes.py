@@ -61,12 +61,13 @@ class IrCodesTest(unittest.TestCase):
                          "corre ./tools/ir_codes.py --all")
 
     def test_codes_decode_back(self):
-        for brand, protocol, data in m.CODES:
+        for brand, protocol, data, regions in m.CODES:
             with self.subTest(brand=brand):
                 d = m.encode(protocol, data)
                 self.assertEqual(len(d) % 2, 1, "debe terminar en marca")
                 self.assertTrue(all(0 < x <= 0xFFFF for x in d))
                 self.assertEqual(self.decode(protocol, d), data)
+                self.assertTrue(regions and set(regions) <= set(m.REGIONS))
 
     def decode(self, protocol, d):
         frames = split(d)
