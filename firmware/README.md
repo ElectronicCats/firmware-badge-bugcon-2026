@@ -1065,7 +1065,9 @@ Todas las funciones son opcionales.
   nombre DNS con la IP del AP (`services/captive_dns.h`) y redirige con 302
   las sondas de conectividad (`/generate_204`, `/hotspot-detect.html`…) a
   la página. La IP del AP es pública a propósito (`cfg::wifi::ADDRESS`):
-  con una privada, Android marca "sin Internet" sin mandar la sonda. Consola:
+  con una privada, Android marca "sin Internet" sin mandar la sonda. Probado
+  con un Galaxy S24+ (con y sin datos móviles) y un iPhone: los dos abren la
+  página solos al unirse y un segundo teléfono no entra (un cliente). Consola:
   `wifi dns <nombre> [tipo]` consulta ese DNS. A la derecha, SSID, contraseña, IP y el
   tiempo restante en pasos de 10 s (`cfg::wifi::COUNTDOWN_STEP_MS`: cada
   cambio es un refresco de la e-paper). Mientras el AP está encendido no
