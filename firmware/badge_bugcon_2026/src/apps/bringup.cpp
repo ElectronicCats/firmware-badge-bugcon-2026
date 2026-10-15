@@ -62,6 +62,7 @@ namespace bc = cfg::bringup;
 // FX es la demo de ui/led_fx (F2.7). IRLOOP, IRX e IRCAR son del enlace IR
 // (F3): lazo TX -> RX, intercambio completo contra el par virtual y portadora.
 // ALBUM es `album stress`/`album check` (cortes durante el alta, F5.8).
+// TAP es `acc game`: golpes del modo juego del acelerómetro (F7.10).
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
 enum Test : uint8_t {
   NONE,
@@ -80,11 +81,12 @@ enum Test : uint8_t {
   IRX,
   IRCAR,
   ALBUM,
+  TAP,
   PWR
 };
 constexpr const char *NAMES[] = {
     "-",    "btn", "led", "acc",    "i2c", "bus",   "epd",   "irrx", "irtx",
-    "part", "fs",  "fx",  "irloop", "irx", "ircar", "album", "pwr"};
+    "part", "fs",  "fx",  "irloop", "irx", "ircar", "album", "tap",  "pwr"};
 
 enum Result : uint8_t { NOT_RUN, PASS, FAIL };
 constexpr const char *RESULT_NAMES[] = {"--", "PASS", "FAIL"};
@@ -125,6 +127,14 @@ constexpr const char *HELP =
     "  acc               WHO_AM_I, |g| en reposo e INT1 al sacudir (5 s)\r\n"
     "  acc sim <x> <y> <z>  lectura simulada en mg para quien lee el\r\n"
     "                    acelerómetro (sin sensor); 'acc sim' la quita\r\n"
+    "  acc game [s] [n] [mg]  modo juego (100 Hz + click en Z) por s\r\n"
+    "                    segundos (30); PASS si hubo n golpes (0) y volvió "
+    "a\r\n"
+    "                    10 Hz con INT1. mg = umbral (cfg::futbolito)\r\n"
+    "  acc tap           simula un golpe (también durante 'acc game')\r\n"
+    "  acc tap st        golpe eléctrico con el autotest del sensor (~380 "
+    "mg\r\n"
+    "                    en Z, durante 'acc game'; usa mg <= 368)\r\n"
     "  i2c [addr]        escaneo del bus I2C; PASS si responde addr (sin "
     "addr:\r\n"
     "                    el LIS2DH)\r\n"
@@ -291,6 +301,8 @@ bool ledShowOk = true;
 bool accelStaticOk = false;
 int32_t gravityMg = 0;
 uint32_t motions = 0;
+uint32_t taps = 0;
+uint32_t tapsExpected = 0;
 
 // bus
 uint32_t busTarget = 0;
@@ -550,9 +562,12 @@ void startAccel() {
                             static_cast<float>(s.zMg) * s.zMg));
   accelStaticOk = configOk && readOk && gravityMg >= bc::GRAVITY_MIN_MG &&
                   gravityMg <= bc::GRAVITY_MAX_MG;
-  Serial.printf("  addr=0x%02X config=%s x=%d y=%d z=%d |g|=%ld mg\r\n",
-                accelerometer::address(), configOk ? "ok" : "MAL", s.xMg, s.yMg,
-                s.zMg, static_cast<long>(gravityMg));
+  Serial.printf("  addr=0x%02X modo=%s config=%s x=%d y=%d z=%d |g|=%ld mg\r\n",
+                accelerometer::address(),
+                accelerometer::gameMode() ? "juego(100Hz,click)"
+                                          : "normal(10Hz,INT1)",
+                configOk ? "ok" : "MAL", s.xMg, s.yMg, s.zMg,
+                static_cast<long>(gravityMg));
   motions = 0;
   Serial.printf("Sacude el badge (%lu s) para probar INT1\r\n",
                 static_cast<unsigned long>(bc::MOTION_TEST_MS / 1000));
@@ -563,6 +578,45 @@ void updateAccel() {
     finish(accelStaticOk && motions > 0, "addr=0x%02X |g|=%ld mg int1=%lu",
            accelerometer::address(), static_cast<long>(gravityMg),
            static_cast<unsigned long>(motions));
+  }
+}
+
+// --- acc game (tap) ----------------------------------------------------------
+// F7.10: golpes en la mesa (n = cuántos se dieron) o 0 al manipularlo. Al
+// terminar o con `stop`, de vuelta a 10 Hz con INT1.
+void startTap(uint32_t seconds, uint32_t expected, uint16_t thsMg) {
+  start(TAP, seconds * 1000);
+  taps = 0;
+  tapsExpected = expected;
+  if (!accelerometer::setGameMode(true, thsMg)) {
+    finish(false, "sin sensor o error de I2C");
+    return;
+  }
+  const bool configOk = accelerometer::verifyConfig();
+  Serial.printf("  config=%s; golpea la mesa %lu veces (%lu s)\r\n",
+                configOk ? "ok" : "MAL", static_cast<unsigned long>(expected),
+                static_cast<unsigned long>(seconds));
+}
+
+void finishTap() {
+  const bool restored =
+      accelerometer::setGameMode(false) && accelerometer::verifyConfig();
+  finish(restored && taps == tapsExpected,
+         "golpes=%lu esperados=%lu normal(10Hz,INT1)=%s",
+         static_cast<unsigned long>(taps),
+         static_cast<unsigned long>(tapsExpected), restored ? "ok" : "MAL");
+}
+
+void updateTap() {
+  accelerometer::Sample tilt; // Como la app: X/Y/Z junto con el golpe
+  accelerometer::read(tilt);
+  if (accelerometer::readClick()) {
+    ++taps;
+    Serial.printf("  golpe %lu t=%lu ms\r\n", static_cast<unsigned long>(taps),
+                  static_cast<unsigned long>(millis() - startedAt));
+  }
+  if (expired()) {
+    finishTap();
   }
 }
 
@@ -2741,6 +2795,8 @@ void stop() {
     active = NONE;
     Serial.printf("OK stress detenido en seq=%lu\r\n",
                   static_cast<unsigned long>(fsSeq));
+  } else if (active == TAP) {
+    finishTap();
   } else if (active == ALBUM) {
     active = NONE;
     app_manager::invalidate();
@@ -2788,6 +2844,17 @@ void handleLine(char *line) {
   }
   if (awaitingConfirm && (strcmp(cmd, "s") == 0 || strcmp(cmd, "n") == 0)) {
     finishVisual(true, cmd[0] == 's');
+    return;
+  }
+  if (strcmp(cmd, "acc") == 0 && argc == 3 && strcmp(argv[1], "tap") == 0 &&
+      strcmp(argv[2], "st") == 0) {
+    Serial.println(accelerometer::pulseSelfTest() ? "OK acc tap st"
+                                                  : "ERR fuera del modo juego");
+    return;
+  }
+  if (strcmp(cmd, "acc") == 0 && argc == 2 && strcmp(argv[1], "tap") == 0) {
+    accelerometer::simulateTap(); // Lo entrega el próximo readClick()
+    Serial.println("OK acc tap");
     return;
   }
   if (active != NONE) {
@@ -2858,8 +2925,14 @@ void handleLine(char *line) {
         static_cast<int16_t>(constrain(arg(4, 0), -2000L, 2000L))};
     accelerometer::simulate(argc == 5 ? &sample : nullptr);
     Serial.printf("OK acc sim %s\r\n", argc == 5 ? "on" : "off");
+  } else if (strcmp(cmd, "acc") == 0 && strcmp(argv[1], "game") == 0 &&
+             argc <= 5) {
+    startTap(constrain(arg(2, 30), 1L, 600L), max(arg(3, 0), 0L),
+             constrain(arg(4, 0), 0L, 2032L));
   } else if (strcmp(cmd, "acc") == 0) {
-    Serial.println("ERR uso: acc | acc sim [<x> <y> <z>]");
+    Serial.println(
+        "ERR uso: acc | acc sim [<x> <y> <z>] | acc game [s] [n] [mg] | "
+        "acc tap [st]");
   } else if (strcmp(cmd, "i2c") == 0) {
     runI2cScan(constrain(arg(1, 0), 0L, 0x7FL));
   } else if (strcmp(cmd, "gfx") == 0) {
@@ -2995,6 +3068,9 @@ void updateTest() {
     break;
   case ACC:
     updateAccel();
+    break;
+  case TAP:
+    updateTap();
     break;
   case BUS:
     updateBus();
