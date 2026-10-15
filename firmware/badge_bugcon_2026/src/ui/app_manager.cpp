@@ -204,6 +204,7 @@ bool init(const App *const *apps, size_t count) {
       event_bus::subscribe(EventType::ButtonReleased, onEvent) &&
       event_bus::subscribe(EventType::ButtonLongPress, onEvent) &&
       event_bus::subscribe(EventType::MotionDetected, onEvent) &&
+      event_bus::subscribe(EventType::Tap, onEvent) &&
       event_bus::subscribe(EventType::CardChanged, onCardChanged);
   push(*apps[0]);
   return subscribed;

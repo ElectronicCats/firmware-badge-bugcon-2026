@@ -8,7 +8,9 @@
  * nunca sale de la pila. Las apps se abren por nombre con open(), así que no
  * se incluyen entre sí.
  *
- * Eventos: los botones y el movimiento llegan solo a la app de arriba. Si su
+ * Eventos: los botones, el movimiento y los golpes del modo juego (Tap,
+ * F7.10) llegan solo a la app de arriba; el movimiento no cuenta como
+ * actividad para IDLE_ROOT_MS. Si su
  * onEvent() regresa false, se aplica lo de siempre: B = atrás y B sostenido =
  * regresar a la raíz. CardChanged (mi estampa cambió por USB o la consola)
  * redibuja la pantalla.

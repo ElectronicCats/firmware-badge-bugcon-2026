@@ -12,9 +12,9 @@
  *          botón); en light sleep despierta por D+ (IO20): el host reinicia
  *          el bus y, si nadie contesta, deja de enumerarlo.
  *   ACTIVO hubo entrada en los últimos cfg::power::ACTIVE_MS, o alguien pidió
- *          holdAwake(). Entrada = botón, movimiento (INT1) o trama IR.
- *   REPOSO ACTIVE_MS sin entrada. Cualquier entrada → ACTIVO.
- *   SUEÑO  IDLE_TO_SLEEP_MS en REPOSO. Cualquier entrada → ACTIVO.
+ *          holdAwake(). Entrada = botón, movimiento (INT1), golpe (Tap) o trama
+ * IR. REPOSO ACTIVE_MS sin entrada. Cualquier entrada → ACTIVO. SUEÑO
+ * IDLE_TO_SLEEP_MS en REPOSO. Cualquier entrada → ACTIVO.
  *
  * Lo que hace el badge en cada estado: en REPOSO, light sleep (F4.2,
  * lightSleep()); en SUEÑO, deep sleep (F4.3, deepSleep()).
@@ -58,6 +58,7 @@ enum class Hold : uint8_t {
   Wifi, // SoftAP de configuración encendido (F6.11)
   Ir,   // Búsqueda o intercambio IR en curso (F3)
   Qa,   // App qa o badge dorado (F12.3)
+  Game, // Partido de futbolito sin pausa: inclinar no genera eventos (F7.10)
   Count
 };
 

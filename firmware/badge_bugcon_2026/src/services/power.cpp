@@ -33,7 +33,7 @@ constexpr const char *STATE_NAMES[] = {"ACTIVO", "REPOSO", "SUENO", "USB"};
 static_assert(sizeof(STATE_NAMES) / sizeof(STATE_NAMES[0]) ==
                   static_cast<size_t>(State::Count),
               "un nombre por estado");
-constexpr const char *HOLD_NAMES[] = {"wifi", "ir", "qa"};
+constexpr const char *HOLD_NAMES[] = {"wifi", "ir", "qa", "game"};
 static_assert(sizeof(HOLD_NAMES) / sizeof(HOLD_NAMES[0]) ==
                   static_cast<size_t>(Hold::Count),
               "un nombre por hold");
@@ -256,6 +256,7 @@ bool init() {
   return event_bus::subscribe(EventType::ButtonPressed, onInput) &&
          event_bus::subscribe(EventType::ButtonReleased, onInput) &&
          event_bus::subscribe(EventType::MotionDetected, onInput) &&
+         event_bus::subscribe(EventType::Tap, onInput) &&
          event_bus::subscribe(EventType::IrFrameReceived, onInput);
 }
 
@@ -398,6 +399,9 @@ bool deepSleep() {
 
 void deepSleepNow(uint32_t timerMs) {
   LOG_I(TAG, "deep sleep");
+  if (accelerometer::gameMode()) {
+    accelerometer::setGameMode(false); // 10 Hz y INT1 para despertar
+  }
   leds::clear();
   leds::show();
   epaper::sleep();
