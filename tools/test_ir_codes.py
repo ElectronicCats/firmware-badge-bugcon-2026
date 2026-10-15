@@ -15,20 +15,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ir_codes as m  # noqa: E402
 
 
+GAP_US = 5000  # Más que cualquier espacio dentro de una trama (4.5 ms)
+
+
 def near(value, target):
     return abs(value - target) <= target * 0.1
 
 
 def split(durations):
-    """Tramas como las ve el RX: se parten en los silencios largos."""
-    frames, frame = [], []
+    """Tramas y los silencios entre ellas. Parte en GAP_US (no en el
+    FRAME_GAP_US del RX) para separar también las repeticiones de RCA."""
+    frames, silences, frame = [], [], []
     for i, d in enumerate(durations):
-        if i % 2 and d >= m.FRAME_GAP_US:
+        if i % 2 and d >= GAP_US:
             frames.append(frame)
+            silences.append(d)
             frame = []
         else:
             frame.append(d)
-    return frames + [frame]
+    return frames + [frame], silences
 
 
 def read_spaces(frame, header, zero, one):
@@ -70,7 +75,19 @@ class IrCodesTest(unittest.TestCase):
                 self.assertTrue(regions and set(regions) <= set(m.REGIONS))
 
     def decode(self, protocol, d):
-        frames = split(d)
+        _, _, _, period, gap, _ = m.PROTOCOLS[protocol]
+        frames, silences = split(d)
+        for frame, silence in zip(frames, silences):  # Periodo recortado
+            self.assertEqual(silence, min(period - sum(frame) if period
+                                          else gap, m.MAX_SILENCE_US))
+        # Pulsación y repeticiones (F8.3): NEC con su código de repetición,
+        # Sony con una trama más, los demás con la pulsación completa.
+        press = {"sirc12": 3, "sharp": 2}.get(protocol, 1)
+        unit = 1 if protocol == "sirc12" else press
+        self.assertEqual(len(frames), press + unit * m.REPEATS)
+        repeats, frames = frames[press:], frames[:press]
+        self.assertEqual(repeats, ([m.NEC_REPEAT] if protocol == "nec"
+                                   else frames[:unit]) * m.REPEATS)
         if protocol in ("nec", "samsung32", "kaseikyo", "rca"):
             header = {"nec": (9000, 4500), "samsung32": (4500, 4500),
                       "kaseikyo": (3456, 1728), "rca": (4000, 4000)}[protocol]
@@ -85,8 +102,6 @@ class IrCodesTest(unittest.TestCase):
             self.assertEqual(second, first ^ 0x3FF)  # Comando invertido
             return first
         if protocol == "sirc12":
-            self.assertEqual(len(frames), 3)  # Sony pide tres
-            self.assertEqual(sum(d[:len(frames[0]) + 1]), 45000)  # Periodo
             values = set()
             for f in frames:
                 bits = [near(mark, 1200) for mark in f[2::2]]
