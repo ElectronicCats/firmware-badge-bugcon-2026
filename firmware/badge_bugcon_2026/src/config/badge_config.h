@@ -116,7 +116,7 @@ constexpr uint8_t PARTIALS_PER_FULL = 20;
 namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
-constexpr size_t MAX_APPS = 19;   // APPS[] del .ino (tiempo por app, F4.7)
+constexpr size_t MAX_APPS = 20;   // APPS[] del .ino (tiempo por app, F4.7)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -533,6 +533,16 @@ constexpr int16_t SHAKE_MG = 1500;
 constexpr uint8_t SHAKE_HITS = 3;
 constexpr uint32_t SHAKE_GAP_MS = 500; // Más tiempo sin lectura: se rearma
 } // namespace lights
+
+// ---------------------------------------------------------------------------
+// TV-Gone (F8.2, apps/tvgone)
+// ---------------------------------------------------------------------------
+namespace tvgone {
+// Silencio entre el fin de un código y el siguiente, para que la TV cierre la
+// trama antes de ver otra (el TV-B-Gone original deja ~200 ms). VERIFICAR en
+// F8.5 con TVs reales: menos acorta la secuencia.
+constexpr uint32_t CODE_GAP_MS = 200;
+} // namespace tvgone
 
 // ---------------------------------------------------------------------------
 // App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y

@@ -34,6 +34,9 @@
  *  - Juegos (F7): apps/games es la lista; apps/penalty, penales contra la CPU
  *    (F7.2), y apps/cup, Copa BugCon con la plantilla del álbum (F7.4), sobre
  *    el motor y las reglas de src/games/.
+ *  - TV-Gone (apps/tvgone, F8.2): Infrarrojo > TV-Gone manda los códigos de
+ *    apagado de services/ir_codes de la región elegida, con aviso de uso
+ *    responsable la primera vez.
  *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
  *    los datos (además, mi estampa), con confirmación.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
@@ -70,6 +73,7 @@
 #include "src/apps/penalty.h"
 #include "src/apps/qa.h"
 #include "src/apps/settings.h"
+#include "src/apps/tvgone.h"
 #include "src/apps/wifi_setup.h"
 #include "src/config/badge_config.h"
 #include "src/core/event_bus.h"
@@ -139,7 +143,7 @@ const app_manager::App *const APPS[] = {
     &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE,  &about::APP,
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,   &qa::APP,
     &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
-    &games::APP,     &cup_app::APP,    &futbolito_app::APP,
+    &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");

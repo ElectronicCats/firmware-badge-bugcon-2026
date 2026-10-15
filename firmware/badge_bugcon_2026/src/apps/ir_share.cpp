@@ -54,7 +54,13 @@ void drawLines(gfx::Framebuffer &fb, const Area &area, const char *first,
 }
 
 // --- Menú Infrarrojo ---------------------------------------------------------
-enum Item : uint8_t { ITEM_SEND, ITEM_RECEIVE, ITEM_PORT, ITEM_COUNT };
+enum Item : uint8_t {
+  ITEM_SEND,
+  ITEM_RECEIVE,
+  ITEM_PORT,
+  ITEM_TVGONE,
+  ITEM_COUNT
+};
 uint8_t selected = 0;
 
 const char *itemText(uint8_t item) {
@@ -63,6 +69,8 @@ const char *itemText(uint8_t item) {
     return "Enviar mi estampa";
   case ITEM_RECEIVE:
     return "Recibir";
+  case ITEM_TVGONE:
+    return "TV-Gone";
   default:
     return ir_link::portActive() ? "Desactivar puerto" : "Activar puerto";
   }
@@ -98,6 +106,8 @@ bool onMenuEvent(const Event &event) {
       app_manager::push(SEND);
     } else if (selected == ITEM_RECEIVE) {
       app_manager::push(RECEIVE);
+    } else if (selected == ITEM_TVGONE) {
+      app_manager::open("tvgone"); // apps/tvgone (F8.2)
     } else {
       ir_link::setPort(!ir_link::portActive());
     }
