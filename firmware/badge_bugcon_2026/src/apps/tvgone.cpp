@@ -238,7 +238,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "TV-Gone");
   const bool running = phase == Phase::Run;
   body = theme::drawSoftkeys(fb, body,
-                             running                  ? nullptr
+                             running                ? nullptr
                              : phase == Phase::Done ? "Repetir"
                                                     : "Iniciar",
                              running ? "Cancelar" : "Atrás");
