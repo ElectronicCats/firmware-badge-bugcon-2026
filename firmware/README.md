@@ -125,6 +125,7 @@ falta instanciar objetos):
 | `ButtonReleased`     | buttons           | `buttons::Id`  | ms presionado             |
 | `ButtonLongPress`    | buttons           | `buttons::Id`  | ms presionado             |
 | `MotionDetected`     | accelerometer ISR | 0              | 0                         |
+| `Tap`                | `accelerometer::readClick()` (modo juego) | 0 | `CLICK_SRC`        |
 | `IrFrameReceived`    | ir_receiver       | 0              | duraciones capturadas     |
 | `IrTxDone`           | ir_transmitter    | 0              | ms en el aire             |
 | `IrLinkChanged`      | ir_link           | `ir_session::State` | `ir_session::Result` si terminó un intercambio, 0 si no |
@@ -271,6 +272,8 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `fx` · `fx <efecto> [brillo]` · `fx off` · `fx stat` | Demo de `led_fx` con confirmación visual · efecto en segundo plano (`wave`, `radar`, `goal`, `error`, `load`, `fill`) · apagar · brillo, mA estimados, peor `update()` y color del LED 0 (`led0=rrggbb`, antes del brillo) |
 | `acc` | WHO_AM_I, \|g\| en reposo e INT1 al sacudir |
 | `acc sim <x> <y> <z>` · `acc sim` | Lectura simulada en mg para quien lee el acelerómetro (`accelerometer::read()`; el DevKit no tiene LIS2DH) · volver al sensor |
+| `acc game [s] [n] [mg]` | Modo juego del futbolito (100 Hz + *click* en Z por INT1) durante `s` segundos (30), leyendo golpe y X/Y/Z como la app; imprime cada golpe. PASS si hubo `n` golpes (0 = prueba de golpes falsos) y regresó a 10 Hz con INT1 de movimiento. `mg` = umbral (`cfg::futbolito::CLICK_THS_MG`) |
+| `acc tap` · `acc tap st` | Golpe simulado (lo entrega el siguiente `readClick()`, también durante `acc game`) · golpe eléctrico con el autotest del sensor (~380 mg en Z en el LIS3DH del DevKit: usar `mg` ≤ 368) |
 | `i2c [addr]` | Escaneo del bus I²C; PASS si responde `addr` (sin `addr`, el LIS2DH) |
 | `oled [addr]` | SSD1306 128×64 (0x3C por omisión): init, pantalla completa y tablero; confirmar con A/B o `s`/`n` |
 | `gfx [rot] [inv]` | Escena de prueba del framebuffer en la SSD1306 (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
