@@ -43,6 +43,7 @@
 #include "../services/identity.h"
 #include "../services/ir_codes.h"
 #include "../services/ir_link.h"
+#include "../services/ir_protocol.h"
 #include "../services/power.h"
 #include "../services/secrets.h"
 #include "../services/specials.h"
@@ -56,6 +57,7 @@
 #include "cup.h"
 #include "futbolito.h"
 #include "penalty.h"
+#include "remote.h"
 
 namespace bringup {
 namespace {
@@ -190,6 +192,8 @@ constexpr const char *HELP =
     "  ir tv [i]         lista los códigos de TV / envía el i con su "
     "portadora\r\n"
     "                    y mide su ciclo de trabajo (50 %)\r\n"
+    "  ir remote [i]     botones del control remoto (F8.4) / tiempos del i\r\n"
+    "  ir replay <i>     repite el botón i (lo mismo que A en la app)\r\n"
     "  ir timing [lm ls m s0 s1] tiempos de símbolo en us (F3.2); sin\r\n"
     "                    números vuelve a los de badge_config.h\r\n"
     "  part              tabla de particiones, uso de NVS y de LittleFS\r\n"
@@ -1576,6 +1580,25 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
                     static_cast<unsigned long>(code.carrierHz), code.length,
                     static_cast<unsigned long>(airUs / 1000));
     }
+  } else if (strcmp(mode, "remote") == 0 && argc <= 3) {
+    // REMOTE <i> <protocolo> <Hz> n=<tiempos> (n=0 = vacío); con i, RAW.
+    // El búfer de irloop: `ir` no corre con una prueba en curso.
+    static_assert(ir_frame::MAX_DURATIONS >= cfg::remote::MAX_DURATIONS, "");
+    uint16_t *d = irExpectedDurations;
+    for (long i = argc == 3 ? numbers[2] : 0;
+         i < (argc == 3 ? numbers[2] + 1 : cfg::remote::BUTTONS); ++i) {
+      const size_t n = i >= 0 && i < 256 ? remote::load(i, d) : 0;
+      const ir_protocol::Protocol &p = ir_protocol::recognize(d, n);
+      Serial.printf("REMOTE %ld %s %luHz n=%u\r\n", i, n ? p.name : "-",
+                    static_cast<unsigned long>(n ? p.carrierHz : 0),
+                    static_cast<unsigned>(n));
+      if (argc == 3) {
+        Serial.printf("RAW %u", static_cast<unsigned>(n));
+        printDurations(d, n, n);
+      }
+    }
+  } else if (strcmp(mode, "replay") == 0 && argc == 3) {
+    ok = numbers[2] >= 0 && numbers[2] < 256 && remote::send(numbers[2]);
   } else if (strcmp(mode, "tv") == 0 && argc == 3) {
     const ir_codes::Code *code =
         numbers[2] >= 0 && static_cast<size_t>(numbers[2]) < ir_codes::COUNT
@@ -1590,7 +1613,8 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
     }
   } else {
     Serial.println("ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
-                   "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i]]");
+                   "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i] | "
+                   "remote [i] | replay <i>]");
     return;
   }
   Serial.println(ok ? "OK" : "ERR ocupado o valor no válido");
