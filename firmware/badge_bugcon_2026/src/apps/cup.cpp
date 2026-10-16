@@ -12,10 +12,13 @@
 #include <string.h>
 
 #include "../config/badge_config.h"
+#include "../core/event_bus.h"
 #include "../games/cup.h"
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
 #include "../services/card.h"
+#include "../services/identity.h"
+#include "../services/ir_link.h"
 #include "../services/storage.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
@@ -57,6 +60,7 @@ constexpr uint16_t FILE_VERSION = 1;
 constexpr uint8_t SEEN = 1;
 constexpr uint8_t PLAYED = 2;
 constexpr uint8_t TUTORIAL_ROW = cup::SQUAD;
+constexpr uint8_t IR_ROW = cup::SQUAD + 1; // "Copa por IR" (F7.5)
 
 enum class Kind : uint8_t { Text, Cycle, Quiz };
 struct Lesson {
@@ -98,7 +102,8 @@ using app_manager::Area;
 using buttons::Id;
 using gfx::Color;
 
-enum class Phase : uint8_t { Tutorial, Squad, Pick, Shown, Final };
+enum class Phase : uint8_t { Tutorial, Squad, IrMenu, IrConnect, Pick, Shown,
+                             Final };
 enum class Verdict : uint8_t { None, Wrong, Right };
 
 game::State<Phase> phase;
@@ -107,6 +112,13 @@ cup::Match match;
 cup::Play last = {};
 uint32_t nextSeed = 0;
 uint32_t startMs = 0; // Inicio del partido: dur= en el log (F7.7)
+
+// Copa por IR (F7.5): el partido en curso es contra otro badge, no la CPU.
+// mySide = cup_link::Session::mySide() (0 o 1, por dorsal) mientras dura;
+// 0 fijo en un partido contra la CPU (mi plantilla siempre en squad[0]).
+bool irMatch = false;
+uint8_t mySide = 0;
+uint8_t irChoice = 0; // IrMenu: 0 = Buscar, 1 = Esperar
 
 // Candidatos: mi estampa y las de asistente del álbum (índice de album::at),
 // de más a menos estadísticas. slot[] apunta a candidates[] o es BENCH.
@@ -252,16 +264,22 @@ void logSquad(uint8_t side) {
   }
 }
 
-void startMatch() {
-  const uint32_t seed = nextSeed != 0 ? nextSeed : esp_random();
-  nextSeed = 0;
-  startMs = millis();
+void markPlayed() {
   if (!played) {
     played = true;
     if (!storage::save(FILE_NAME, FILE_VERSION, &PLAYED, sizeof(PLAYED))) {
       LOG_W(TAG, "no se guardó %s", FILE_NAME);
     }
   }
+}
+
+void startMatch() {
+  irMatch = false;
+  mySide = 0; // Contra la CPU mi plantilla siempre es el lado 0
+  const uint32_t seed = nextSeed != 0 ? nextSeed : esp_random();
+  nextSeed = 0;
+  startMs = millis();
+  markPlayed();
   for (uint8_t i = 0; i < cup::SQUAD; ++i) {
     slotName(i, names[0][i]);
   }
@@ -283,6 +301,47 @@ void startMatch() {
   enter(Phase::Pick);
 }
 
+// Copa por IR (F7.5): mi plantilla y nombres para cup_link::Session::begin().
+// Deben vivir mientras dure la búsqueda o el intercambio (se copian al
+// resolver el lado): estado del módulo, no locales de la función.
+cup::Squad irMySquad = {};
+cup_link::Session::Names irMyNames = {};
+
+void beginIrSession() {
+  irMySquad = mySquad();
+  for (uint8_t i = 0; i < cup::SQUAD; ++i) {
+    char buf[NAME_BYTES]; // Con NUL (cup_app::NAME_BYTES, no cup_link::)
+    slotName(i, buf);
+    const size_t n = strnlen(buf, cup_link::NAME_BYTES);
+    memcpy(irMyNames[i], buf, n);
+    memset(irMyNames[i] + n, 0, cup_link::NAME_BYTES - n);
+  }
+  ir_link::cupBegin(identity::badgeNo(), irMySquad, irMyNames);
+}
+
+void startIrMatch() {
+  cup_link::Session &link = ir_link::cupSession();
+  led_fx::stop(); // El radar de la búsqueda
+  irMatch = true;
+  mySide = link.mySide();
+  startMs = millis();
+  markPlayed();
+  for (uint8_t side = 0; side < 2; ++side) {
+    for (uint8_t i = 0; i < cup::SQUAD; ++i) {
+      strlcpy(names[side][i], link.nameOf(side, i), NAME_BYTES);
+    }
+  }
+  match.start(link.squadOf(0), link.squadOf(1), link.seed());
+  tactic = cup::ATTACK;
+  LOG_I(TAG, "partido por ir semilla=%lu lado=%u rival=%u",
+        static_cast<unsigned long>(link.seed()), mySide, link.peerBadgeNo());
+  logSquad(0);
+  logSquad(1);
+  enter(Phase::Pick);
+}
+
+const char *opponentLabel() { return irMatch ? "Rival" : "CPU"; }
+
 const char *outcomeName(cup::Outcome o) {
   switch (o) {
   case cup::Outcome::Goal:
@@ -296,9 +355,11 @@ const char *outcomeName(cup::Outcome o) {
   }
 }
 
-void playTurn() {
-  const cup::Tactic cpu = match.cpuTactic();
-  last = match.play(static_cast<cup::Tactic>(tactic), cpu);
+// t0/t1 = táctica del lado 0 y del lado 1 (como match.squad[]): el que las
+// llama ya las puso en ese orden, sea la CPU (playTurn) o cup_link
+// (tick(), tras takePlay()).
+void resolvePlay(cup::Tactic t0, cup::Tactic t1) {
+  last = match.play(t0, t1);
   LOG_I(TAG,
         "jugada %u tu=%u cpu=%u balon=%u %s actor=%u rival=%u "
         "marcador=%u-%u",
@@ -306,27 +367,39 @@ void playTurn() {
         outcomeName(last.outcome), last.actor, last.rival, match.stats.goals[0],
         match.stats.goals[1]);
   if (last.outcome == cup::Outcome::Goal) {
-    led_fx::play(last.ball == 0 ? led_fx::Effect::Goal : led_fx::Effect::Error);
+    led_fx::play(last.ball == mySide ? led_fx::Effect::Goal
+                                     : led_fx::Effect::Error);
   }
   resultTimer.start(millis(), cfg::game::CUP_RESULT_MS);
   enter(Phase::Shown);
 }
 
+void playTurn() { // Contra la CPU
+  resolvePlay(static_cast<cup::Tactic>(tactic), match.cpuTactic());
+}
+
+void submitIrTactic() {
+  ir_link::cupSession().submitTactic(static_cast<cup::Tactic>(tactic),
+                                     millis());
+  app_manager::invalidate(); // "Esperando al rival..." en drawPick()
+}
+
 void finish() {
   const cup::Stats &s = match.stats;
   const int w = match.winner();
+  const uint8_t rivalSide = 1 - mySide;
   LOG_I(TAG,
         "fin %s %u-%u dur=%lus semilla=%lu posesion=%u-%u tiros=%u-%u "
         "atajadas=%u-%u cortadas=%u-%u",
-        w == 0   ? "ganado"
-        : w == 1 ? "perdido"
-                 : "empate",
+        w == static_cast<int>(mySide)      ? "ganado"
+        : w == static_cast<int>(rivalSide) ? "perdido"
+                                           : "empate",
         s.goals[0], s.goals[1],
         static_cast<unsigned long>((millis() - startMs) / 1000),
         static_cast<unsigned long>(match.seed()), s.ball[0], s.ball[1],
         s.shots[0], s.shots[1], s.saves[0], s.saves[1], s.blocks[0],
         s.blocks[1]);
-  if (w != 1) {
+  if (w != static_cast<int>(rivalSide)) {
     led_fx::play(led_fx::Effect::Goal);
   }
   enter(Phase::Final);
@@ -427,6 +500,7 @@ bool onTutorialEvent(Id id) {
 }
 
 void onEnter() {
+  irMatch = false;
   buildCandidates();
   autoSquad();
   selectedSlot = 0;
@@ -453,31 +527,79 @@ bool onEvent(const Event &event) {
     return onTutorialEvent(id);
   case Phase::Squad:
     if (vertical) {
-      constexpr uint8_t ROWS = TUTORIAL_ROW + 1;
+      constexpr uint8_t ROWS = IR_ROW + 1;
       selectedSlot = (selectedSlot + (id == Id::Up ? ROWS - 1 : 1)) % ROWS;
     } else if (id == Id::Left || id == Id::Right) {
-      if (selectedSlot == TUTORIAL_ROW) {
+      if (selectedSlot == TUTORIAL_ROW || selectedSlot == IR_ROW) {
         return true;
       }
       cycleSlot(id == Id::Left ? -1 : 1);
     } else if (id == Id::A) {
-      selectedSlot == TUTORIAL_ROW ? startTutorial() : startMatch();
+      if (selectedSlot == TUTORIAL_ROW) {
+        startTutorial();
+      } else if (selectedSlot == IR_ROW) {
+        irChoice = 0;
+        enter(Phase::IrMenu);
+      } else {
+        startMatch();
+      }
       return true;
     } else {
       return false;
     }
     app_manager::invalidate();
     return true;
+  case Phase::IrMenu:
+    if (vertical) {
+      irChoice = 1 - irChoice; // Solo hay 2: Buscar / Esperar
+      app_manager::invalidate();
+      return true;
+    }
+    if (id == Id::A) {
+      beginIrSession();
+      if (irChoice == 0) {
+        ir_link::cupSearch();
+      } else {
+        ir_link::cupSetListening(true);
+      }
+      enter(Phase::IrConnect);
+      return true;
+    }
+    if (id == Id::B) {
+      enter(Phase::Squad); // No llegó a buscar/escuchar: nada que cancelar
+      return true;
+    }
+    return false;
+  case Phase::IrConnect:
+    if (id == Id::B) {
+      ir_link::cupCancel();
+      ir_link::cupSetListening(false);
+      enter(Phase::Squad);
+    }
+    return true; // Ignora los demás botones mientras busca o intercambia
   case Phase::Pick:
     if (vertical) {
+      if (irMatch && !ir_link::cupSession().needTactic()) {
+        return true; // Ya sometí la mía: no se puede cambiar
+      }
       tactic = (tactic + (id == Id::Up ? cup::TACTIC_COUNT - 1 : 1)) %
                cup::TACTIC_COUNT;
       app_manager::invalidate();
       return true;
     }
     if (id == Id::A) {
-      playTurn();
+      if (irMatch) {
+        if (ir_link::cupSession().needTactic()) {
+          submitIrTactic();
+        }
+      } else {
+        playTurn();
+      }
       return true;
+    }
+    if (irMatch && id == Id::B) {
+      ir_link::cupCancel();
+      irMatch = false;
     }
     return false; // B abandona el partido
   case Phase::Shown:
@@ -488,6 +610,7 @@ bool onEvent(const Event &event) {
     return false;
   case Phase::Final:
     if (id == Id::A) {
+      irMatch = false;
       enter(Phase::Squad);
       return true;
     }
@@ -499,6 +622,36 @@ bool onEvent(const Event &event) {
 void tick() {
   if (phase.is(Phase::Shown) && resultTimer.fired(millis())) {
     afterShown();
+  }
+  const cup_link::Session &link = ir_link::cupSession();
+  if (irMatch && link.state() != cup_link::State::Exchanging &&
+      link.result() != cup_link::Result::Ok) {
+    // El rival se fue o cerró la Copa a media partida (Timeout/Cancelled):
+    // IrConnect muestra por qué y B regresa a la plantilla.
+    LOG_I(TAG, "partido por ir cortado (%s) en la jugada %u",
+          ir_session::resultName(link.result()), match.played);
+    irMatch = false;
+    led_fx::play(led_fx::Effect::Error);
+    enter(Phase::IrConnect);
+    return;
+  }
+  if (irMatch && phase.is(Phase::Pick)) {
+    // Esperando al rival, sin botones: que no se regrese sola al gafete
+    // (cfg::ui::IDLE_ROOT_MS), como wifi_setup mientras dura la búsqueda.
+    if (!link.needTactic()) {
+      app_manager::holdOpen();
+    }
+    cup::Tactic side0, side1;
+    if (ir_link::cupSession().takePlay(side0, side1, millis())) {
+      resolvePlay(side0, side1);
+    }
+  } else if (phase.is(Phase::IrConnect)) {
+    app_manager::holdOpen(); // Buscando/escuchando/intercambiando
+    // Plantillas y semilla listas: no hay evento propio (el intercambio
+    // termina con Result::Ok hasta la última jugada), así que se sondea.
+    if (link.state() == cup_link::State::Exchanging && link.ready()) {
+      startIrMatch();
+    }
   }
 }
 
@@ -521,15 +674,17 @@ Color listRow(gfx::Framebuffer &fb, const Area &body, int16_t y,
 
 Area scoreTitle(gfx::Framebuffer &fb, const Area &area) {
   char title[24];
-  snprintf(title, sizeof(title), "Tú %u - %u CPU", match.stats.goals[0],
-           match.stats.goals[1]);
+  snprintf(title, sizeof(title), "Tú %u - %u %s",
+           match.stats.goals[mySide], match.stats.goals[1 - mySide],
+           opponentLabel());
   return theme::drawTitle(fb, area, title);
 }
 
 void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Copa: plantilla");
   const bool help = selectedSlot == TUTORIAL_ROW;
-  body = theme::drawSoftkeys(fb, body, help ? "Ver" : "Jugar", "Atrás");
+  const bool ir = selectedSlot == IR_ROW;
+  body = theme::drawSoftkeys(fb, body, help || ir ? "Ver" : "Jugar", "Atrás");
   const int16_t row = theme::FONT.lineHeight;
   const int16_t right = body.x + body.w - 2;
   char text[40];
@@ -552,10 +707,15 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   if (played) {
     helpRow();
   }
+  fb.drawText(body.x + 2, y, "Copa por IR", theme::FONT,
+              listRow(fb, body, y, ir));
+  y += row;
 
   y += row / 2;
   if (help) {
     theme::drawCentered(fb, body, y + row / 2, "Tutorial con retos");
+  } else if (ir) {
+    theme::drawCentered(fb, body, y + row / 2, "Partido contra otro badge");
   } else {
     const cup::Player p = slotPlayer(selectedSlot);
     snprintf(text, sizeof(text), "Posición: %s",
@@ -599,7 +759,8 @@ void drawField(gfx::Framebuffer &fb, const Area &body) {
   const int16_t left = cx - pitch.w / 2;
   const int16_t labelY = cy - theme::FONT.lineHeight / 2;
   drawRight(fb, left - 5, labelY, "Tú");
-  fb.drawText(left + pitch.w + 5, labelY, "CPU", theme::FONT, Color::Black);
+  fb.drawText(left + pitch.w + 5, labelY, opponentLabel(), theme::FONT,
+              Color::Black);
   // Distancia desde el centro hacia la portería del que no tiene el balón.
   int16_t toward = 0;
   if (match.played > 0) {
@@ -618,13 +779,14 @@ void drawField(gfx::Framebuffer &fb, const Area &body) {
       break;
     }
   }
-  theme::drawSprite(fb, cx + (last.ball == 0 ? toward : -toward), cy,
+  theme::drawSprite(fb, cx + (last.ball == mySide ? toward : -toward), cy,
                     theme::SPRITE_BALL_FAR);
 }
 
 void drawPick(gfx::Framebuffer &fb, const Area &area) {
+  const bool waiting = irMatch && !ir_link::cupSession().needTactic();
   Area body = scoreTitle(fb, area);
-  body = theme::drawSoftkeys(fb, body, "Jugar", "Salir");
+  body = theme::drawSoftkeys(fb, body, waiting ? nullptr : "Jugar", "Salir");
   const int16_t row = theme::FONT.lineHeight;
   char text[40];
   snprintf(text, sizeof(text), "%s tiempo · jugada %u de %u",
@@ -636,8 +798,12 @@ void drawPick(gfx::Framebuffer &fb, const Area &area) {
     const Color ink = listRow(fb, body, y, t == tactic);
     fb.drawText(body.x + 2, y, TACTICS[t].name, theme::FONT, ink);
   }
-  fb.drawText(body.x + 2, y + row / 2, TACTICS[tactic].hint, theme::FONT,
-              Color::Black);
+  if (waiting) {
+    theme::drawCentered(fb, body, y + row / 2, "Esperando al rival...");
+  } else {
+    fb.drawText(body.x + 2, y + row / 2, TACTICS[tactic].hint, theme::FONT,
+                Color::Black);
+  }
   drawField(fb, body);
 }
 
@@ -654,7 +820,9 @@ void drawShown(gfx::Framebuffer &fb, const Area &area) {
   case cup::Outcome::Goal:
     big = "¡GOOOL!";
     snprintf(line1, sizeof(line1), "de %s", actor);
-    strlcpy(line2, a == 0 ? "(tu equipo)" : "(la CPU)", sizeof(line2));
+    strlcpy(line2,
+            a == mySide ? "(tu equipo)" : irMatch ? "(el rival)" : "(la CPU)",
+            sizeof(line2));
     break;
   case cup::Outcome::Saved:
     big = "¡ATAJADA!";
@@ -683,9 +851,10 @@ void drawShown(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, body, y, line1);
   theme::drawCentered(fb, body, y + row, line2);
   y += 3 * row;
-  snprintf(text, sizeof(text), "Tú: %s", TACTICS[last.tactic[0]].name);
+  snprintf(text, sizeof(text), "Tú: %s", TACTICS[last.tactic[mySide]].name);
   theme::drawCentered(fb, body, y, text);
-  snprintf(text, sizeof(text), "CPU: %s", TACTICS[last.tactic[1]].name);
+  snprintf(text, sizeof(text), "%s: %s", opponentLabel(),
+           TACTICS[last.tactic[1 - mySide]].name);
   theme::drawCentered(fb, body, y + row, text);
   if (last.number + 1 == cup::HALF_PLAYS) {
     theme::drawCentered(fb, body, body.y + body.h - row, "Fin del 1er tiempo");
@@ -713,40 +882,44 @@ void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   const gfx::Font &big = gfx::FONT_12X24B;
   const int16_t row = theme::FONT.lineHeight;
   const int w = match.winner();
+  const uint8_t rivalSide = 1 - mySide;
   char text[48];
   int16_t y = body.y + 2;
   snprintf(text, sizeof(text), "%s %u-%u",
-           w == 0   ? "¡GANASTE!"
-           : w == 1 ? "PERDISTE"
-                    : "EMPATE",
-           s.goals[0], s.goals[1]);
+           w == static_cast<int>(mySide)      ? "¡GANASTE!"
+           : w == static_cast<int>(rivalSide) ? "PERDISTE"
+                                              : "EMPATE",
+           s.goals[mySide], s.goals[rivalSide]);
   theme::drawCentered(fb, body, y, text, Color::Black, big);
   y += big.lineHeight + 4;
 
   drawRight(fb, body.x + body.w * 3 / 4 - 8, y, "Tú");
-  drawRight(fb, body.x + body.w - 4, y, "CPU");
+  drawRight(fb, body.x + body.w - 4, y, opponentLabel());
   y += row;
   const unsigned plays = s.ball[0] + s.ball[1];
-  const unsigned mine = plays != 0 ? (s.ball[0] * 100 + plays / 2) / plays : 0;
+  const unsigned mine =
+      plays != 0 ? (s.ball[mySide] * 100 + plays / 2) / plays : 0;
   statRow(fb, body, y, "Posesión", mine, plays != 0 ? 100 - mine : 0, "%");
-  statRow(fb, body, y += row, "Tiros", s.shots[0], s.shots[1]);
-  statRow(fb, body, y += row, "Atajadas", s.saves[0], s.saves[1]);
-  statRow(fb, body, y += row, "Cortadas", s.blocks[0], s.blocks[1]);
+  statRow(fb, body, y += row, "Tiros", s.shots[mySide], s.shots[rivalSide]);
+  statRow(fb, body, y += row, "Atajadas", s.saves[mySide], s.saves[rivalSide]);
+  statRow(fb, body, y += row, "Cortadas", s.blocks[mySide],
+          s.blocks[rivalSide]);
   y += row + 4;
 
   // Mis goleadores, mientras quepan en dos renglones.
-  if (s.goals[0] == 0) {
+  if (s.goals[mySide] == 0) {
     return;
   }
   fb.drawText(body.x + 4, y, "Goles:", theme::FONT, Color::Black);
   int16_t x = body.x + 4 + gfx::Framebuffer::textWidth("Goles: ", theme::FONT);
   const int16_t right = body.x + body.w - 4;
   for (uint8_t i = 0; i < cup::SQUAD; ++i) {
-    const uint8_t n = s.scored[0][i];
+    const uint8_t n = s.scored[mySide][i];
     if (n == 0) {
       continue;
     }
-    snprintf(text, sizeof(text), n > 1 ? "%s (%u)" : "%s", names[0][i], n);
+    snprintf(text, sizeof(text), n > 1 ? "%s (%u)" : "%s", names[mySide][i],
+             n);
     const int16_t width = gfx::Framebuffer::textWidth(text, theme::FONT);
     if (x + width > right) {
       if (y > body.y + body.h - 2 * row) {
@@ -857,6 +1030,55 @@ void drawTutorial(gfx::Framebuffer &fb, const Area &area) {
                       lesson > 0 ? "Izq: atrás · Der: sigue" : "Der: sigue");
 }
 
+const char *irStatusLine(cup_link::State state, cup_link::Result result) {
+  switch (state) {
+  case cup_link::State::Searching:
+    return "Buscando...";
+  case cup_link::State::Listening:
+    return "Esperando...";
+  case cup_link::State::Exchanging:
+    return "Intercambiando plantillas...";
+  default:
+    break;
+  }
+  switch (result) {
+  case cup_link::Result::NotFound:
+    return "No se encontró otro badge";
+  case cup_link::Result::Timeout:
+    return "Se perdió la conexión";
+  case cup_link::Result::Rejected:
+    return "Plantilla o semilla rechazada";
+  case cup_link::Result::Cancelled:
+    return "Cancelado";
+  default:
+    return "";
+  }
+}
+
+void drawIrMenu(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Copa por IR");
+  body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
+  const int16_t row = theme::FONT.lineHeight;
+  const char *const OPTIONS[] = {"Buscar otro badge", "Esperar a otro badge"};
+  int16_t y = body.y + row;
+  for (uint8_t i = 0; i < 2; ++i, y += row) {
+    fb.drawText(body.x + 2, y, OPTIONS[i], theme::FONT,
+                listRow(fb, body, y, i == irChoice));
+  }
+  theme::drawCentered(fb, body, y + row, "Uno busca y el otro");
+  theme::drawCentered(fb, body, y + 2 * row, "espera, frente a frente");
+}
+
+void drawIrConnect(gfx::Framebuffer &fb, const Area &area) {
+  const cup_link::Session &link = ir_link::cupSession();
+  Area body = theme::drawTitle(fb, area, "Copa por IR");
+  body = theme::drawSoftkeys(fb, body, nullptr,
+                             link.state() == cup_link::State::Idle ? "Atrás"
+                                                                   : "Cancelar");
+  const int16_t y = body.y + (body.h - theme::FONT.lineHeight) / 2;
+  theme::drawCentered(fb, body, y, irStatusLine(link.state(), link.result()));
+}
+
 void draw(gfx::Framebuffer &fb, const Area &area) {
   switch (phase.get()) {
   case Phase::Tutorial:
@@ -864,6 +1086,12 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     break;
   case Phase::Squad:
     drawSquad(fb, area);
+    break;
+  case Phase::IrMenu:
+    drawIrMenu(fb, area);
+    break;
+  case Phase::IrConnect:
+    drawIrConnect(fb, area);
     break;
   case Phase::Pick:
     drawPick(fb, area);
@@ -877,6 +1105,29 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   }
 }
 
+// Independiente de qué app está arriba (como ir_share::onLinkChanged): solo
+// actúa mientras la Copa está abierta y en Phase::IrConnect (LEDs y texto;
+// el partido lo arranca tick() en cuanto la sesión está ready()).
+void onCupLinkChanged(const Event &event, void *) {
+  if (app_manager::at(app_manager::depth() - 1) != &APP ||
+      !phase.is(Phase::IrConnect)) {
+    return;
+  }
+  const auto state = static_cast<cup_link::State>(event.source);
+  const auto result = static_cast<cup_link::Result>(event.value);
+  if (state == cup_link::State::Searching ||
+      state == cup_link::State::Exchanging) {
+    if (led_fx::current() != led_fx::Effect::Radar) {
+      led_fx::play(led_fx::Effect::Radar);
+    }
+  } else if (result != cup_link::Result::None) {
+    led_fx::play(led_fx::Effect::Error);
+  } else if (led_fx::current() == led_fx::Effect::Radar) {
+    led_fx::stop();
+  }
+  app_manager::invalidate();
+}
+
 } // namespace
 
 void setSeed(uint32_t value) { nextSeed = value; }
@@ -885,7 +1136,24 @@ bool resetTutorial() {
   return !storage::exists(FILE_NAME) || storage::remove(FILE_NAME);
 }
 
-const app_manager::App APP = {"copa",  false, onEnter, nullptr,
+bool init() {
+  return event_bus::subscribe(EventType::CupLinkChanged, onCupLinkChanged);
+}
+
+namespace {
+// B en el resultado/final, IDLE_ROOT_MS o "Borrar datos": sin esto la sesión
+// seguiría en Exchanging (y con power::Hold::Ir) sin nadie que juegue.
+void onExit() {
+  ir_link::cupCancel();
+  ir_link::cupSetListening(false);
+  irMatch = false;
+  if (led_fx::current() == led_fx::Effect::Radar) {
+    led_fx::stop();
+  }
+}
+} // namespace
+
+const app_manager::App APP = {"copa",  false, onEnter, onExit,
                               onEvent, draw,  tick};
 
 } // namespace cup_app

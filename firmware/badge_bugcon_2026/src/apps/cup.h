@@ -36,6 +36,9 @@
 
 namespace cup_app {
 
+/** Se suscribe a cup_link (F7.5, Copa por IR). Llamarla una vez al inicio. */
+bool init();
+
 /** El próximo partido usa esta semilla (consola, pruebas); 0 = al azar. */
 void setSeed(uint32_t seed);
 

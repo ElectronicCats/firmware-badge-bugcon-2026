@@ -194,6 +194,9 @@ void setup() {
   if (!album_app::init()) {
     LOG_E(TAG, "no se pudo suscribir el aviso de especiales");
   }
+  if (!cup_app::init()) {
+    LOG_E(TAG, "no se pudo suscribir la Copa por IR");
+  }
   if (!qa::init()) { // Después de bringup: se encadena a su observador IR
     LOG_E(TAG, "no se pudo suscribir la app qa");
   }
