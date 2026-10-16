@@ -44,6 +44,7 @@ firmware/
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
         │   ├── tvgone.h/.cpp         TV-Gone: aviso de uso responsable, región y secuencia de códigos de apagado
+        │   ├── remote.h/.cpp         Control remoto universal: aprende 8 botones de otros controles y los repite
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
         │   ├── wifi_setup.h/.cpp     Editar desde el teléfono: Wi-Fi del badge, QR de la red/página y tiempo restante
         │   └── about.h/.cpp          "Acerca de": nombre, versión, MAC, licencia y URL
@@ -79,6 +80,7 @@ firmware/
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         │   ├── ir_codes.h/.cpp       Códigos de apagado de TV (F8.1), generados por ../tools/ir_codes.py (no editar el .cpp)
+        │   ├── ir_protocol.h         Protocolo y portadora de un código capturado (control remoto, F8.4; lógica pura)
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1, F9.4): etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
@@ -339,7 +341,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = criterio de F2 (1000 parciales; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
-| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV, F8.5) |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [i]` · `ir replay <i>` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV, F8.5) · botones del control remoto (`REMOTE <i> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `i`, además sus tiempos (`RAW n …`) · repite el botón `i` como A en la app (F8.4) |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
@@ -879,7 +881,7 @@ provisionado).
 | Opción | Borra | Se queda |
 |---|---|---|
 | Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas) y `chal.bin` (tiros de N3 recibidos) | Mi estampa, identidad, slots, vestidor |
-| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir) | Identidad (dorsal y `K_dev` en NVS), slots |
+| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir), y los botones aprendidos del control remoto (`remote0.bin` … `remote7.bin`) | Identidad (dorsal y `K_dev` en NVS), slots |
 
 - **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
   LEDs parpadeando en rojo (`Error` en bucle). Solo borra **A sostenida**
@@ -1244,7 +1246,7 @@ Capas, de abajo arriba:
   con un lector aparte y falla si el `.cpp` no está al día. Los marcados
   VERIFICAR en el script no se han probado con una TV (F8.5).
 - **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
-  Activar/Desactivar puerto · TV-Gone), "Buscando…" con el radar de LEDs, "Puerto IR
+  Activar/Desactivar puerto · TV-Gone · Control remoto), "Buscando…" con el radar de LEDs, "Puerto IR
   activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
   recibida" con el sobre, el nickname y la selección, más el gol en los LEDs.
   El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`
@@ -1264,6 +1266,25 @@ Capas, de abajo arriba:
   `power::holdAwake()`: cabe en los 30 s de ACTIVO tras el botón. Logs
   `[tvgone] inicio region=<r> n=<m>`, `<n>/<m> <marca>`, `fin <n>/<m> <ms> ms`
   y `cancelado <n>/<m>`. "Borrar datos" borra `tvgone.bin`.
+
+- **`apps/remote`** (F8.4) — *Infrarrojo › Control remoto*, "Aprender y
+  repetir" (`cfg::remote`):
+
+  | Pantalla | Qué hace |
+  |---|---|
+  | Lista | 8 botones con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B = atrás |
+  | Aprender | "Apunta el control al badge, de cerca" con el radar en los LEDs. La primera trama del sniffer (F3.7, `ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo en `remote<n>.bin` y la lista dice "Aprendido n: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela |
+
+  Al repetir, `services/ir_protocol` reconoce el protocolo por la primera
+  marca y el primer espacio (NEC, Samsung, Sony, Panasonic, RC5, RC6, Sharp,
+  RCA; si no, "Otro") y `ir_link::sendCode()` lo manda con su portadora (38 kHz
+  para "Otro") al ciclo de los códigos de TV. Hasta `MAX_DURATIONS` = 512
+  tiempos por botón (un búfer de 1 KB para aprender y repetir).
+  `cfg::remote::MARK_TRIM_US` resta lo que el TSOP alarga las marcas (0 en el
+  DevKit; VERIFICAR en la PCB). Logs `[remote] aprender <i>`,
+  `aprendido <i> <protocolo> n=<tiempos> tramas=<t>`, `sin código <i>`,
+  `cancelado <i>` y `enviar <i> <protocolo> <Hz> n=<tiempos>`. Probar en el
+  DevKit: `ir carrier 0`, `ir loop 1` y, con la app aprendiendo, `ir tv <i>`.
 
 `ir_frame` e `ir_session` no dependen de Arduino: se probaron en la PC con un
 canal simulado (pérdidas, choques, varios pares). Medido en DevKit por el
