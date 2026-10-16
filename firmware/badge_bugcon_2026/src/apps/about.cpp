@@ -110,7 +110,8 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
 
   char version[16];
   snprintf(version, sizeof(version), "fw %s", cfg::fw::VERSION);
-  int16_t y = drawLines(fb, area.x, 0, cfg::fw::NAME, font);
+  // El nombre en la negrita más grande que cabe en los 200 px (17 × 10 px).
+  int16_t y = drawLines(fb, area.x, 0, cfg::fw::NAME, gfx::FONT_10X20B);
   y = drawLines(fb, area.x, y, version, font);
   y = drawLines(fb, area.x, y, mac, font);
   y = drawLines(fb, area.x, y + font.lineHeight, cfg::fw::LICENSE, font);
