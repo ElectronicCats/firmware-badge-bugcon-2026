@@ -37,6 +37,8 @@
  *  - TV-Gone (apps/tvgone, F8.2): Infrarrojo > TV-Gone manda los códigos de
  *    apagado de services/ir_codes de la región elegida, con aviso de uso
  *    responsable la primera vez.
+ *  - Control remoto universal (apps/remote, F8.4): Infrarrojo > Control
+ *    remoto aprende hasta 8 botones de otros controles y los repite.
  *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
  *    los datos (además, mi estampa), con confirmación.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
@@ -72,6 +74,7 @@
 #include "src/apps/menu.h"
 #include "src/apps/penalty.h"
 #include "src/apps/qa.h"
+#include "src/apps/remote.h"
 #include "src/apps/settings.h"
 #include "src/apps/tvgone.h"
 #include "src/apps/wifi_setup.h"
@@ -144,6 +147,7 @@ const app_manager::App *const APPS[] = {
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,   &qa::APP,
     &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
     &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
+    &remote::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
@@ -193,6 +197,7 @@ void setup() {
   if (!qa::init()) { // Después de bringup: se encadena a su observador IR
     LOG_E(TAG, "no se pudo suscribir la app qa");
   }
+  remote::init(); // Después de qa: se encadena a su observador IR
   // Se cierra sola y deja la raíz. Tras un deep sleep, el gafete ya está en
   // la e-paper (F4.3). A+B al encender: QA de producción (F12.3). Hasta el
   // primer botón (Debut), debajo queda "Presiona cualquier botón" (N1, F9.2).

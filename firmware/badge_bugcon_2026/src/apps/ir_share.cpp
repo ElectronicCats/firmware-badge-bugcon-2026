@@ -59,6 +59,7 @@ enum Item : uint8_t {
   ITEM_RECEIVE,
   ITEM_PORT,
   ITEM_TVGONE,
+  ITEM_REMOTE,
   ITEM_COUNT
 };
 uint8_t selected = 0;
@@ -71,6 +72,8 @@ const char *itemText(uint8_t item) {
     return "Recibir";
   case ITEM_TVGONE:
     return "TV-Gone";
+  case ITEM_REMOTE:
+    return "Control remoto";
   default:
     return ir_link::portActive() ? "Desactivar puerto" : "Activar puerto";
   }
@@ -108,6 +111,8 @@ bool onMenuEvent(const Event &event) {
       app_manager::push(RECEIVE);
     } else if (selected == ITEM_TVGONE) {
       app_manager::open("tvgone"); // apps/tvgone (F8.2)
+    } else if (selected == ITEM_REMOTE) {
+      app_manager::open("remote"); // apps/remote (F8.4)
     } else {
       ir_link::setPort(!ir_link::portActive());
     }

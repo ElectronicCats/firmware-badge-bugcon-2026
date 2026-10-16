@@ -116,7 +116,7 @@ constexpr uint8_t PARTIALS_PER_FULL = 20;
 namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
-constexpr size_t MAX_APPS = 20;   // APPS[] del .ino (tiempo por app, F4.7)
+constexpr size_t MAX_APPS = 21;   // APPS[] del .ino (tiempo por app, F4.7)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -553,6 +553,28 @@ namespace tvgone {
 // F8.5 con TVs reales: menos acorta la secuencia.
 constexpr uint32_t CODE_GAP_MS = 200;
 } // namespace tvgone
+
+// ---------------------------------------------------------------------------
+// Control remoto universal (F8.4, apps/remote)
+// ---------------------------------------------------------------------------
+namespace remote {
+constexpr uint8_t BUTTONS = 8; // remote0.bin … remote7.bin
+// Una pulsación aprendida: la trama y sus repeticiones (código de repetición
+// de NEC, las 3 tramas de Sony, el par de Sharp), hasta MAX_FRAMES tramas o
+// END_MS sin otra. Cabe una trama de 48 bits con 4 repeticiones (Kaseikyo)
+// y una de aire acondicionado de ~250 bits; un solo búfer en RAM (1 KB).
+constexpr size_t MAX_DURATIONS = 512;
+constexpr uint8_t MAX_FRAMES = 4;
+constexpr uint32_t END_MS = 200; // > silencio entre repeticiones (NEC ~96 ms)
+// Una trama más corta no abre la captura: ruido o una repetición de NEC de
+// un botón que ya venía presionado (sin la trama no sirve).
+constexpr size_t MIN_DURATIONS = 9;
+constexpr uint32_t LEARN_MS = 15000; // Esperando el control
+// El TSOP alarga las marcas (y acorta los espacios) unos ciclos de
+// portadora: se restan al capturar para repetir lo que mandó el control.
+// VERIFICAR en F1.2/F3.2 con el TSOP de la PCB; 0 = tal cual (DevKit).
+constexpr int16_t MARK_TRIM_US = 0;
+} // namespace remote
 
 // ---------------------------------------------------------------------------
 // App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y
