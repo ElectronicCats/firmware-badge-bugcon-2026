@@ -58,6 +58,13 @@ void update();
  */
 size_t readFrame(uint16_t *durationsUs, size_t maxLength);
 
+/**
+ * micros() del último flanco de la trama que entregó readFrame(): el
+ * silencio entre dos tramas no depende de cuándo las atendió el loop
+ * (control remoto universal, F8.4).
+ */
+uint32_t lastFrameEndUs();
+
 struct Stats {
   uint32_t frames;    // Tramas cerradas
   uint32_t glitches;  // Pulsos o huecos filtrados

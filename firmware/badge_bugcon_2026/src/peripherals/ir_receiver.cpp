@@ -32,6 +32,8 @@ portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 uint16_t pulses[cfg::ir::MAX_PULSES];
 volatile size_t count = 0;
 volatile uint32_t lastEdgeUs = 0;
+volatile uint32_t endUs = 0;   // Último flanco de la trama lista
+uint32_t readEndUs = 0;        // El de la última que entregó readFrame()
 volatile uint32_t carryUs = 0; // Lo que el filtro sumará a la siguiente
 volatile uint8_t phase = WAIT_SILENCE;
 volatile bool frameReady = false; // Trama completa, pendiente de leer
@@ -43,12 +45,14 @@ Stats counters = {};
 void ARDUINO_ISR_ATTR onEdge() {
   const uint32_t now = micros();
   portENTER_CRITICAL_ISR(&lock);
-  const uint32_t gap = now - lastEdgeUs;
+  const uint32_t previous = lastEdgeUs;
+  const uint32_t gap = now - previous;
   lastEdgeUs = now;
   if (frameReady) {
     // Búfer ocupado hasta readFrame(): se descarta.
   } else if (phase == CAPTURE && gap >= cfg::ir::FRAME_GAP_US && count > 0) {
     frameReady = true; // update() no alcanzó a cerrarla
+    endUs = previous;
   } else if (phase != CAPTURE || gap >= cfg::ir::FRAME_GAP_US) {
     if (phase != WAIT_SILENCE || gap >= cfg::ir::FRAME_GAP_US) {
       phase = CAPTURE; // Este flanco abre la trama
@@ -121,6 +125,7 @@ void update() {
   if (!frameReady && phase == CAPTURE && count > 0 &&
       micros() - lastEdgeUs >= cfg::ir::FRAME_GAP_US) {
     frameReady = true;
+    endUs = lastEdgeUs;
   }
   if (frameReady && !notified) {
     notified = true;
@@ -141,6 +146,7 @@ size_t readFrame(uint16_t *durationsUs, size_t maxLength) {
   if (frameReady) {
     copied = min(static_cast<size_t>(count), maxLength);
     memcpy(durationsUs, pulses, copied * sizeof(pulses[0]));
+    readEndUs = endUs;
     count = 0;
     frameReady = false;
     phase = WAIT_SILENCE;
@@ -149,6 +155,8 @@ size_t readFrame(uint16_t *durationsUs, size_t maxLength) {
   portEXIT_CRITICAL(&lock);
   return copied;
 }
+
+uint32_t lastFrameEndUs() { return readEndUs; }
 
 Stats stats() {
   portENTER_CRITICAL(&lock);
