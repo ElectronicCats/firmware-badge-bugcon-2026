@@ -181,13 +181,15 @@ constexpr const char *HELP =
     "  irtv              cada código de TV (F8.1) por el lazo TX->RX contra "
     "la\r\n"
     "                    base. DevKit: puente IO18-IO17 y 'ir carrier 0'\r\n"
-    "  ir                estado del enlace IR y contadores\r\n"
+    "  ir                estado del enlace IR, contadores y Copa por IR\r\n"
     "  ir port <0|1>     puerto IR activo (10 min)\r\n"
     "  ir send|cancel    busca otro badge e intercambia / cancela\r\n"
     "  ir loop <0|1>     lazo con el par virtual 'Eco' (probar la UI con un\r\n"
     "                    solo badge: A+B en el gafete intercambia con Eco)\r\n"
     "  ir echo           con 'ir loop 1': Eco busca (probar el puerto "
     "activo)\r\n"
+    "  ir cupecho        con 'ir loop 1': el Eco de la Copa busca (probar "
+    "Copa por IR > Esperar)\r\n"
     "  ir carrier <hz>   portadora (0 = sin portadora, para el puente)\r\n"
     "  ir tv [i]         lista los códigos de TV / envía el i con su "
     "portadora\r\n"
@@ -1537,6 +1539,17 @@ void printIrStatus() {
                 static_cast<unsigned long>(s.sessionsOk),
                 static_cast<unsigned long>(s.sessionsFailed),
                 static_cast<unsigned long>(s.maxSendUs));
+  // Copa por IR (F7.5): su propia sesión, aparte de la de estampas; eco = la
+  // del par virtual del lazo (`ir loop 1`).
+  const cup_link::Session &cup = ir_link::cupSession();
+  const cup_link::Session &eco = ir_link::cupEchoSession();
+  Serial.printf("IRCOPA estado=%s ultimo=%s escucha=%d lista=%d lado=%u "
+                "rival=%u semilla=%lu jugada=%u eco=%s/%u\r\n",
+                ir_session::stateName(cup.state()),
+                ir_session::resultName(cup.result()), cup.listening(),
+                cup.ready(), cup.mySide(), cup.peerBadgeNo(),
+                static_cast<unsigned long>(cup.seed()), cup.playIndex(),
+                ir_session::stateName(eco.state()), eco.playIndex());
 }
 
 void runIr(const char *mode, size_t argc, const long *numbers) {
@@ -1554,6 +1567,9 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
     ir_link::setLoopback(numbers[2] != 0, numbers[2] != 0);
   } else if (strcmp(mode, "echo") == 0 && argc == 2) {
     ok = ir_link::echoSearch();
+  } else if (strcmp(mode, "cupecho") == 0 && argc == 2) {
+    // El eco de la Copa busca: prueba "Esperar a otro badge" con el lazo.
+    ok = ir_link::loopback() && ir_link::cupEchoSession().search(millis());
   } else if (strcmp(mode, "carrier") == 0 && argc == 3) {
     ok = numbers[2] >= 0 && numbers[2] <= 100000 &&
          ir_link::setCarrier(numbers[2]);
