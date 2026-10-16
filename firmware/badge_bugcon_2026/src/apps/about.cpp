@@ -2,10 +2,11 @@
  * @file about.cpp
  * @brief Pantalla "Acerca de".
  *
- * El contenido (datos del firmware, el texto cifrado de N3 y el logo) es más
- * alto que la pantalla: Arriba/Abajo lo recorren. Solo se dibujan los
- * renglones que caben completos entre la barra de estado y los softkeys; el
- * logo se recorta por filas.
+ * El contenido (datos del firmware, el texto cifrado de N3, el logo y el QR
+ * del código fuente) es más alto que la pantalla: Arriba/Abajo lo recorren.
+ * Solo se dibujan los renglones que caben completos entre la barra de estado
+ * y los softkeys; el logo se recorta por filas de px y el QR por filas de
+ * módulos.
  */
 #include "about.h"
 
@@ -14,6 +15,7 @@
 #include <string.h>
 
 #include "../config/badge_config.h"
+#include "../gfx/qr.h"
 #include "../services/challenge_engine.h"
 #include "../ui/theme.h"
 
@@ -30,6 +32,8 @@ int16_t maxScroll = 0; // Lo calcula draw() con el alto del contenido
 // Ventana visible en coordenadas de pantalla, para la draw() en curso.
 int16_t viewTop = 0;
 int16_t viewBottom = 0;
+
+gfx::qr::Code qrCode; // cfg::fw::SOURCE_URL
 
 /**
  * Dibuja `text` renglón por renglón con su parte superior en y (coordenada
@@ -70,8 +74,27 @@ void drawLogo(gfx::Framebuffer &fb, int16_t cx, int16_t y) {
   }
 }
 
+/** Módulos del QR centrados en x, a `scale` px; solo las filas completas. */
+void drawQr(gfx::Framebuffer &fb, int16_t cx, int16_t y, int16_t scale) {
+  const int16_t left = cx - qrCode.size * scale / 2;
+  for (uint8_t my = 0; my < qrCode.size; ++my) {
+    const int16_t top = viewTop + y + my * scale - scroll;
+    if (top < viewTop || top + scale > viewBottom) {
+      continue;
+    }
+    for (uint8_t mx = 0; mx < qrCode.size; ++mx) {
+      if (qrCode.dark(mx, my)) {
+        fb.fillRect(left + mx * scale, top, scale, scale, Color::Black);
+      }
+    }
+  }
+}
+
 void onEnter() {
   scroll = 0;
+  if (qrCode.size == 0) { // Texto fijo: se codifica una vez (~30 ms)
+    gfx::qr::encode(cfg::fw::SOURCE_URL, gfx::qr::Ecc::Low, qrCode);
+  }
   uint8_t bytes[6] = {};
   esp_read_mac(bytes, ESP_MAC_WIFI_STA); // La misma que reporta esptool
   snprintf(mac, sizeof(mac), "%02X:%02X:%02X:%02X:%02X:%02X", bytes[0],
@@ -97,10 +120,17 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
   if (cipher != nullptr) {
     y = drawLines(fb, area.x, y + font.lineHeight + 2, cipher, gfx::FONT_5X8);
   }
-  // El logo a tamaño completo, centrado al final.
+  // El logo a tamaño completo y, debajo, el QR del código fuente: a la escala
+  // más grande que cabe completa en la ventana, con su margen claro.
   y += 6;
   drawLogo(fb, area.x + area.w / 2, y);
-  maxScroll = max(0, y + theme::SPRITE_LOGO.h + 2 - view.h);
+  y += theme::SPRITE_LOGO.h;
+  const int16_t qrSide = qrCode.size + 2 * gfx::qr::QUIET_ZONE;
+  const int16_t scale = max<int16_t>(1, min(view.h, area.w) / qrSide);
+  y += gfx::qr::QUIET_ZONE * scale;
+  drawQr(fb, area.x + area.w / 2, y, scale);
+  y += (qrCode.size + gfx::qr::QUIET_ZONE) * scale;
+  maxScroll = max(0, y - view.h);
 }
 
 bool onEvent(const Event &event) {

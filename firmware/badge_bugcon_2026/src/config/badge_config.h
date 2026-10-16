@@ -28,6 +28,9 @@ constexpr const char *VERSION = "0.1.0";
 // parte la URL en dos líneas para que quepa en los 200 px del panel.
 constexpr const char *LICENSE = "Licencia GPL-3.0";
 constexpr const char *SOURCE = "github.com/ElectronicCats/\nbadge-bugcon-2026";
+// La misma dirección en una línea, para el QR bajo el logo.
+constexpr const char *SOURCE_URL =
+    "https://github.com/ElectronicCats/badge-bugcon-2026";
 } // namespace fw
 
 // ---------------------------------------------------------------------------
