@@ -2,14 +2,20 @@
 """
 test_ir_codes.py — Pruebas en la PC de tools/ir_codes.py (F8.1): que
 src/services/ir_codes.cpp esté al día y que cada código, decodificado con un
-lector independiente de los codificadores, devuelva sus datos.
+lector independiente de los codificadores, devuelva sus datos. También
+compila src/services/ir_protocol.h (control remoto universal, F8.4) y revisa
+que reconozca cada código con la portadora de la base.
 
-Uso (solo biblioteca estándar):
+Uso (biblioteca estándar; un compilador de C++ en el PATH para ir_protocol):
   python3 -m unittest tools/test_ir_codes.py -v
 """
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ir_codes as m  # noqa: E402
@@ -131,6 +137,88 @@ class IrCodesTest(unittest.TestCase):
                                ("sirc12", 0x1000)]:
             with self.assertRaises(ValueError):
                 m.encode(protocol, data)
+
+
+CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+# Lee "<n> <tiempos…>" por línea; imprime "<nombre> <portadora>".
+PROGRAM = r"""
+#include <stdio.h>
+#include "services/ir_protocol.h"
+
+int main() {
+  unsigned n;
+  while (scanf("%u", &n) == 1) {
+    uint16_t d[2048];
+    for (unsigned i = 0; i < n; ++i) scanf("%hu", &d[i]);
+    const ir_protocol::Protocol &p = ir_protocol::recognize(d, n);
+    printf("%s %u\n", p.name, (unsigned)p.carrierHz);
+  }
+}
+"""
+NAMES = {"nec": "NEC", "samsung32": "Samsung", "sirc12": "Sony",
+         "kaseikyo": "Panasonic", "rc5": "RC5", "rc6": "RC6",
+         "sharp": "Sharp", "rca": "RCA"}
+
+
+@unittest.skipIf(CXX is None, "sin compilador de C++")
+class IrProtocolTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        src = Path(cls.tmp.name) / "t.cpp"
+        src.write_text(PROGRAM)
+        cls.exe = Path(cls.tmp.name) / "t"
+        subprocess.run([CXX, "-std=c++17", "-Wall", "-Werror",
+                        f"-I{m.OUTPUT.parent.parent}", str(src), "-o",
+                        str(cls.exe)], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def recognize(self, *codes):
+        lines = "".join(f"{len(d)} {' '.join(map(str, d))}\n" for d in codes)
+        out = subprocess.run([str(self.exe)], check=True, text=True,
+                             capture_output=True, input=lines).stdout
+        return [(name, int(hz)) for name, hz in
+                (line.split() for line in out.splitlines())]
+
+    def test_every_tv_code(self):
+        codes = [(protocol, m.encode(protocol, data))
+                 for _, protocol, data, _ in m.CODES]
+        for (protocol, _), got in zip(codes,
+                                      self.recognize(*(d for _, d in codes))):
+            with self.subTest(protocol=protocol):
+                self.assertEqual(got, (NAMES[protocol],
+                                       m.PROTOCOLS[protocol][0]))
+
+    def test_tsop_distortion(self):
+        # Marcas ~6 ciclos más largas o más cortas que lo que mandó el
+        # control; Sharp (marca de 320 µs) puede salir como "Otro".
+        for protocol in sorted(set(p for _, p, _, _ in m.CODES) - {"sharp"}):
+            data = next(d for _, p, d, _ in m.CODES if p == protocol)
+            d = m.encode(protocol, data)
+            for delta in (170, -170):
+                bent = [x + (delta if i % 2 == 0 else -delta)
+                        for i, x in enumerate(d)]
+                with self.subTest(protocol=protocol, delta=delta):
+                    self.assertEqual(self.recognize(bent)[0][0],
+                                     NAMES[protocol])
+
+    def test_rc5_first_bits(self):
+        def rc5(bits):  # Inicio, campo, toggle…: 1 = espacio y marca
+            halves = []
+            for b in bits:
+                halves += [(0, 1), (1, 1)] if b else [(1, 1), (0, 1)]
+            return m.biphase(halves, 889)
+        for first in ([1, 1, 0], [1, 1, 1], [1, 0, 0], [1, 0, 1]):
+            with self.subTest(first=first):
+                self.assertEqual(self.recognize(rc5(first + [0, 1] * 5))[0],
+                                 ("RC5", 36000))
+
+    def test_unknown_is_raw_at_38k(self):
+        self.assertEqual(self.recognize([1000, 300, 500], [9000], []),
+                         [("Otro", 38000)] * 3)
 
 
 if __name__ == "__main__":
