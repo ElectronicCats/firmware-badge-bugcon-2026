@@ -26,8 +26,9 @@ using ir_session::Result;
 using ir_session::Session;
 using ir_session::State;
 
-// Quién transmite: la sesión de este badge, el par virtual o la consola.
-enum Sender : int8_t { CONSOLE = -1, MINE = 0, ECHO = 1 };
+// Quién transmite: de qué sesión salió la trama en curso (para el lazo:
+// cada quien oye al que no mandó) o la consola (PING suelto, sin sesión).
+enum class Origin : uint8_t { Console, CardMine, CardEcho, CupMine, CupEcho };
 
 Session mine;
 Session echo;             // Par virtual del lazo (setLoopback con echo)
@@ -39,6 +40,20 @@ const uint8_t ECHO_SHARE[ir_session::SHARE_BYTES] = {
     0xEC,           0xEC,         0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC};
 bool echoActive = false;
 
+// Copa por IR (F7.5): mi sesión y, con el lazo, un segundo par virtual.
+cup_link::Session cup_;
+cup_link::Session cupEcho_;
+cup::Squad cupEchoSquad_ = {};
+cup_link::Session::Names cupEchoNames_ = {};
+bool cupEchoActive_ = false;
+bool cupEchoThinking_ = false;
+uint32_t cupEchoThinkUntil_ = 0;
+
+bool isCupFrameType(ir_frame::Type type) {
+  return type == ir_frame::Type::CupHello || type == ir_frame::Type::CupData ||
+         type == ir_frame::Type::CupAck;
+}
+
 ir_frame::Timing timing_ = ir_frame::DEFAULT_TIMING;
 uint16_t rxDurations[cfg::ir::MAX_PULSES];
 uint16_t txDurations[ir_frame::MAX_DURATIONS];
@@ -46,7 +61,14 @@ ir_frame::Frame rxFrame;
 
 bool loopback_ = false;
 bool transmitting_ = false;
-Sender txFrom = CONSOLE;
+uint32_t quietUntil = 0; // cfg::ir::TX_GAP_MS tras cada transmisión
+Origin txFrom = Origin::Console;
+// Con el lazo, de quién es la última trama que terminó de salir. La trama
+// que el RX entrega es la de txFrom si su IrTxDone aún no se procesa (con el
+// loop atrasado, ir_rx la publica antes en la misma vuelta del scheduler) y
+// la de heardFrom si ya: la siguiente no sale hasta leerla (busy() del RX) y
+// TX_GAP_MS después. Sin esto, una sesión se oía a sí misma.
+Origin heardFrom = Origin::Console;
 bool restoreCarrier = false; // Tras un código de TV, la del enlace
 uint32_t linkCarrier = 0;
 bool portActive_ = false;
@@ -64,7 +86,7 @@ bool reached(uint32_t now, uint32_t at) {
   return static_cast<int32_t>(now - at) >= 0;
 }
 
-bool startTx(const uint16_t *durations, size_t length, Sender from) {
+bool startTx(const uint16_t *durations, size_t length, Origin from) {
   if (transmitting_) {
     return false;
   }
@@ -84,10 +106,23 @@ bool startTx(const uint16_t *durations, size_t length, Sender from) {
   return true;
 }
 
-bool transmit(const ir_frame::Frame &frame, Sender from) {
+bool transmit(const ir_frame::Frame &frame, Origin from) {
   const size_t length =
       ir_frame::encode(frame, timing_, txDurations, ir_frame::MAX_DURATIONS);
   return length > 0 && startTx(txDurations, length, from);
+}
+
+// Una búsqueda o un intercambio (estampa o Copa) no deben quedarse a medias
+// por el sueño. Un solo bit para las dos sesiones: es el mismo radio.
+bool inProgress(State s) {
+  return s == State::Searching || s == State::Exchanging;
+}
+void updateIrHold() {
+  if (inProgress(mine.state()) || inProgress(cup_.state())) {
+    power::holdAwake(power::Hold::Ir);
+  } else {
+    power::release(power::Hold::Ir);
+  }
 }
 
 // Publica el cambio de estado de mi sesión (el par virtual no publica).
@@ -101,12 +136,7 @@ void notify(bool force) {
   if (!changed && !finished && !force) {
     return;
   }
-  // Una búsqueda o un intercambio no deben quedarse a medias por el sueño.
-  if (mine.state() == State::Searching || mine.state() == State::Exchanging) {
-    power::holdAwake(power::Hold::Ir);
-  } else {
-    power::release(power::Hold::Ir);
-  }
+  updateIrHold();
   Result result = Result::None;
   if (finished) {
     result = mine.result();
@@ -121,6 +151,28 @@ void notify(bool force) {
   }
   event_bus::publish(EventType::IrLinkChanged,
                      static_cast<uint8_t>(mine.state()),
+                     static_cast<int32_t>(result));
+}
+
+// Igual que notify(), para la sesión de la Copa (F7.5): su propio evento.
+void notifyCup(bool force) {
+  const bool changed = cup_.takeChanged();
+  const bool finished = cup_.takeFinished();
+  if (cupEchoActive_) {
+    cupEcho_.takeChanged();
+    cupEcho_.takeFinished();
+  }
+  if (!changed && !finished && !force) {
+    return;
+  }
+  updateIrHold();
+  cup_link::Result result = cup_link::Result::None;
+  if (finished) {
+    result = cup_.result();
+    LOG_I(TAG, "copa por ir %s", ir_session::resultName(result));
+  }
+  event_bus::publish(EventType::CupLinkChanged,
+                     static_cast<uint8_t>(cup_.state()),
                      static_cast<int32_t>(result));
 }
 
@@ -154,14 +206,21 @@ void onFrame(const Event &, void *) {
     return;
   }
   const uint32_t now = millis();
+  const bool cupFrame = isCupFrameType(rxFrame.type);
+  const Origin from = transmitting_ ? txFrom : heardFrom;
   if (!loopback_) {
-    mine.onFrame(rxFrame, now);
-  } else if (txFrom == MINE && echoActive) {
+    cupFrame ? cup_.onFrame(rxFrame, now) : mine.onFrame(rxFrame, now);
+  } else if (from == Origin::CardMine && echoActive) {
     echo.onFrame(rxFrame, now); // En el lazo cada quien oye al otro
-  } else if (txFrom == ECHO) {
+  } else if (from == Origin::CardEcho) {
     mine.onFrame(rxFrame, now);
+  } else if (from == Origin::CupMine && cupEchoActive_) {
+    cupEcho_.onFrame(rxFrame, now);
+  } else if (from == Origin::CupEcho) {
+    cup_.onFrame(rxFrame, now);
   }
   notify(false);
+  notifyCup(false);
 }
 
 void onTxDone(const Event &event, void *) {
@@ -175,13 +234,49 @@ void onTxDone(const Event &event, void *) {
     restoreCarrier = false;
     ir_transmitter::setCarrier(linkCarrier, cfg::ir::CARRIER_DUTY);
   }
+  heardFrom = txFrom;
   const uint32_t now = millis();
-  if (txFrom == MINE) {
+  quietUntil = now + cfg::ir::TX_GAP_MS;
+  switch (txFrom) {
+  case Origin::CardMine:
     mine.onTxDone(now);
-  } else if (txFrom == ECHO) {
+    break;
+  case Origin::CardEcho:
     echo.onTxDone(now);
+    break;
+  case Origin::CupMine:
+    cup_.onTxDone(now);
+    break;
+  case Origin::CupEcho:
+    cupEcho_.onTxDone(now);
+    break;
+  default:
+    break;
   }
   notify(false);
+  notifyCup(false);
+}
+
+// Eco de la Copa (con el lazo): piensa un rato y somete una táctica al azar,
+// como si fuera otro jugador. Solo avanza cuando a la sesión le toca.
+void updateCupEcho(uint32_t now) {
+  if (cupEchoActive_ && cupEcho_.state() == State::Idle) {
+    cupEcho_.setListening(true, now); // Escucha de un partido: otra vez
+  }
+  cup::Tactic side0, side1; // El Eco no simula el partido: solo lo avanza
+  cupEcho_.takePlay(side0, side1, now);
+  if (!cupEchoActive_ || !cupEcho_.needTactic()) {
+    cupEchoThinking_ = false;
+    return;
+  }
+  if (!cupEchoThinking_) {
+    cupEchoThinking_ = true;
+    cupEchoThinkUntil_ = now + 300 + randomWord() % 700;
+  } else if (reached(now, cupEchoThinkUntil_)) {
+    cupEcho_.submitTactic(
+        static_cast<cup::Tactic>(randomWord() % cup::TACTIC_COUNT), now);
+    cupEchoThinking_ = false;
+  }
 }
 
 } // namespace
@@ -198,6 +293,13 @@ bool init() {
   identity::cardSig(echoKey, &echoCard, echoCard.sig);
   echo.begin(&echoCard, randomWord, echoToken);
   echo.setShare(ECHO_SHARE);
+  // Eco Copa (F7.5): plantilla pareja, sin editar (como la de un asistente
+  // que no tocó sus estadísticas), con nombres genéricos.
+  for (uint8_t i = 0; i < cup::SQUAD; ++i) {
+    cupEchoSquad_.players[i].position = i;
+    snprintf(cupEchoNames_[i], sizeof(cupEchoNames_[i]), "Eco %u", i + 1);
+  }
+  cupEcho_.begin(ECHO_NO, cupEchoSquad_, cupEchoNames_, randomWord);
   return event_bus::subscribe(EventType::IrFrameReceived, onFrame) &&
          event_bus::subscribe(EventType::IrTxDone, onTxDone);
 }
@@ -212,20 +314,30 @@ void update() {
   if (echoActive) {
     echo.tick(now, busy);
   }
-  if (!transmitting_ && !ir_transmitter::busy()) {
-    Session *const sessions[] = {&mine, echoActive ? &echo : nullptr};
-    for (size_t i = 0; i < 2; ++i) {
-      if (sessions[i] == nullptr) {
-        continue;
-      }
-      const ir_frame::Frame *frame = sessions[i]->outbox(now, busy);
-      if (frame != nullptr && transmit(*frame, static_cast<Sender>(i))) {
-        sessions[i]->taken(now);
-        break;
-      }
+  cup_.tick(now, busy);
+  if (cupEchoActive_) {
+    cupEcho_.tick(now, busy);
+  }
+  updateCupEcho(now);
+  if (!transmitting_ && !ir_transmitter::busy() && reached(now, quietUntil)) {
+    const ir_frame::Frame *frame = mine.outbox(now, busy);
+    if (frame != nullptr && transmit(*frame, Origin::CardMine)) {
+      mine.taken(now);
+    } else if (echoActive &&
+               (frame = echo.outbox(now, busy)) != nullptr &&
+               transmit(*frame, Origin::CardEcho)) {
+      echo.taken(now);
+    } else if ((frame = cup_.outbox(now, busy)) != nullptr &&
+               transmit(*frame, Origin::CupMine)) {
+      cup_.taken(now);
+    } else if (cupEchoActive_ &&
+               (frame = cupEcho_.outbox(now, busy)) != nullptr &&
+               transmit(*frame, Origin::CupEcho)) {
+      cupEcho_.taken(now);
     }
   }
   notify(false);
+  notifyCup(false);
 }
 
 void setPort(bool active) {
@@ -263,11 +375,12 @@ void setObserver(Observer value) { observer_ = value; }
 Observer observer() { return observer_; }
 
 bool sendFrame(const ir_frame::Frame &frame) {
-  return !ir_transmitter::busy() && transmit(frame, CONSOLE);
+  return !ir_transmitter::busy() && transmit(frame, Origin::Console);
 }
 
 bool sendRaw(const uint16_t *durationsUs, size_t length) {
-  return !ir_transmitter::busy() && startTx(durationsUs, length, CONSOLE);
+  return !ir_transmitter::busy() &&
+         startTx(durationsUs, length, Origin::Console);
 }
 
 bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz) {
@@ -277,7 +390,7 @@ bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz) {
                                   cfg::ir::TV_CARRIER_DUTY)) {
     return false;
   }
-  if (!startTx(durationsUs, length, CONSOLE)) {
+  if (!startTx(durationsUs, length, Origin::Console)) {
     ir_transmitter::setCarrier(link, cfg::ir::CARRIER_DUTY);
     return false;
   }
@@ -291,10 +404,16 @@ bool transmitting() { return transmitting_; }
 void setLoopback(bool on, bool withEcho) {
   loopback_ = on;
   echoActive = on && withEcho;
+  cupEchoActive_ = on && withEcho;
   if (echoActive) {
     echo.setListening(true, millis());
   } else {
     echo.cancel(millis());
+  }
+  if (cupEchoActive_) {
+    cupEcho_.setListening(true, millis());
+  } else {
+    cupEcho_.cancel(millis());
   }
   ir_receiver::setEnabled(true);
 }
@@ -304,6 +423,31 @@ bool loopback() { return loopback_; }
 bool echoSearch() { return echoActive && echo.search(millis()); }
 
 const ir_session::Peer &echoPeer() { return echo.peer(); }
+
+// --- Copa por IR (F7.5) ------------------------------------------------------
+void cupBegin(uint16_t myBadgeNo, const cup::Squad &mine_squad,
+              const cup_link::Session::Names &names) {
+  cup_.begin(myBadgeNo, mine_squad, names, randomWord);
+}
+
+bool cupSearch() {
+  const bool started = cup_.search(millis());
+  notifyCup(false);
+  return started;
+}
+
+void cupSetListening(bool on) {
+  cup_.setListening(on, millis(), cfg::cup_link::SEARCH_MS);
+  notifyCup(true);
+}
+
+void cupCancel() {
+  cup_.cancel(millis());
+  notifyCup(false);
+}
+
+cup_link::Session &cupSession() { return cup_; }
+cup_link::Session &cupEchoSession() { return cupEcho_; }
 
 bool setCarrier(uint32_t hz) {
   return ir_transmitter::setCarrier(hz, cfg::ir::CARRIER_DUTY);

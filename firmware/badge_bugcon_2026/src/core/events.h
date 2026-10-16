@@ -36,6 +36,11 @@ enum class EventType : uint8_t {
   // source = ir_session::State nuevo; value = ir_session::Result si con este
   // cambio terminó un intercambio, 0 (Result::None) si no.
   IrLinkChanged,
+  // services/cup_link cambió de estado o resolvió una jugada (F7.5). source
+  // = cup_link::State nuevo; value = cup_link::Result si con este cambio
+  // terminó el intercambio, 0 (Result::None) si no. apps/cup pide la
+  // táctica resuelta con cup_link::Session::takePlay().
+  CupLinkChanged,
 
   // E-paper. value = duración del refresco en ms.
   DisplayRefreshDone,

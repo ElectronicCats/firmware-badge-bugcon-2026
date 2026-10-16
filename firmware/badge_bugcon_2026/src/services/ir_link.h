@@ -33,6 +33,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cup_link.h"
 #include "ir_frame.h"
 #include "ir_session.h"
 
@@ -65,6 +66,30 @@ uint32_t lastExchangeMs();
 
 /** Tiro de N3 que va en mi CARD (services/challenge_engine; debe vivir). */
 void setShare(const uint8_t *share);
+
+// --- Copa por IR (F7.5) ------------------------------------------------------
+/**
+ * Prepara la sesión de la Copa con mi plantilla y la de los otros 4; debe
+ * vivir mientras dure la búsqueda o el intercambio (se copia al resolver el
+ * lado, nada más empezar). Cancela cualquier otra sesión de la Copa en curso.
+ */
+void cupBegin(uint16_t myBadgeNo, const cup::Squad &mine,
+              const cup_link::Session::Names &names);
+bool cupSearch();
+/** Espera a otro badge hasta cfg::cup_link::SEARCH_MS (un partido). */
+void cupSetListening(bool on);
+void cupCancel();
+/** Estado, resultado, plantillas, semilla y tácticas del intercambio. Sus
+ * tramas y turno de transmisión los administra este módulo. */
+cup_link::Session &cupSession();
+/**
+ * Con el lazo: un segundo par virtual para la Copa ("Eco Copa"), con su
+ * propia plantilla (nombres genéricos) y una táctica al azar en cada
+ * jugada tras un retraso corto (simula al otro jugador pensando). Sirve
+ * para probar el protocolo completo con un solo badge (`ir loop 1` y Copa
+ * por IR > Buscar). Se activa y desactiva con setLoopback(on, echo).
+ */
+cup_link::Session &cupEchoSession();
 
 // --- Diagnóstico (consola) --------------------------------------------------
 /**

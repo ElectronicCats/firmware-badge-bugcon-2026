@@ -178,6 +178,10 @@ constexpr uint32_t RMT_RESOLUTION_HZ = 1000000; // 1 tick = 1 µs
 // controles comerciales del sniffer (F3.7, F8.4).
 constexpr size_t MAX_PULSES = 1632;
 constexpr uint32_t FRAME_GAP_US = 10000; // Silencio que cierra una trama
+// Silencio propio tras cada transmisión antes de la siguiente (services/
+// ir_link): sin él, dos tramas seguidas del mismo badge (p. ej. el CUPACK y
+// luego el CUPDATA de la Copa por IR, F7.5) llegan al otro como una sola.
+constexpr uint32_t TX_GAP_MS = FRAME_GAP_US / 1000 + 10;
 constexpr uint32_t POLL_PERIOD_MS = 5;
 // El TSOP necesita ráfagas de >= 10 ciclos (~280 µs a 36 kHz): un pulso o
 // hueco más corto es ruido y el receptor lo funde con lo que lo rodea (filtro
@@ -409,6 +413,25 @@ constexpr uint32_t RESULT_MS = 1500; // Resultado del tiro antes del siguiente
 // de cada jugada antes de pasar a la siguiente (A la salta).
 constexpr uint32_t CUP_RESULT_MS = 3000;
 } // namespace game
+
+// Copa por IR (F7.5, services/cup_link): intercambio de plantillas, semilla
+// por commit-reveal y táctica de cada jugada entre dos badges.
+namespace cup_link {
+// "Buscando…" o "Esperando…" antes de rendirse: los dos jugadores eligen
+// su opción casi a la vez, pero hay que ponerse de acuerdo y apuntar.
+constexpr uint32_t SEARCH_MS = 30000;
+// Cada paso (saludo, plantilla, semilla, táctica) se reenvía a este ritmo
+// mientras no llegue el CUPACK del otro; como ir_session, cuenta desde que
+// termina la transmisión propia y se alarga con el canal ocupado.
+constexpr uint32_t RESEND_MS = 250;
+// Sin avanzar de paso en este tiempo (plantillas, semilla): Timeout.
+constexpr uint32_t SESSION_MS = 20000;
+// Esperando la táctica del otro, con la mía ya mandada (el jugador piensa su
+// jugada aparte, eso no cuenta: el reloj arranca al someter la táctica).
+// Más que IDLE_ROOT_MS: si el otro deja de tocar el badge, su Copa se cierra
+// sola (y cancela) antes de que yo me rinda; con prisa no se le corta.
+constexpr uint32_t PLAY_TIMEOUT_MS = ui::IDLE_ROOT_MS + 15000;
+} // namespace cup_link
 
 // Futbolito de mesa (F7.9-F7.12). Las reglas están en games/futbolito.h.
 namespace futbolito {

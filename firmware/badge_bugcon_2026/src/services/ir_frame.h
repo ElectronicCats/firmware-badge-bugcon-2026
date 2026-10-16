@@ -42,9 +42,12 @@ enum class Type : uint8_t {
   Card = 3,      // Estampa + token
   Ack = 4,
   Nack = 5,
-  GameCommit = 6, // F7.3
-  GameReveal = 7, // F7.3
+  GameCommit = 6, // Reservado (F7.3, penales por IR)
+  GameReveal = 7, // Reservado (F7.3, penales por IR)
   Share = 8,      // Reservado (los tiros de N3 van en la CARD)
+  CupHello = 9,   // F7.5: sesión de la Copa por IR (services/cup_link)
+  CupData = 10,   // F7.5: plantilla, semilla o táctica de una jugada
+  CupAck = 11,    // F7.5
 };
 
 struct Frame {
