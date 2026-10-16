@@ -323,8 +323,7 @@ void update() {
     const ir_frame::Frame *frame = mine.outbox(now, busy);
     if (frame != nullptr && transmit(*frame, Origin::CardMine)) {
       mine.taken(now);
-    } else if (echoActive &&
-               (frame = echo.outbox(now, busy)) != nullptr &&
+    } else if (echoActive && (frame = echo.outbox(now, busy)) != nullptr &&
                transmit(*frame, Origin::CardEcho)) {
       echo.taken(now);
     } else if ((frame = cup_.outbox(now, busy)) != nullptr &&

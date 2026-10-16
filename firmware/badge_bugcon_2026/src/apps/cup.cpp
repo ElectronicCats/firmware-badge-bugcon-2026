@@ -102,8 +102,15 @@ using app_manager::Area;
 using buttons::Id;
 using gfx::Color;
 
-enum class Phase : uint8_t { Tutorial, Squad, IrMenu, IrConnect, Pick, Shown,
-                             Final };
+enum class Phase : uint8_t {
+  Tutorial,
+  Squad,
+  IrMenu,
+  IrConnect,
+  Pick,
+  Shown,
+  Final
+};
 enum class Verdict : uint8_t { None, Wrong, Right };
 
 game::State<Phase> phase;
@@ -674,9 +681,8 @@ Color listRow(gfx::Framebuffer &fb, const Area &body, int16_t y,
 
 Area scoreTitle(gfx::Framebuffer &fb, const Area &area) {
   char title[24];
-  snprintf(title, sizeof(title), "Tú %u - %u %s",
-           match.stats.goals[mySide], match.stats.goals[1 - mySide],
-           opponentLabel());
+  snprintf(title, sizeof(title), "Tú %u - %u %s", match.stats.goals[mySide],
+           match.stats.goals[1 - mySide], opponentLabel());
   return theme::drawTitle(fb, area, title);
 }
 
@@ -821,7 +827,9 @@ void drawShown(gfx::Framebuffer &fb, const Area &area) {
     big = "¡GOOOL!";
     snprintf(line1, sizeof(line1), "de %s", actor);
     strlcpy(line2,
-            a == mySide ? "(tu equipo)" : irMatch ? "(el rival)" : "(la CPU)",
+            a == mySide ? "(tu equipo)"
+            : irMatch   ? "(el rival)"
+                        : "(la CPU)",
             sizeof(line2));
     break;
   case cup::Outcome::Saved:
@@ -918,8 +926,7 @@ void drawFinal(gfx::Framebuffer &fb, const Area &area) {
     if (n == 0) {
       continue;
     }
-    snprintf(text, sizeof(text), n > 1 ? "%s (%u)" : "%s", names[mySide][i],
-             n);
+    snprintf(text, sizeof(text), n > 1 ? "%s (%u)" : "%s", names[mySide][i], n);
     const int16_t width = gfx::Framebuffer::textWidth(text, theme::FONT);
     if (x + width > right) {
       if (y > body.y + body.h - 2 * row) {
@@ -1072,9 +1079,9 @@ void drawIrMenu(gfx::Framebuffer &fb, const Area &area) {
 void drawIrConnect(gfx::Framebuffer &fb, const Area &area) {
   const cup_link::Session &link = ir_link::cupSession();
   Area body = theme::drawTitle(fb, area, "Copa por IR");
-  body = theme::drawSoftkeys(fb, body, nullptr,
-                             link.state() == cup_link::State::Idle ? "Atrás"
-                                                                   : "Cancelar");
+  body = theme::drawSoftkeys(
+      fb, body, nullptr,
+      link.state() == cup_link::State::Idle ? "Atrás" : "Cancelar");
   const int16_t y = body.y + (body.h - theme::FONT.lineHeight) / 2;
   theme::drawCentered(fb, body, y, irStatusLine(link.state(), link.result()));
 }

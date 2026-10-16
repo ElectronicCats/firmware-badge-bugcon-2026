@@ -104,9 +104,7 @@ public:
   uint32_t seed() const { return seed_; }
 
   /** Toca someter mi táctica de la jugada en curso (aún no lo hice). */
-  bool needTactic() const {
-    return step_ == Step::Tactic && !haveMyTactic_;
-  }
+  bool needTactic() const { return step_ == Step::Tactic && !haveMyTactic_; }
   uint8_t playIndex() const { return playIndex_; }
   /** El jugador eligió; sin efecto si ya se sometió la de esta jugada. */
   void submitTactic(cup::Tactic tactic, uint32_t now);

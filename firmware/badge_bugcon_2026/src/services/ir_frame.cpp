@@ -151,9 +151,9 @@ uint32_t airtimeUs(size_t payloadLength, const Timing &t) {
 }
 
 const char *typeName(Type type) {
-  constexpr const char *NAMES[] = {"PING",    "HELLO",   "OFFER",   "CARD",
-                                   "ACK",     "NACK",    "COMMIT",  "REVEAL",
-                                   "SHARE",   "CUPHELLO", "CUPDATA", "CUPACK"};
+  constexpr const char *NAMES[] = {"PING",  "HELLO",    "OFFER",   "CARD",
+                                   "ACK",   "NACK",     "COMMIT",  "REVEAL",
+                                   "SHARE", "CUPHELLO", "CUPDATA", "CUPACK"};
   const size_t index = static_cast<size_t>(type);
   return index < sizeof(NAMES) / sizeof(NAMES[0]) ? NAMES[index] : "?";
 }

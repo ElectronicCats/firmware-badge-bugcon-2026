@@ -14,10 +14,10 @@ namespace {
 using ir_frame::Frame;
 using ir_frame::Type;
 
-constexpr size_t HELLO_BYTES = 10; // sid, rid, badgeNo, nonce
+constexpr size_t HELLO_BYTES = 10;      // sid, rid, badgeNo, nonce
 constexpr size_t DATA_HEADER_BYTES = 6; // sid, rid, kind, index
 constexpr size_t ACK_BYTES = 6;         // sid, rid, kind, index
-constexpr uint8_t SQUAD0_COUNT = (cup::SQUAD + 1) / 2; // 3
+constexpr uint8_t SQUAD0_COUNT = (cup::SQUAD + 1) / 2;      // 3
 constexpr uint8_t SQUAD1_COUNT = cup::SQUAD - SQUAD0_COUNT; // 2
 // stats[4] + position + nickname, como una estampa resumida a lo que juega.
 constexpr size_t PLAYER_BYTES = cup::STAT_COUNT + 1 + NAME_BYTES;
@@ -76,7 +76,7 @@ void unpackPlayer(const uint8_t *src, cup::Player &p, char *nameOut) {
 } // namespace
 
 void Session::begin(uint16_t myBadgeNo, const cup::Squad &mine,
-                     const Names &names, Random random) {
+                    const Names &names, Random random) {
   myBadgeNo_ = myBadgeNo;
   mine_ = &mine;
   mineNames_ = &names;
@@ -180,9 +180,8 @@ void Session::tick(uint32_t now, bool channelBusy) {
     progressed(now); // el jugador piensa su turno: no cuenta para el timeout
     return;
   }
-  const uint32_t budget = step_ == Step::Tactic
-                              ? cfg::cup_link::PLAY_TIMEOUT_MS
-                              : cfg::cup_link::SESSION_MS;
+  const uint32_t budget = step_ == Step::Tactic ? cfg::cup_link::PLAY_TIMEOUT_MS
+                                                : cfg::cup_link::SESSION_MS;
   if (reached(now, lastProgressAt_ + budget)) {
     finish(Result::Timeout, now);
   }
@@ -426,10 +425,9 @@ void Session::onData(const uint8_t *p, size_t length, uint32_t now) {
   const uint8_t kind = p[4];
   const uint8_t index = p[5];
   const Step s = stepOfWireKind(kind);
-  const bool current =
-      s == step_ && (s != Step::Tactic || index == playIndex_);
+  const bool current = s == step_ && (s != Step::Tactic || index == playIndex_);
   const bool past = static_cast<uint8_t>(s) < static_cast<uint8_t>(step_) ||
-                     (s == step_ && s == Step::Tactic && index < playIndex_);
+                    (s == step_ && s == Step::Tactic && index < playIndex_);
   if (!current && !past) {
     // Adelantado a mi paso (el otro ya recibió mi ACK y avanzó antes que
     // yo): lo ignoro sin contestar. Si contestara, el otro dejaría de
