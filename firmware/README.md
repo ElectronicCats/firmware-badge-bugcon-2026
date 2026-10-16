@@ -78,6 +78,7 @@ firmware/
         │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
         │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
+        │   ├── cup_link.h/.cpp       Copa por IR: plantillas, semilla por commit-reveal y tácticas (lógica pura, F7.5)
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         │   ├── ir_codes.h/.cpp       Códigos de apagado de TV (F8.1), generados por ../tools/ir_codes.py (no editar el .cpp)
         │   ├── ir_protocol.h         Protocolo y portadora de un código capturado (control remoto, F8.4; lógica pura)
@@ -169,6 +170,7 @@ fuera de las ISRs, así que los suscriptores pueden usar I²C, SPI y el flash.
 | `IrFrameReceived`    | ir_receiver       | 0              | duraciones capturadas     | ir_link, power |
 | `IrTxDone`           | ir_transmitter    | 0              | ms en el aire             | ir_link |
 | `IrLinkChanged`      | ir_link           | `ir_session::State` | `ir_session::Result` si terminó un intercambio, 0 si no | album, challenge_engine, apps/ir_share |
+| `CupLinkChanged`     | ir_link (sesión de la Copa) | `cup_link::State` | `cup_link::Result` si terminó, 0 si no | apps/cup |
 | `DisplayRefreshDone` | epaper            | 0              | ms que tardó el refresco  | bringup, apps/qa |
 | `ImageShowRequested` | usb_protocol      | slot, o `slots::NONE` (CLR) | 0            | apps/frame |
 | `CardChanged`        | card (consola, `NICK`/`CARD`/`AVTR`, Mi Estampa, teléfono) | 0 | 0 | app_manager (redibuja), specials, apps/card (avatar) |
@@ -341,7 +343,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = criterio de F2 (1000 parciales; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
-| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [i]` · `ir replay <i>` | Estado y contadores del enlace · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" para probar la UI con un badge · Eco busca · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV, F8.5) · botones del control remoto (`REMOTE <i> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `i`, además sus tiempos (`RAW n …`) · repite el botón `i` como A en la app (F8.4) |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [i]` · `ir replay <i>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV, F8.5) · botones del control remoto (`REMOTE <i> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `i`, además sus tiempos (`RAW n …`) · repite el botón `i` como A en la app (F8.4) |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
@@ -1223,7 +1225,10 @@ Capas, de abajo arriba:
   (`services/identity`); la firma y el token del otro no se pueden verificar
   en el badge y se guardan para `verify_album.py`.
 - **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
-  eco propio), no transmite con el canal ocupado, publica `IrLinkChanged`. Modo
+  eco propio), no transmite con el canal ocupado (flancos en los últimos 10 ms
+  o una trama capturada sin leer) ni antes de `cfg::ir::TX_GAP_MS` (20 ms)
+  tras su última trama, para que el otro la cierre aparte, y publica
+  `IrLinkChanged`. Modo
   lazo con un par virtual "Eco" para probar con un solo badge.
   `sendCode()` manda un código de TV con su portadora, al 50 % de ciclo de
   trabajo (`cfg::ir::TV_CARRIER_DUTY`, F8.3: la fundamental que filtra la TV es
@@ -1285,6 +1290,27 @@ Capas, de abajo arriba:
   `aprendido <i> <protocolo> n=<tiempos> tramas=<t>`, `sin código <i>`,
   `cancelado <i>` y `enviar <i> <protocolo> <Hz> n=<tiempos>`. Probar en el
   DevKit: `ir carrier 0`, `ir loop 1` y, con la app aprendiendo, `ir tv <i>`.
+
+- **`services/cup_link`** (F7.5) — *Copa BugCon › Copa por IR*: uno elige
+  "Buscar otro badge" y el otro "Esperar a otro badge" (`cfg::cup_link::SEARCH_MS`
+  = 30 s cada uno; esperar sirve para un solo partido). Tramas propias
+  `CUPHELLO`/`CUPDATA`/`CUPACK` (tipos 9–11) con `sid`/`rid` como
+  `ir_session`. Tras el saludo los dos lados son pares: cada paso es un
+  `CUPDATA` que su dueño reenvía cada `RESEND_MS` hasta el `CUPACK` del otro, y
+  solo se avanza con lo mío confirmado y lo del otro recibido (lo adelantado se
+  ignora, lo viejo se vuelve a confirmar). Pasos: plantilla en 2 tramas (3 + 2
+  jugadores: stats, posición y nickname), commit de mi mitad de la semilla,
+  revelación (se rechaza si no cuadra con el commit) y una táctica por jugada.
+  Semilla = mitad A ⊕ mitad B; lado 0 = el dorsal menor, así los dos arman
+  `cup::Match` igual y juegan el mismo partido. El commit no es criptográfico
+  (alcanza sin premio de por medio; la Copa no da estampas, D-21). Sin
+  noticias del otro en `PLAY_TIMEOUT_MS` (75 s, más que `IDLE_ROOT_MS`) tras
+  mandar mi táctica: "Se perdió la conexión". Salir de la Copa cancela la
+  sesión. La prueba de PC `tools/test_cup_link.py` corre las dos sesiones en
+  un canal con pérdidas (1000 partidos sin pérdidas + 100 con 20–35 %) y
+  compara plantillas, semilla y cada jugada. En el DevKit: `ir carrier 0`,
+  `ir loop 1` y *Copa por IR › Buscar* (juega contra el "Eco Copa", que elige
+  al azar) o *Esperar* + `ir cupecho`.
 
 `ir_frame` e `ir_session` no dependen de Arduino: se probaron en la PC con un
 canal simulado (pérdidas, choques, varios pares). Medido en DevKit por el
