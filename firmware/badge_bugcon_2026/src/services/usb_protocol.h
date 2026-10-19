@@ -69,9 +69,15 @@
  *                                   falta) elige la página de ↑/↓: uno nuevo
  *                                   la agrega al final. Solo RAM, con la hora
  *                                   de llegada; no abre la app. ERR badtokens
- *                                   si falta o sobra un campo, no es número,
- *                                   se desborda o el nombre es inválido; ERR
- *                                   full con TOKENS_PAGES páginas
+ *                                   si falta un campo, un número no es un
+ *                                   entero decimal, se desborda o el nombre
+ *                                   es inválido (vacío, con espacios en las
+ *                                   orillas o de más de TOKENS_NAME_MAX B);
+ *                                   ERR full con TOKENS_PAGES páginas
+ *
+ *   Un 7.º campo no es un error: es el nombre de la página (todo lo que
+ *   sigue al 6.º número, espacios incluidos: "Claude Code"). Sin él, la
+ *   página se llama "Total".
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle
@@ -129,6 +135,7 @@
 #include <time.h>
 
 #include "../config/badge_config.h"
+#include "token_store.h"
 
 namespace usb_protocol {
 
@@ -143,18 +150,9 @@ void setConsole(LineHandler handler);
 bool hostConnected();
 
 /** Una página de `TOKENS` (F11.10): lo último que llegó con ese nombre, para
- * la vista Tokens de apps/desk. */
-struct Tokens {
-  uint64_t input; // Hoy (día local de la PC)
-  uint64_t output;
-  uint64_t cacheRead;
-  uint64_t cacheWrite;
-  uint64_t week;    // Total de los últimos 7 días
-  uint64_t goal;    // Meta diaria; 0 = sin meta
-  time_t at;        // time(nullptr) al llegar (reloj del badge)
-  uint32_t changes; // Sube cuando cambia algún número (≥ 1 con datos)
-  char name[cfg::desk::TOKENS_NAME_MAX + 1];
-};
+ * la vista Tokens de apps/desk. El análisis de la línea vive en
+ * services/token_store.h (lógica sin Arduino, probada en la PC). */
+using Tokens = token_store::Page;
 /** Páginas recibidas desde el arranque (0 = "Sin datos"), en orden de
  * llegada; `tokens(i)` con i < tokenPages(). */
 uint8_t tokenPages();

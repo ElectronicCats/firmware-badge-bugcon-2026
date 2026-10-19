@@ -384,65 +384,21 @@ void runLed(const char *arg) {
 
 // Tokens de IA del modo Escritorio (F11.10): seis enteros decimales separados
 // por un espacio y, opcional, el nombre de la página. Solo RAM: tras un
-// reset, "Sin datos".
-Tokens tokenData[cfg::desk::TOKENS_PAGES] = {};
+// reset, "Sin datos". El análisis de la línea está en services/token_store.h
+// (sin Arduino, probado en la PC).
+token_store::Page tokenData[cfg::desk::TOKENS_PAGES] = {};
 uint8_t tokenCount = 0;
 
-// Nombre de página: 1..TOKENS_NAME_MAX B sin espacios en las orillas (el
-// texto se dibuja tal cual, en UTF-8; los controles ya los tira update()).
-bool validTokenName(const char *name) {
-  const size_t n = strlen(name);
-  return n > 0 && n <= cfg::desk::TOKENS_NAME_MAX && name[0] != ' ' &&
-         name[n - 1] != ' ';
-}
-
 void runTokens(const char *arg) {
-  uint64_t values[6];
-  const char *p = arg;
-  const char *name = "Total";
-  for (size_t i = 0; i < 6; ++i) {
-    if (*p < '0' || *p > '9') { // strtoull aceptaría "-1" o " 1"
-      replyErr("badtokens");
-      return;
-    }
-    char *end = nullptr;
-    errno = 0;
-    values[i] = strtoull(p, &end, 10);
-    const bool last = i == 5;
-    if (errno == ERANGE || (*end != ' ' && !(last && *end == '\0'))) {
-      replyErr("badtokens");
-      return;
-    }
-    if (last && *end == ' ') {
-      name = end + 1;
-    }
-    p = end + 1;
-  }
-  if (!validTokenName(name)) {
+  const token_store::Result result =
+      token_store::accept(arg, tokenData, tokenCount, time(nullptr));
+  if (result == token_store::Result::BadTokens) {
     replyErr("badtokens");
-    return;
-  }
-  uint8_t page = 0;
-  while (page < tokenCount && strcmp(tokenData[page].name, name) != 0) {
-    ++page;
-  }
-  if (page == cfg::desk::TOKENS_PAGES) {
+  } else if (result == token_store::Result::Full) {
     replyErr("full");
-    return;
+  } else {
+    replyOk();
   }
-  Tokens &t = tokenData[page];
-  if (page == tokenCount) {
-    t = {};
-    strcpy(t.name, name); // Ya medido por validTokenName()
-    ++tokenCount;
-  }
-  static_assert(offsetof(Tokens, at) == sizeof(values), "seis u64 al inicio");
-  const bool changed =
-      t.changes == 0 || memcmp(values, &t, sizeof(values)) != 0;
-  memcpy(&t, values, sizeof(values));
-  t.at = time(nullptr);
-  t.changes += changed;
-  replyOk();
 }
 
 // Estampa de campeón (F11.2, mesa de soporte): toma la foto y deja el gafete
