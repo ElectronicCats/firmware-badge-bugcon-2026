@@ -13,6 +13,7 @@
 #include "../peripherals/epaper.h"
 #include "../peripherals/ir_transmitter.h"
 #include "../ui/app_manager.h"
+#include "../ui/led_fx.h"
 #include "../utils/log.h"
 #include "album.h"
 #include "card.h"
@@ -343,6 +344,41 @@ void runGolazo(const char *) {
   }
 }
 
+// Reloj del modo Escritorio (F11.1): segundos desde 1970 en hora local
+// (tools/badge_usb.py time los calcula con la zona de la PC).
+void runTime(const char *arg) {
+  char *end = nullptr;
+  const long long seconds = strtoll(arg, &end, 10);
+  if (end == arg || *end != '\0' ||
+      !app_manager::setTime(static_cast<time_t>(seconds))) {
+    replyErr("badtime");
+    return;
+  }
+  replyOk();
+}
+
+// Notificador del modo Escritorio (F11.1): un script de la PC pinta los LEDs
+// (p. ej. rojo si falló la compilación); 000000 los apaga. Con los límites
+// de brillo y corriente de led_fx. update() los apaga al quitar el USB: el
+// efecto fijo no deja dormir y se comería las pilas.
+bool pcLed = false;
+
+void runLed(const char *arg) {
+  if (strlen(arg) != 6 || strspn(arg, "0123456789abcdefABCDEF") != 6) {
+    replyErr("badcolor");
+    return;
+  }
+  const unsigned long rgb = strtoul(arg, nullptr, 16);
+  if (rgb == 0) {
+    led_fx::stop();
+  } else {
+    led_fx::fill({static_cast<uint8_t>(rgb >> 16),
+                  static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb)});
+  }
+  pcLed = rgb != 0;
+  replyOk();
+}
+
 enum class Arg : uint8_t {
   None, // Sin argumentos
   Slot, // Un número de slot (validado antes de run)
@@ -363,7 +399,8 @@ const Command COMMANDS[] = {
     {"AVTR", Arg::None, runAvatar},   {"ALBM", Arg::None, runAlbum},
     {"PWR", Arg::None, runPower},     {"QA", Arg::Text, runQa},
     {"FLAG", Arg::Text, runFlag},     {"GOLAZO", Arg::None, runGolazo},
-    {"SHARES", Arg::None, runShares},
+    {"SHARES", Arg::None, runShares}, {"TIME", Arg::Text, runTime},
+    {"LED", Arg::Text, runLed},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.
@@ -505,6 +542,13 @@ void setConsole(LineHandler handler) { console = handler; }
 bool hostConnected() { return connected; }
 
 void update() {
+  if (pcLed && (led_fx::current() != led_fx::Effect::Fill ||
+                power::state() != power::State::Usb)) {
+    pcLed = false; // Otro efecto lo reemplazó o se quitó el USB
+    if (led_fx::current() == led_fx::Effect::Fill) {
+      led_fx::stop();
+    }
+  }
   if (pollHost()) {
     // Lo que mandaba el host anterior ya no se atiende.
     if (receiving != nullptr) {

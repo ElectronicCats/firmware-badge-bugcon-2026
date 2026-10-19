@@ -45,6 +45,12 @@
  *   SHARES           -> OK <n> <x>:<y hex>,<x>:<y hex>,...   tiros de N3
  *                                   (F9.4): el mío primero, x en decimal;
  *                                   ERR locked sin la etapa 3 abierta
+ *   TIME <s>         -> OK          fija el reloj (F11.1): segundos desde 1970
+ *                                   en hora local, no UTC (no hay zona
+ *                                   horaria); ERR badtime si es antes de 2025
+ *   LED <rrggbb>     -> OK          los 6 LEDs de ese color, en hex (F11.1,
+ *                                   notificador); 000000 los apaga; ERR
+ *                                   badcolor
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle
@@ -93,8 +99,8 @@
  *
  * Las líneas cuya primera palabra va toda en MAYÚSCULAS son del protocolo (las
  * que no existen responden ERR badcmd); las demás van a la consola de
- * bring-up (setConsole), que usa minúsculas. TIME llega con su fase: agregar un
- * comando = una línea en COMMANDS[].
+ * bring-up (setConsole), que usa minúsculas. Agregar un comando = una línea
+ * en COMMANDS[].
  */
 #pragma once
 
