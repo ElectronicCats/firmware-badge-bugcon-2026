@@ -90,7 +90,8 @@ firmware/
         │   ├── champion.h/.cpp       Estampa de campeón (F11.2): foto de las estadísticas al cierre (campeon.bin)
         │   ├── secrets.h/.cpp        Secretos de N2 (F9.3): código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED) y entrada serie de la consola
+        │   ├── token_store.h        Páginas de tokens de IA (F11.10): el análisis de la línea `TOKENS` (sin Arduino, se prueba en la PC)
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED, TOKENS) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos y sprites
@@ -402,7 +403,7 @@ hasta tener la respuesta.
 | `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2 (F9.3), igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
 | `TIME <s>` | `OK` · `ERR badtime` | Fija el reloj (F11.1): segundos desde 1970 **en hora local** (no hay zona horaria; `tools/badge_usb.py time` los calcula con la de la PC). `badtime` si no es un número o es anterior a 2025 |
 | `LED <rrggbb>` | `OK` · `ERR badcolor` | Notificador (F11.1): los 6 LEDs de ese color, con los límites de `led_fx`; `000000` los apaga. Se apagan solos al quitar el USB (`power` deja el estado USB) o si otro efecto los reemplaza |
-| `TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta> [<nombre>]` | `OK` · `ERR badtokens` · `ERR full` | Tokens de IA (F11.10, D-24) para la vista Tokens del modo Escritorio: los de hoy (día local de la PC) y el total de 7 días, enteros decimales u64 con un espacio entre ellos; `meta` = presupuesto diario (0 = sin meta). `nombre` (herramienta o modelo, 1–`cfg::desk::TOKENS_NAME_MAX` = 27 B de UTF-8, sin espacios en las orillas; `Total` si falta) elige la página: uno nuevo la agrega al final, hasta `TOKENS_PAGES` = 8 (`full`). Solo RAM, con la hora de llegada; no abre la app. `badtokens` si falta o sobra un campo, no es número, se desborda o el nombre es inválido (`tools/badge_usb.py tokens <6 números> [--nombre N]`) |
+| `TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta> [<nombre>]` | `OK` · `ERR badtokens` · `ERR full` | Tokens de IA (F11.10, D-24) para la vista Tokens del modo Escritorio: los de hoy (día local de la PC) y el total de 7 días, enteros decimales u64 con un espacio entre ellos; `meta` = presupuesto diario (0 = sin meta). `nombre` (herramienta o modelo, 1–`cfg::desk::TOKENS_NAME_MAX` = 27 B de UTF-8, sin espacios en las orillas; `Total` si falta) elige la página: uno nuevo la agrega al final, hasta `TOKENS_PAGES` = 8 (`full`). Todo lo que sigue al 6.º número es el nombre (con espacios: "Claude Code"), así que un 7.º campo no es un error. Solo RAM, con la hora de llegada; no abre la app. `badtokens` si falta un campo, un número no es un entero decimal, se desborda o el nombre es inválido (`tools/badge_usb.py tokens <6 números> [--nombre N]`) |
 | `CAMPEON` | `OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N> penales=<ganados>/<jugados> atajadas=<n> racha=<n> pantalla=<0\|1>` · `ERR flash` | Estampa de campeón (F11.2, mesa de soporte): toma la foto de las estadísticas y deja el gafete en la e-paper con refresco completo **antes** de responder (~1.7 s), así ya se puede desconectar; `pantalla=0` si no se pudo dibujar. Repetirlo vuelve a tomar la foto (`tools/badge_usb.py campeon`). Ver [Estampa de campeón](#estampa-de-campeón-srcserviceschampion-f112) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
@@ -1356,7 +1357,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   | Reloj | Hora en grande y fecha; se redibuja cada minuto. Se fija con `TIME` (`tools/badge_usb.py time`); hasta entonces dice cómo |
   | Marco | Un slot a pantalla completa (`frame::show()`/`frame::draw()`); ↑/↓ pasan a la imagen anterior/siguiente que exista. `UPLD`/`SHOW`/`CLR` con el escritorio abierto caen aquí, no en `apps/frame` |
   | Temporizador | `cfg::desk::TIMER_MIN` = 25 min (↑/↓ de 1 a `TIMER_MAX_MIN`), A inicia o para; los LEDs bajan como medidor y al terminar, "¡Tiempo!" con la ola hasta cualquier botón |
-  | Tokens de IA | Una página por nombre de `TOKENS` (solo RAM, `usb_protocol::tokenPages()`/`tokens(i)`), en orden de llegada; ↑/↓ las recorren (dan la vuelta) con un parcial y "Nombre (i/N)" arriba. De la página: el total de hoy en grande (`488k`, `1.2M`, hacia abajo) con "hoy, act. HH:MM", y entrada, salida, caché de lectura y de escritura y 7 días. "Sin datos" hasta el primero (y tras un reset); "Sin actualizar desde HH:MM" si pasan `cfg::desk::TOKENS_STALE_MIN` = 10 min del reloj del badge. Lo primero se dibuja ya; después, un parcial como mucho cada `TOKENS_REDRAW_MS` = 60 s y solo si cambió algún número. Con meta, USB y el temporizador parado, los LEDs son el medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y apaga; sin meta, apagados. Al cambiar a otra vista vuelve la luz ambiental |
+  | Tokens de IA | Una página por nombre de `TOKENS` (solo RAM, `usb_protocol::tokenPages()`/`tokens(i)`), en orden de llegada; ↑/↓ las recorren (dan la vuelta) con un parcial y "Nombre (i/N)" arriba. De la página: el total de hoy en grande (`488k`, `1.2M`, hacia abajo) con "hoy, act. HH:MM", y entrada, salida, caché de lectura y de escritura y 7 días. Sin datos todavía: "Sin datos / Conecta la PC / ai_tokens.py" (también tras un reset). "Sin actualizar desde HH:MM" si pasan `cfg::desk::TOKENS_STALE_MIN` = 10 min del reloj del badge; solo con el reloj fijado (sin `TIME` no se puede saber si los datos son viejos y no se avisa). Lo primero se dibuja ya; después, un parcial como mucho cada `TOKENS_REDRAW_MS` = 60 s y solo si cambió algún número. Con meta, USB y el temporizador parado, los LEDs son el medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y apaga; sin meta, apagados. Al cambiar a otra vista vuelve la luz ambiental |
 
   A en el reloj o el marco cicla la luz ambiental: apagada, cálida, blanca,
   ola. `LED <rrggbb>` deja que un script de la PC use los LEDs de notificador
@@ -1386,8 +1387,9 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   el primero si hay varios, y si no `/dev/ttyACM0`: si el badge se reconecta
   mientras el script aún tiene abierto el `ttyACM0` viejo, Linux le da
   `ttyACM1` y el enlace lo sigue; en Windows y macOS hay que pasarlo).
-  `--fuente` acepta varias separadas por comas: `claude-code` (por
-  omisión), `opencode` (su base
+  `--fuente` acepta varias separadas por comas (sin ella, `claude-code` y
+  `opencode`, las que existan en la PC; la que falla al leerse se omite):
+  `claude-code`, `opencode` (su base
   `~/.local/share/opencode/opencode.db`, en solo lectura y solo la tabla de
   mensajes; cuenta cualquier modelo) y `api`, la API de uso de la
   organización con una clave de administrador que solo lee de la variable de
@@ -1399,6 +1401,18 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   port" / "the port is busy" en vez de robarse las respuestas (el flash no
   se toca). No se comprobó si el configurador del navegador respeta el
   candado: detenga el script antes de abrirlo.
+
+  Avisos que da el script: si el badge tiene ya 8 páginas de otra sesión
+  (`ERR full`), avisa que hay que reiniciarlo (las páginas viven en RAM) o
+  usar menos fuentes; si el badge no contesta (`timeout`), recuerda que un
+  botón lo despierta si estaba dormido; si falta la base de opencode, lo dice
+  con su ruta.
+
+  El análisis de la línea `TOKENS` (los seis números, el nombre de la página
+  y los errores `badtokens`/`full`) está en `src/services/token_store.h`,
+  sin Arduino: la PC lo compila y lo prueba en
+  `tools/test_token_store.py` (como `services/ir_protocol.h`), así que el
+  contrato se revisa sin badge.
 
   Para dejarlo corriendo sin una terminal abierta (Linux), un servicio de
   usuario de systemd en `~/.config/systemd/user/ai-tokens.service` (ajuste
