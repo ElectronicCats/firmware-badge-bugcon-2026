@@ -115,8 +115,8 @@ void applyLight() {
 uint8_t findSlot(uint8_t from, int step) {
   for (int i = 0; i < cfg::slots::COUNT; ++i) {
     const int offset = step == 0 ? i : step * (i + 1);
-    const uint8_t n = (from + 2 * cfg::slots::COUNT + offset) %
-                      cfg::slots::COUNT;
+    const uint8_t n =
+        (from + 2 * cfg::slots::COUNT + offset) % cfg::slots::COUNT;
     if (slots::exists(n)) {
       return n;
     }
@@ -175,8 +175,8 @@ void drawClock(gfx::Framebuffer &fb, const Area &body) {
   drawHuge(fb, body, top, text);
   const gfx::Font &font = gfx::FONT_10X20B;
   if (set) {
-    snprintf(text, sizeof(text), "%s %d %s %d", DAYS[now.tm_wday],
-             now.tm_mday, MONTHS[now.tm_mon], now.tm_year + 1900);
+    snprintf(text, sizeof(text), "%s %d %s %d", DAYS[now.tm_wday], now.tm_mday,
+             MONTHS[now.tm_mon], now.tm_year + 1900);
     theme::drawCentered(fb, body, top + 72, text, Color::Black, font);
   } else {
     theme::drawCentered(fb, body, top + 72, "Fija la hora por USB:");
@@ -210,8 +210,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     frame::draw(fb, area); // Pantalla completa, sin barras
     return;
   }
-  Area body = theme::drawTitle(fb, area,
-                               VIEW_TITLES[static_cast<uint8_t>(view)]);
+  Area body =
+      theme::drawTitle(fb, area, VIEW_TITLES[static_cast<uint8_t>(view)]);
   const char *a = "Luz";
   if (view == View::Timer) {
     a = timer == Timer::Idle ? "Iniciar"
@@ -249,9 +249,9 @@ bool onEvent(const Event &event) {
   switch (id) {
   case Id::Left:
   case Id::Right:
-    setView(static_cast<View>((static_cast<uint8_t>(view) +
-                               (id == Id::Left ? count - 1 : 1)) %
-                              count));
+    setView(static_cast<View>(
+        (static_cast<uint8_t>(view) + (id == Id::Left ? count - 1 : 1)) %
+        count));
     return true;
   case Id::Up:
   case Id::Down:

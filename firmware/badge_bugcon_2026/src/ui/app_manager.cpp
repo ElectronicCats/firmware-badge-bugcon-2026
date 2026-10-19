@@ -325,8 +325,8 @@ void setIrActive(bool active) {
 
 void setClock(uint8_t hours, uint8_t minutes) {
   const time_t now = time(nullptr);
-  const time_t day = now >= CLOCK_VALID ? now - now % SECONDS_PER_DAY
-                                        : EVENT_DAY;
+  const time_t day =
+      now >= CLOCK_VALID ? now - now % SECONDS_PER_DAY : EVENT_DAY;
   setTime(day + hours * 3600 + minutes * 60);
 }
 
