@@ -119,7 +119,7 @@ constexpr uint8_t PARTIALS_PER_FULL = 20;
 namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
-constexpr size_t MAX_APPS = 21;   // APPS[] del .ino (tiempo por app, F4.7)
+constexpr size_t MAX_APPS = 22;   // APPS[] del .ino (tiempo por app, F4.7)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -601,6 +601,15 @@ constexpr uint32_t LEARN_MS = 15000; // Esperando el control
 // VERIFICAR en F1.2/F3.2 con el TSOP de la PCB; 0 = tal cual (DevKit).
 constexpr int16_t MARK_TRIM_US = 0;
 } // namespace remote
+
+// ---------------------------------------------------------------------------
+// Modo Escritorio (F11.1, apps/desk)
+// ---------------------------------------------------------------------------
+namespace desk {
+// Temporizador: minutos al abrirlo (un Pomodoro) y tope de Arriba/Abajo.
+constexpr uint8_t TIMER_MIN = 25;
+constexpr uint8_t TIMER_MAX_MIN = 99;
+} // namespace desk
 
 // ---------------------------------------------------------------------------
 // App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y

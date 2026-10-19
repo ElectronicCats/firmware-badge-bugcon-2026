@@ -1,0 +1,37 @@
+/**
+ * @file desk.h
+ * @brief Modo Escritorio (F11.1, post-evento): el badge conectado por USB en
+ * el escritorio. Menú > Herramientas.
+ *
+ * Tres vistas, Izquierda/Derecha cambian de una a otra (con un refresco
+ * completo):
+ *  - Reloj: la hora en grande y la fecha (app_manager::localTime(), se fija
+ *    con `TIME` por USB: `tools/badge_usb.py time`); cambia cada minuto.
+ *  - Marco: un slot de imagen a pantalla completa (services/slots, apps/frame,
+ *    patrón del keychain); Arriba/Abajo pasan a la siguiente imagen. Un UPLD
+ *    o SHOW por USB con el escritorio abierto cae aquí, no en apps/frame.
+ *  - Temporizador: cuenta regresiva de cfg::desk::TIMER_MIN minutos
+ *    (Arriba/Abajo la cambian, A inicia o para); los LEDs bajan como un
+ *    medidor y al terminar hacen la ola hasta que se presiona un botón.
+ *
+ * LEDs: A en el reloj y el marco cambia la luz ambiental (apagada, cálida,
+ * blanca, ola); el comando USB `LED <rrggbb>` los usa de notificador desde la
+ * PC. Al salir del escritorio se apagan.
+ *
+ * Con USB (estado USB de services/power) la app no regresa al gafete por
+ * cfg::ui::IDLE_ROOT_MS. Con pilas se comporta como cualquier app (al minuto
+ * sin botones vuelve al gafete y el badge puede dormir): el reloj cada minuto
+ * y los LEDs no caben en el presupuesto de las AAA.
+ */
+#pragma once
+
+#include "../ui/app_manager.h"
+
+namespace desk {
+
+extern const app_manager::App APP;
+
+/** Se suscribe a ImageShowRequested (UPLD/SHOW con el escritorio arriba). */
+bool init();
+
+} // namespace desk

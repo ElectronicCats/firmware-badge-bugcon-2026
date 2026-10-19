@@ -39,6 +39,8 @@
  *    responsable la primera vez.
  *  - Control remoto universal (apps/remote, F8.4): Infrarrojo > Control
  *    remoto aprende hasta 8 botones de otros controles y los repite.
+ *  - Modo Escritorio (apps/desk, F11.1): Herramientas abre el reloj, el
+ *    marco con los slots y el temporizador; con USB no regresa al gafete.
  *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
  *    los datos (además, mi estampa), con confirmación.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
@@ -65,6 +67,7 @@
 #include "src/apps/card.h"
 #include "src/apps/challenges.h"
 #include "src/apps/cup.h"
+#include "src/apps/desk.h"
 #include "src/apps/frame.h"
 #include "src/apps/futbolito.h"
 #include "src/apps/games.h"
@@ -147,7 +150,7 @@ const app_manager::App *const APPS[] = {
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,   &qa::APP,
     &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
     &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
-    &remote::APP,
+    &remote::APP,    &desk::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
@@ -187,6 +190,9 @@ void setup() {
   }
   if (!frame::init()) {
     LOG_E(TAG, "no se pudo suscribir el marco");
+  }
+  if (!desk::init()) {
+    LOG_E(TAG, "no se pudo suscribir el modo Escritorio");
   }
   if (!card_app::init()) {
     LOG_E(TAG, "no se pudo suscribir Mi Estampa");

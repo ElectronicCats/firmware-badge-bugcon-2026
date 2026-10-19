@@ -28,7 +28,7 @@ const Entry ENTRIES[] = {
     {"Álbum", "album", theme::ICON_ALBUM},
     {"Infrarrojo", "ir", theme::ICON_IR},
     {"Juegos", "games", theme::ICON_GAMES},
-    {"Herramientas", "tools", theme::ICON_TOOLS},
+    {"Herramientas", "escritorio", theme::ICON_TOOLS}, // F11.1
     {"Retos", "challenges", theme::ICON_CHALLENGES},
     {"Ajustes", "settings", theme::ICON_SETTINGS},
     {"Agenda", "agenda", theme::ICON_AGENDA},

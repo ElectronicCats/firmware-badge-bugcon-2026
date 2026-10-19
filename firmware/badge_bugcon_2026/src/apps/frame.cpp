@@ -5,6 +5,7 @@
 #include "frame.h"
 
 #include <Arduino.h>
+#include <string.h>
 
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
@@ -27,16 +28,38 @@ bool imageWhite(int32_t x, int32_t y) {
   return image[y * ROW_BYTES + x / 8] & (0x80 >> (x % 8));
 }
 
-void load() {
-  loaded = requested != slots::NONE && slots::load(requested, image);
-  if (requested != slots::NONE && !loaded) {
-    LOG_W(TAG, "no se pudo leer el slot %u", requested);
-  }
-  slots::setShown(loaded ? requested : slots::NONE);
-  app_manager::invalidate();
-}
+void load() { show(requested); }
 
 void onExit() { slots::setShown(slots::NONE); }
+
+void onShowRequested(const Event &event, void *) {
+  requested = event.source;
+  const app_manager::App *top = app_manager::at(app_manager::depth() - 1);
+  if (top == &APP) {
+    load(); // Ya está arriba: solo cambia la imagen
+  } else if (strcmp(top->name, "escritorio") != 0) { // Lo muestra su marco
+    app_manager::push(APP);
+  }
+}
+
+} // namespace
+
+const app_manager::App APP = {"frame", false, load,   onExit,
+                              nullptr, draw,  nullptr};
+
+bool init() {
+  return event_bus::subscribe(EventType::ImageShowRequested, onShowRequested);
+}
+
+bool show(uint8_t n) {
+  loaded = n != slots::NONE && slots::load(n, image);
+  if (n != slots::NONE && !loaded) {
+    LOG_W(TAG, "no se pudo leer el slot %u", n);
+  }
+  slots::setShown(loaded ? n : slots::NONE);
+  app_manager::invalidate();
+  return loaded;
+}
 
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
   if (!loaded) {
@@ -74,24 +97,6 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
       }
     }
   }
-}
-
-void onShowRequested(const Event &event, void *) {
-  requested = event.source;
-  if (app_manager::at(app_manager::depth() - 1) == &APP) {
-    load(); // Ya está arriba: solo cambia la imagen
-  } else {
-    app_manager::push(APP);
-  }
-}
-
-} // namespace
-
-const app_manager::App APP = {"frame", false, load,   onExit,
-                              nullptr, draw,  nullptr};
-
-bool init() {
-  return event_bus::subscribe(EventType::ImageShowRequested, onShowRequested);
 }
 
 } // namespace frame
