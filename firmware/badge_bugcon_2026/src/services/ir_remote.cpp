@@ -1,0 +1,231 @@
+/**
+ * @file ir_remote.cpp
+ * @brief Archivos de las marcas y botones del control remoto universal.
+ */
+#include "ir_remote.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "storage.h"
+
+namespace ir_remote {
+namespace {
+
+constexpr uint16_t BUTTON_VERSION = 1; // El de remote<n>.bin (sesión 82)
+constexpr uint16_t BRANDS_VERSION = 1;
+constexpr const char *BRANDS_FILE = "remote.bin";
+constexpr uint8_t USER = cfg::remote::USER_BRANDS;
+
+// El índice es el número de la marca (sus archivos): solo agregar al final.
+const char *const PRESETS[PRESET_BRANDS] = {
+    "Samsung", "LG",      "Hisense",   "TCL",     "Sony", "Roku",
+    "Sharp",   "Philips", "Panasonic", "Toshiba", "RCA",  "Vizio"};
+const char *const BUTTON_NAMES[BUTTONS] = {
+    "Encender", "Vol+",  "Vol-",   "Silencio",  "Canal+",    "Canal-",
+    "Entrada",  "Menú",  "Arriba", "Abajo",     "Izquierda", "Derecha",
+    "OK",       "Atrás", "Inicio", "Play/Pausa"};
+
+// remote.bin: los nombres de las marcas propias, NAME_BYTES cada uno sin
+// terminador ("" = hueco libre).
+char userNames[USER][NAME_BYTES + 1] = {};
+bool loaded = false;
+
+void loadNames() {
+  if (loaded) {
+    return;
+  }
+  loaded = true;
+  char raw[USER][NAME_BYTES] = {};
+  uint16_t version = 0;
+  if (storage::load(BRANDS_FILE, version, raw, sizeof(raw)) !=
+      static_cast<int32_t>(sizeof(raw))) {
+    return; // Sin marcas propias (o de otro formato): todo libre
+  }
+  for (uint8_t i = 0; i < USER; ++i) {
+    memcpy(userNames[i], raw[i], NAME_BYTES);
+    userNames[i][NAME_BYTES] = '\0';
+  }
+}
+
+bool saveNames() {
+  char raw[USER][NAME_BYTES] = {};
+  for (uint8_t i = 0; i < USER; ++i) {
+    memcpy(raw[i], userNames[i], strlen(userNames[i]));
+  }
+  return storage::save(BRANDS_FILE, BRANDS_VERSION, raw, sizeof(raw));
+}
+
+void fileName(uint8_t brand, uint8_t button, char *out, size_t size) {
+  snprintf(out, size, "ir%u_%u.bin", brand, button);
+}
+
+void collect(const char *name, void *ctx) {
+  // "ir<marca>_<botón>.bin" exacto (no "ir3_2.bin.tmp"); sin sscanf, que
+  // agrega ~20 KB de programa.
+  if (strncmp(name, "ir", 2) != 0 || name[2] < '0' || name[2] > '9') {
+    return;
+  }
+  char *end = nullptr;
+  const unsigned long brand = strtoul(name + 2, &end, 10);
+  if (*end != '_' || end[1] < '0' || end[1] > '9') {
+    return;
+  }
+  const unsigned long button = strtoul(end + 1, &end, 10);
+  if (strcmp(end, ".bin") == 0 && brand < BRANDS && button < BUTTONS) {
+    static_cast<uint16_t *>(ctx)[brand] |= 1u << button;
+  }
+}
+
+} // namespace
+
+const char *brandName(uint8_t brand) {
+  if (brand < PRESET_BRANDS) {
+    return PRESETS[brand];
+  }
+  loadNames();
+  return brand < BRANDS && userNames[brand - PRESET_BRANDS][0] != '\0'
+             ? userNames[brand - PRESET_BRANDS]
+             : nullptr;
+}
+
+bool isUserBrand(uint8_t brand) {
+  return brand >= PRESET_BRANDS && brand < BRANDS;
+}
+
+const char *buttonName(uint8_t button) {
+  return button < BUTTONS ? BUTTON_NAMES[button] : nullptr;
+}
+
+int addBrand(const char *name) {
+  // Sin espacios al inicio ni al final (el teclado los deja escribir).
+  while (*name == ' ') {
+    ++name;
+  }
+  size_t length = strlen(name);
+  while (length > 0 && name[length - 1] == ' ') {
+    --length;
+  }
+  if (length == 0 || length > NAME_BYTES) {
+    return -1;
+  }
+  int free = -1;
+  for (uint8_t b = 0; b < BRANDS; ++b) {
+    const char *other = brandName(b);
+    if (other == nullptr) {
+      free = free < 0 ? b : free;
+    } else if (strlen(other) == length && strncmp(other, name, length) == 0) {
+      return -1; // Ya existe: dos "Samsung" en la lista no se distinguen
+    }
+  }
+  if (free < 0) {
+    return -1;
+  }
+  // Botones que quedaron de una marca anterior en el hueco (remote.bin
+  // perdido): la nueva empieza vacía.
+  for (uint8_t b = 0; b < BUTTONS; ++b) {
+    if (!erase(free, b)) {
+      return -1;
+    }
+  }
+  char *slot = userNames[free - PRESET_BRANDS];
+  memcpy(slot, name, length);
+  slot[length] = '\0';
+  if (!saveNames()) {
+    slot[0] = '\0';
+    return -1;
+  }
+  return free;
+}
+
+bool removeBrand(uint8_t brand) {
+  if (!isUserBrand(brand) || brandName(brand) == nullptr) {
+    return false;
+  }
+  bool ok = true;
+  for (uint8_t b = 0; b < BUTTONS; ++b) {
+    ok = erase(brand, b) && ok;
+  }
+  // Si un botón no se borró, la marca se queda: si no, el hueco la heredaría.
+  if (!ok) {
+    return false;
+  }
+  char *slot = userNames[brand - PRESET_BRANDS];
+  char previous[NAME_BYTES + 1];
+  strcpy(previous, slot);
+  slot[0] = '\0';
+  if (!saveNames()) {
+    strcpy(slot, previous);
+    return false;
+  }
+  return true;
+}
+
+bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n) {
+  if (brandName(brand) == nullptr || button >= BUTTONS || n == 0 ||
+      n % 2 == 0 || n > cfg::remote::MAX_DURATIONS || !hasRoom()) {
+    return false;
+  }
+  char name[16];
+  fileName(brand, button, name, sizeof(name));
+  return storage::save(name, BUTTON_VERSION, durations,
+                       n * sizeof(durations[0]));
+}
+
+size_t load(uint8_t brand, uint8_t button, uint16_t *out) {
+  if (brand >= BRANDS || button >= BUTTONS) {
+    return 0;
+  }
+  char name[16];
+  fileName(brand, button, name, sizeof(name));
+  uint16_t version = 0;
+  const int32_t bytes = storage::load(
+      name, version, out, cfg::remote::MAX_DURATIONS * sizeof(out[0]));
+  // Un número impar de tiempos: empieza y termina con marca.
+  return bytes > 0 && bytes % 4 == 2 ? bytes / 2 : 0;
+}
+
+bool erase(uint8_t brand, uint8_t button) {
+  char name[16];
+  fileName(brand, button, name, sizeof(name));
+  return !storage::exists(name) || storage::remove(name);
+}
+
+void learned(uint16_t masks[BRANDS]) {
+  memset(masks, 0, BRANDS * sizeof(masks[0]));
+  storage::list(collect, masks);
+}
+
+bool hasRoom() {
+  size_t total = 0;
+  size_t used = 0;
+  // Un botón de MAX_DURATIONS ocupa 1 KB + la cabecera: con el .tmp de la
+  // escritura atómica, dos bloques de 4 KB a lo más.
+  return storage::fsInfo(total, used) &&
+         used + cfg::remote::FS_RESERVE_BYTES + 8192 <= total;
+}
+
+bool reset() {
+  uint16_t masks[BRANDS];
+  learned(masks);
+  bool ok = true;
+  for (uint8_t brand = 0; brand < BRANDS; ++brand) {
+    for (uint8_t b = 0; b < BUTTONS; ++b) {
+      if (masks[brand] & (1u << b)) {
+        ok = erase(brand, b) && ok;
+      }
+    }
+  }
+  // Los 8 botones sin marca de la versión anterior (remote0…7.bin).
+  char name[16];
+  for (uint8_t i = 0; i < 8; ++i) {
+    snprintf(name, sizeof(name), "remote%u.bin", i);
+    ok = (!storage::exists(name) || storage::remove(name)) && ok;
+  }
+  loaded = true;
+  memset(userNames, 0, sizeof(userNames));
+  return (!storage::exists(BRANDS_FILE) || storage::remove(BRANDS_FILE)) && ok;
+}
+
+} // namespace ir_remote

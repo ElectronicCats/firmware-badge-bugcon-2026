@@ -585,6 +585,14 @@ constexpr uint32_t CODE_GAP_MS = 200;
 // ---------------------------------------------------------------------------
 namespace remote {
 constexpr uint8_t BUTTONS = 8; // remote0.bin … remote7.bin
+// Marcas que agrega el usuario además de las fijas (services/ir_remote);
+// sus nombres van en remote.bin y cada botón aprendido en
+// ir<marca>_<botón>.bin.
+constexpr uint8_t USER_BRANDS = 8;
+// LittleFS que el control remoto nunca ocupa: el álbum, la estampa y los
+// retos siempre deben poder guardarse (cada botón gasta un bloque de 4 KB si
+// pasa de ~500 B). Con 1.4 MB de partición quedan ~250 botones.
+constexpr size_t FS_RESERVE_BYTES = 256 * 1024;
 // Una pulsación aprendida: la trama y sus repeticiones (código de repetición
 // de NEC, las 3 tramas de Sony, el par de Sharp), hasta MAX_FRAMES tramas o
 // END_MS sin otra. Cabe una trama de 48 bits con 4 repeticiones (Kaseikyo)

@@ -1,0 +1,78 @@
+/**
+ * @file ir_remote.h
+ * @brief Marcas y botones del control remoto universal (apps/remote).
+ *
+ * Cada marca es una categoría con los botones de BUTTON_NAMES (Encender,
+ * Vol+, …); cada botón guarda una lectura IR propia (los tiempos en crudo
+ * del sniffer, como los aprende apps/remote) en `ir<marca>_<botón>.bin`, así
+ * que se graba, se repite y se borra sin tocar los demás.
+ *
+ * Marcas: las fijas (PRESET_BRANDS, las de TV-Gone y las que más se venden en
+ * México) y hasta cfg::remote::USER_BRANDS que agrega el usuario, con su
+ * nombre en `remote.bin`. El número de una marca es fijo (es el nombre de sus
+ * archivos): las fijas solo crecen al final y las propias ocupan un hueco
+ * que se libera al borrarlas.
+ *
+ * Nunca se ocupa el último cfg::remote::FS_RESERVE_BYTES de LittleFS (lo
+ * necesitan el álbum y la estampa). Lógica sin Arduino: la prueba de PC
+ * (tools/test_ir_remote.py) la compila con un storage en memoria.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "../config/badge_config.h"
+
+namespace ir_remote {
+
+constexpr uint8_t PRESET_BRANDS = 12;
+constexpr uint8_t BRANDS = PRESET_BRANDS + cfg::remote::USER_BRANDS;
+constexpr uint8_t BUTTONS = 16;   // learned() es un uint16_t
+constexpr size_t NAME_BYTES = 16; // Nombre de una marca propia (UTF-8)
+
+/** Nombre de la marca; nullptr si es un hueco libre de marca propia. */
+const char *brandName(uint8_t brand);
+
+/** true si la agregó el usuario (se puede borrar). */
+bool isUserBrand(uint8_t brand);
+
+/** Nombre del botón (sin espacios: también sale en la consola). */
+const char *buttonName(uint8_t button);
+
+/**
+ * Agrega una marca propia con `name` (sin espacios de más). Devuelve su
+ * número, o -1 si el nombre está vacío, es muy largo o ya existe, si no hay
+ * hueco o si no se pudo guardar.
+ */
+int addBrand(const char *name);
+
+/** Borra una marca propia con todos sus botones; false si es fija. */
+bool removeBrand(uint8_t brand);
+
+/**
+ * Guarda la lectura de un botón (`n` tiempos, cfg::remote::MAX_DURATIONS
+ * como máximo, impar: empieza y termina con marca) reemplazando la anterior.
+ * false si la marca no existe, no hay lugar (hasRoom) o no se pudo escribir.
+ */
+bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n);
+
+/** Tiempos del botón en `out`; 0 si está vacío o el archivo no es válido. */
+size_t load(uint8_t brand, uint8_t button, uint16_t *out);
+
+/** Borra la lectura de un botón (true si ya no existe). */
+bool erase(uint8_t brand, uint8_t button);
+
+/**
+ * Botones aprendidos de cada marca (bit b = botón b) en `masks[BRANDS]`, con
+ * una sola lectura del directorio.
+ */
+void learned(uint16_t masks[BRANDS]);
+
+/** Hay lugar para un botón más sin tocar la reserva. */
+bool hasRoom();
+
+/** Borra marcas propias y botones aprendidos ("Borrar datos" de Ajustes). */
+bool reset();
+
+} // namespace ir_remote
