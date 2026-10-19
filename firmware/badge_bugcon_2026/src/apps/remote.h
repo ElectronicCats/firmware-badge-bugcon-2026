@@ -16,6 +16,8 @@
  *    nada en LEARN_MS, o B, regresa a la lista.
  *  - Repetir: ir_link::sendCode() con la portadora del protocolo (38 kHz si
  *    no lo reconoce) al ciclo de los códigos de TV, como TV-Gone.
+ *  - No regresa al gafete por IDLE_ROOT_MS (holdOpen(), F11.3): se queda
+ *    abierta hasta B, como un control en la mesa.
  *
  * Log `remote …` al aprender y al repetir, para las pruebas por la consola.
  */
