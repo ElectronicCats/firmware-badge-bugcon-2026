@@ -402,7 +402,7 @@ hasta tener la respuesta.
 | `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2 (F9.3), igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
 | `TIME <s>` | `OK` · `ERR badtime` | Fija el reloj (F11.1): segundos desde 1970 **en hora local** (no hay zona horaria; `tools/badge_usb.py time` los calcula con la de la PC). `badtime` si no es un número o es anterior a 2025 |
 | `LED <rrggbb>` | `OK` · `ERR badcolor` | Notificador (F11.1): los 6 LEDs de ese color, con los límites de `led_fx`; `000000` los apaga. Se apagan solos al quitar el USB (`power` deja el estado USB) o si otro efecto los reemplaza |
-| `TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta>` | `OK` · `ERR badtokens` | Tokens de Claude (F11.10, D-24) para la vista Tokens del modo Escritorio: los de hoy (día local de la PC) y el total de 7 días, enteros decimales u64 con un espacio entre ellos; `meta` = presupuesto diario (0 = sin meta). Solo RAM, con la hora de llegada; no abre la app. `badtokens` si falta o sobra un campo, no es número o se desborda (`tools/badge_usb.py tokens <6 números>`) |
+| `TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta> [<nombre>]` | `OK` · `ERR badtokens` · `ERR full` | Tokens de IA (F11.10, D-24) para la vista Tokens del modo Escritorio: los de hoy (día local de la PC) y el total de 7 días, enteros decimales u64 con un espacio entre ellos; `meta` = presupuesto diario (0 = sin meta). `nombre` (herramienta o modelo, 1–`cfg::desk::TOKENS_NAME_MAX` = 27 B de UTF-8, sin espacios en las orillas; `Total` si falta) elige la página: uno nuevo la agrega al final, hasta `TOKENS_PAGES` = 8 (`full`). Solo RAM, con la hora de llegada; no abre la app. `badtokens` si falta o sobra un campo, no es número, se desborda o el nombre es inválido (`tools/badge_usb.py tokens <6 números> [--nombre N]`) |
 | `CAMPEON` | `OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N> penales=<ganados>/<jugados> atajadas=<n> racha=<n> pantalla=<0\|1>` · `ERR flash` | Estampa de campeón (F11.2, mesa de soporte): toma la foto de las estadísticas y deja el gafete en la e-paper con refresco completo **antes** de responder (~1.7 s), así ya se puede desconectar; `pantalla=0` si no se pudo dibujar. Repetirlo vuelve a tomar la foto (`tools/badge_usb.py campeon`). Ver [Estampa de campeón](#estampa-de-campeón-srcserviceschampion-f112) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
@@ -1356,7 +1356,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   | Reloj | Hora en grande y fecha; se redibuja cada minuto. Se fija con `TIME` (`tools/badge_usb.py time`); hasta entonces dice cómo |
   | Marco | Un slot a pantalla completa (`frame::show()`/`frame::draw()`); ↑/↓ pasan a la imagen anterior/siguiente que exista. `UPLD`/`SHOW`/`CLR` con el escritorio abierto caen aquí, no en `apps/frame` |
   | Temporizador | `cfg::desk::TIMER_MIN` = 25 min (↑/↓ de 1 a `TIMER_MAX_MIN`), A inicia o para; los LEDs bajan como medidor y al terminar, "¡Tiempo!" con la ola hasta cualquier botón |
-  | Tokens de Claude | Lo último que mandó la PC con `TOKENS` (solo RAM, `usb_protocol::tokens()`): el total de hoy en grande (`488k`, `1.2M`, hacia abajo) con "hoy, act. HH:MM", y entrada, salida, caché de lectura y de escritura y 7 días. "Sin datos" hasta el primero (y tras un reset); "Sin actualizar desde HH:MM" si pasan `cfg::desk::TOKENS_STALE_MIN` = 10 min del reloj del badge. Lo primero se dibuja ya; después, un parcial como mucho cada `TOKENS_REDRAW_MS` = 60 s y solo si cambió algún número. Con meta, USB y el temporizador parado, los LEDs son el medidor hoy/meta (los 6 en rojo al llegar); A lo prende y apaga; sin meta, apagados. Al cambiar a otra vista vuelve la luz ambiental |
+  | Tokens de IA | Una página por nombre de `TOKENS` (solo RAM, `usb_protocol::tokenPages()`/`tokens(i)`), en orden de llegada; ↑/↓ las recorren (dan la vuelta) con un parcial y "Nombre (i/N)" arriba. De la página: el total de hoy en grande (`488k`, `1.2M`, hacia abajo) con "hoy, act. HH:MM", y entrada, salida, caché de lectura y de escritura y 7 días. "Sin datos" hasta el primero (y tras un reset); "Sin actualizar desde HH:MM" si pasan `cfg::desk::TOKENS_STALE_MIN` = 10 min del reloj del badge. Lo primero se dibuja ya; después, un parcial como mucho cada `TOKENS_REDRAW_MS` = 60 s y solo si cambió algún número. Con meta, USB y el temporizador parado, los LEDs son el medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y apaga; sin meta, apagados. Al cambiar a otra vista vuelve la luz ambiental |
 
   A en el reloj o el marco cicla la luz ambiental: apagada, cálida, blanca,
   ola. `LED <rrggbb>` deja que un script de la PC use los LEDs de notificador
@@ -1369,6 +1369,26 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   <v>`, `luz <l>`, `marco slot=<n|-1>`, `temporizador <n> min`, `fin del
   temporizador`, `alarma vista`, `medidor de tokens <-1|0-255|256>`, `medidor
   prendido|apagado`.
+
+  Los números de la vista Tokens los manda `tools/claude_tokens.py` (F11.11):
+  suma por día local y por modelo las respuestas de cada fuente (en Claude
+  Code, los transcripts `~/.claude/projects/**/*.jsonl`, una vez por
+  `message.id` + `requestId`; solo lee `usage` y `model`) y manda una página
+  por fuente ("Claude Code", "opencode", "API org") y, si usó más de un
+  modelo en 7 días, una por modelo detrás ("Claude Code: opus-5-5"; solo el
+  modelo si no cabe), hasta 8. Manda `TIME` al conectarse y cada página
+  cada `--cada` 30 s si cambió, o todas cada 5 min aunque no cambien (para
+  no caer en "Sin actualizar"); una página que ya no sale se queda en 0. Si
+  el badge se reinicia (lo ve por el arranque `ESP-ROM:`, porque un reset no
+  reenumera el USB) o se desconecta, le reenvía todo. `--meta 5M` (vale para
+  cada página), `--una-vez`, `-p <puerto>`. `--fuente` acepta varias
+  separadas por comas: `claude-code` (por omisión), `opencode` (su base
+  `~/.local/share/opencode/opencode.db`, en solo lectura y solo la tabla de
+  mensajes; cuenta cualquier modelo) y `api`, la API de uso de la
+  organización con una clave de administrador que solo lee de la variable de
+  entorno `ANTHROPIC_ADMIN_KEY` (nunca la imprime ni la manda al badge).
+  Copilot y Antigravity no guardan tokens legibles en la PC. Mientras corre,
+  el puerto está ocupado.
 
 - **`services/cup_link`** (F7.5) — *Copa BugCon › Copa por IR*: uno elige
   "Buscar otro badge" y el otro "Esperar a otro badge" (`cfg::cup_link::SEARCH_MS`
