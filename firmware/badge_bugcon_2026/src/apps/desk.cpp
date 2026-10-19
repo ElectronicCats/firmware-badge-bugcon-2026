@@ -112,9 +112,20 @@ uint64_t tokensToday(const usb_protocol::Tokens &t) {
   return t.input + t.output + t.cacheRead + t.cacheWrite;
 }
 
+// La hora de llegada, si el reloj del badge sirve (lo fija TIME por USB).
+bool tokensAt(const usb_protocol::Tokens *t, tm &out) {
+  return t != nullptr && gmtime_r(&t->at, &out) != nullptr &&
+         out.tm_year + 1900 >= 2025;
+}
+
+// "Sin actualizar" solo con el reloj del badge fijado: sin reloj no se puede
+// saber si los datos son viejos (ni la hora de llegada sirve).
 bool tokensStale(const usb_protocol::Tokens *t) {
-  return t != nullptr &&
-         time(nullptr) - t->at >= cfg::desk::TOKENS_STALE_MIN * 60;
+  tm now, at;
+  if (!tokensAt(t, at) || !app_manager::localTime(now)) {
+    return false;
+  }
+  return time(nullptr) - t->at >= cfg::desk::TOKENS_STALE_MIN * 60;
 }
 
 // La página en pantalla; nullptr sin datos (nada llegó desde el arranque).
@@ -279,9 +290,11 @@ void drawTokens(gfx::Framebuffer &fb, const Area &body) {
   staleShown = tokensStale(current);
   const int16_t line = theme::FONT.lineHeight;
   if (current == nullptr) {
-    const int16_t y = body.y + body.h / 2 - line;
+    // Sin datos todavía: qué hacer (la PC manda los números con el script).
+    const int16_t y = body.y + (body.h - 3 * line) / 2;
     theme::drawCentered(fb, body, y, "Sin datos");
-    theme::drawCentered(fb, body, y + line, "tools/ai_tokens.py");
+    theme::drawCentered(fb, body, y + line, "Conecta la PC");
+    theme::drawCentered(fb, body, y + 2 * line, "ai_tokens.py");
     return;
   }
   const usb_protocol::Tokens &t = *current;
@@ -303,7 +316,7 @@ void drawTokens(gfx::Framebuffer &fb, const Area &body) {
   y += 64 + 2;
   char when[6] = "--:--";
   tm at;
-  if (gmtime_r(&t.at, &at) != nullptr && at.tm_year + 1900 >= 2025) {
+  if (tokensAt(&t, at)) {
     snprintf(when, sizeof(when), "%02d:%02d", at.tm_hour, at.tm_min);
   }
   snprintf(text, sizeof(text), "%s %s",
