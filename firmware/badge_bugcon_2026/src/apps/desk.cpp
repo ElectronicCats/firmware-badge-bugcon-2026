@@ -1,6 +1,6 @@
 /**
  * @file desk.cpp
- * @brief Modo Escritorio: reloj, marco y temporizador con USB.
+ * @brief Modo Escritorio: reloj, marco, temporizador y tokens con USB.
  */
 #include "desk.h"
 
@@ -11,6 +11,7 @@
 #include "../peripherals/buttons.h"
 #include "../services/power.h"
 #include "../services/slots.h"
+#include "../services/usb_protocol.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -25,16 +26,18 @@ using app_manager::Area;
 using buttons::Id;
 using gfx::Color;
 
-enum class View : uint8_t { Clock, Frame, Timer, Count };
-constexpr const char *VIEW_TITLES[] = {"< Reloj >", "< Marco >",
-                                       "< Temporizador >"};
-constexpr const char *VIEW_NAMES[] = {"reloj", "marco", "temporizador"};
+enum class View : uint8_t { Clock, Frame, Timer, Tokens, Count };
+constexpr const char *VIEW_TITLES[] = {
+    "< Reloj >", "< Marco >", "< Temporizador >", "< Tokens de Claude >"};
+constexpr const char *VIEW_NAMES[] = {"reloj", "marco", "temporizador",
+                                      "tokens"};
 
 // Luz ambiental: A en el reloj y el marco pasa a la siguiente.
 enum class Light : uint8_t { Off, Warm, White, Wave, Count };
 constexpr const char *LIGHT_NAMES[] = {"apagada", "cálida", "blanca", "ola"};
 constexpr leds::Color WARM = {255, 120, 30}; // ~2700 K con el brillo de led_fx
 constexpr leds::Color WHITE = {255, 255, 255};
+constexpr leds::Color RED = {255, 0, 0};
 
 enum class Timer : uint8_t { Idle, Running, Done };
 
@@ -53,6 +56,16 @@ bool framed = false; // El marco tiene una imagen cargada
 Timer timer = Timer::Idle;
 uint32_t timerStartedAt = 0;
 int32_t shown = -1; // Minuto del reloj o minutos restantes en pantalla
+
+// Vista Tokens: lo dibujado (usb_protocol::Tokens::changes) y cuándo, y el
+// medidor de LEDs con la meta (A lo prende y apaga).
+uint32_t tokensShown = 0;
+uint32_t tokensDrawnAt = 0;
+bool staleShown = false;
+bool meterOn = true;
+constexpr int16_t LEDS_UNSET = -2; // Fuerza a aplicar los LEDs en el tick
+constexpr int16_t LEDS_FULL = 256; // Meta alcanzada: los 6 en rojo
+int16_t tokenLeds = LEDS_UNSET;    // -1 apagados, 0-255 medidor
 
 // Cifras al doble de FONT_16X32B (64 px de alto). El texto se dibuja en un
 // búfer chico y cada píxel negro se copia como un cuadro de 2×2.
@@ -91,6 +104,35 @@ int32_t timerShownMin() {
 int32_t clockMinute() {
   tm now;
   return app_manager::localTime(now) ? now.tm_hour * 60 + now.tm_min : -1;
+}
+
+uint64_t tokensToday(const usb_protocol::Tokens &t) {
+  return t.input + t.output + t.cacheRead + t.cacheWrite;
+}
+
+bool tokensStale(const usb_protocol::Tokens &t) {
+  return t.changes > 0 &&
+         time(nullptr) - t.at >= cfg::desk::TOKENS_STALE_MIN * 60;
+}
+
+// 845, 8.4k, 845k, 1.2M...: hacia abajo, así nunca dice "1000k".
+void formatCount(char *out, size_t size, uint64_t n) {
+  constexpr const char UNITS[] = " kMGTPE";
+  uint8_t unit = 0;
+  uint64_t scale = 1;
+  while (n / scale >= 1000 && unit < sizeof(UNITS) - 2) {
+    scale *= 1000;
+    ++unit;
+  }
+  const unsigned whole = n / scale;
+  if (unit == 0) {
+    snprintf(out, size, "%u", whole);
+  } else if (whole < 10) {
+    snprintf(out, size, "%u.%u%c", whole,
+             static_cast<unsigned>(n % scale * 10 / scale), UNITS[unit]);
+  } else {
+    snprintf(out, size, "%u%c", whole, UNITS[unit]);
+  }
 }
 
 void applyLight() {
@@ -136,6 +178,13 @@ void setView(View next) {
   if (view == View::Frame && next != View::Frame) {
     frame::show(slots::NONE); // INFO ya no lo cuenta como mostrado
   }
+  // La vista Tokens usa los LEDs para el medidor; las demás, la luz ambiental
+  // (el temporizador en marcha los conserva).
+  if (next == View::Tokens) {
+    tokenLeds = LEDS_UNSET;
+  } else if (view == View::Tokens && timer == Timer::Idle) {
+    applyLight();
+  }
   view = next;
   shown = -1;
   if (view == View::Frame) {
@@ -147,7 +196,11 @@ void setView(View next) {
 
 void stopTimer() {
   timer = Timer::Idle;
-  applyLight();
+  if (view == View::Tokens) {
+    tokenLeds = LEDS_UNSET;
+  } else {
+    applyLight();
+  }
   app_manager::invalidate();
 }
 
@@ -205,6 +258,73 @@ void drawTimer(gfx::Framebuffer &fb, const Area &body) {
   }
 }
 
+void drawTokens(gfx::Framebuffer &fb, const Area &body) {
+  const usb_protocol::Tokens &t = usb_protocol::tokens();
+  tokensShown = t.changes;
+  tokensDrawnAt = millis();
+  staleShown = tokensStale(t);
+  const int16_t line = theme::FONT.lineHeight;
+  if (t.changes == 0) {
+    const int16_t y = body.y + body.h / 2 - line;
+    theme::drawCentered(fb, body, y, "Sin datos");
+    theme::drawCentered(fb, body, y + line, "tools/claude_tokens.py");
+    return;
+  }
+  char text[32];
+  formatCount(text, sizeof(text), tokensToday(t));
+  constexpr int16_t ROWS = 5;
+  int16_t y = body.y + (body.h - (64 + 2 + line + 4 + ROWS * line)) / 2;
+  drawHuge(fb, body, y, text);
+  y += 64 + 2;
+  char when[6] = "--:--";
+  tm at;
+  if (gmtime_r(&t.at, &at) != nullptr && at.tm_year + 1900 >= 2025) {
+    snprintf(when, sizeof(when), "%02d:%02d", at.tm_hour, at.tm_min);
+  }
+  snprintf(text, sizeof(text), "%s %s",
+           staleShown ? "Sin actualizar desde" : "hoy, act.", when);
+  theme::drawCentered(fb, body, y, text);
+  y += line + 4;
+  constexpr int16_t MARGIN = 6;
+  const char *labels[ROWS] = {"Entrada", "Salida", "Caché lectura",
+                              "Caché escritura", "7 días"};
+  const uint64_t values[ROWS] = {t.input, t.output, t.cacheRead, t.cacheWrite,
+                                 t.week};
+  for (int16_t i = 0; i < ROWS; ++i, y += line) {
+    fb.drawText(body.x + MARGIN, y, labels[i], theme::FONT, Color::Black);
+    formatCount(text, sizeof(text), values[i]);
+    const int16_t w = gfx::Framebuffer::textWidth(text, theme::FONT);
+    fb.drawText(body.x + body.w - MARGIN - w, y, text, theme::FONT,
+                Color::Black);
+  }
+}
+
+// Medidor hoy/meta (verde → rojo, los 6 en rojo al llegar) solo con USB, meta
+// y el medidor prendido; si no, apagados. Solo toca los LEDs al cambiar.
+void updateTokenLeds(const usb_protocol::Tokens &t) {
+  int16_t want = -1;
+  if (meterOn && t.changes > 0 && t.goal > 0 &&
+      power::state() == power::State::Usb) {
+    const uint64_t today = tokensToday(t);
+    want = today >= t.goal
+               ? LEDS_FULL
+               : static_cast<int16_t>(static_cast<double>(today) * 255 /
+                                      static_cast<double>(t.goal));
+  }
+  if (want == tokenLeds) {
+    return;
+  }
+  tokenLeds = want;
+  LOG_I(TAG, "medidor de tokens %d", want);
+  if (want < 0) {
+    led_fx::stop();
+  } else if (want == LEDS_FULL) {
+    led_fx::fill(RED);
+  } else {
+    led_fx::meter(want);
+  }
+}
+
 void draw(gfx::Framebuffer &fb, const Area &area) {
   if (view == View::Frame && framed) {
     frame::draw(fb, area); // Pantalla completa, sin barras
@@ -213,7 +333,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   Area body =
       theme::drawTitle(fb, area, VIEW_TITLES[static_cast<uint8_t>(view)]);
   const char *a = "Luz";
-  if (view == View::Timer) {
+  if (view == View::Tokens) {
+    a = "Medidor";
+  } else if (view == View::Timer) {
     a = timer == Timer::Idle ? "Iniciar"
                              : (timer == Timer::Running ? "Parar" : "OK");
   }
@@ -224,6 +346,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     break;
   case View::Timer:
     drawTimer(fb, body);
+    break;
+  case View::Tokens:
+    drawTokens(fb, body);
     break;
   default: {
     const int16_t y = body.y + body.h / 2 - theme::FONT.lineHeight;
@@ -264,7 +389,10 @@ bool onEvent(const Event &event) {
     }
     return true;
   case Id::A:
-    if (view != View::Timer) {
+    if (view == View::Tokens) {
+      meterOn = !meterOn;
+      LOG_I(TAG, "medidor %s", meterOn ? "prendido" : "apagado");
+    } else if (view != View::Timer) {
       light = static_cast<Light>((static_cast<uint8_t>(light) + 1) %
                                  static_cast<uint8_t>(Light::Count));
       LOG_I(TAG, "luz %s", LIGHT_NAMES[static_cast<uint8_t>(light)]);
@@ -298,6 +426,20 @@ void tick() {
       return;
     }
     led_fx::meter(left * 255ull / (timerMin * 60000u));
+  }
+  if (view == View::Tokens) {
+    const usb_protocol::Tokens &t = usb_protocol::tokens();
+    if (timer == Timer::Idle) {
+      updateTokenLeds(t);
+    }
+    // Lo primero que llega se dibuja ya; después, como mucho cada
+    // TOKENS_REDRAW_MS, y al pasar a "Sin actualizar".
+    if (tokensStale(t) != staleShown ||
+        (t.changes != tokensShown &&
+         (tokensShown == 0 ||
+          millis() - tokensDrawnAt >= cfg::desk::TOKENS_REDRAW_MS))) {
+      app_manager::invalidate();
+    }
   }
   if ((view == View::Clock && clockMinute() != shown) ||
       (view == View::Timer && timer == Timer::Running &&

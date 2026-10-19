@@ -616,6 +616,11 @@ namespace desk {
 // Temporizador: minutos al abrirlo (un Pomodoro) y tope de Arriba/Abajo.
 constexpr uint8_t TIMER_MIN = 25;
 constexpr uint8_t TIMER_MAX_MIN = 99;
+// Tokens de Claude (F11.10): sin un `TOKENS` nuevo en este tiempo (reloj del
+// badge) la vista dice "Sin actualizar"; con números nuevos se redibuja
+// como mucho una vez en este intervalo (la e-paper no aguanta cada 5 s).
+constexpr uint8_t TOKENS_STALE_MIN = 10;
+constexpr uint32_t TOKENS_REDRAW_MS = 60000;
 } // namespace desk
 
 // ---------------------------------------------------------------------------
