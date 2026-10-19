@@ -382,13 +382,24 @@ void runLed(const char *arg) {
   replyOk();
 }
 
-// Tokens de Claude del modo Escritorio (F11.10): seis enteros decimales
-// separados por un espacio. Solo RAM: tras un reset, "Sin datos".
-Tokens tokensData = {};
+// Tokens de IA del modo Escritorio (F11.10): seis enteros decimales separados
+// por un espacio y, opcional, el nombre de la página. Solo RAM: tras un
+// reset, "Sin datos".
+Tokens tokenData[cfg::desk::TOKENS_PAGES] = {};
+uint8_t tokenCount = 0;
+
+// Nombre de página: 1..TOKENS_NAME_MAX B sin espacios en las orillas (el
+// texto se dibuja tal cual, en UTF-8; los controles ya los tira update()).
+bool validTokenName(const char *name) {
+  const size_t n = strlen(name);
+  return n > 0 && n <= cfg::desk::TOKENS_NAME_MAX && name[0] != ' ' &&
+         name[n - 1] != ' ';
+}
 
 void runTokens(const char *arg) {
   uint64_t values[6];
   const char *p = arg;
+  const char *name = "Total";
   for (size_t i = 0; i < 6; ++i) {
     if (*p < '0' || *p > '9') { // strtoull aceptaría "-1" o " 1"
       replyErr("badtokens");
@@ -397,18 +408,40 @@ void runTokens(const char *arg) {
     char *end = nullptr;
     errno = 0;
     values[i] = strtoull(p, &end, 10);
-    if (errno == ERANGE || *end != (i < 5 ? ' ' : '\0')) {
+    const bool last = i == 5;
+    if (errno == ERANGE || (*end != ' ' && !(last && *end == '\0'))) {
       replyErr("badtokens");
       return;
     }
-    p = end + (i < 5 ? 1 : 0);
+    if (last && *end == ' ') {
+      name = end + 1;
+    }
+    p = end + 1;
+  }
+  if (!validTokenName(name)) {
+    replyErr("badtokens");
+    return;
+  }
+  uint8_t page = 0;
+  while (page < tokenCount && strcmp(tokenData[page].name, name) != 0) {
+    ++page;
+  }
+  if (page == cfg::desk::TOKENS_PAGES) {
+    replyErr("full");
+    return;
+  }
+  Tokens &t = tokenData[page];
+  if (page == tokenCount) {
+    t = {};
+    strcpy(t.name, name); // Ya medido por validTokenName()
+    ++tokenCount;
   }
   static_assert(offsetof(Tokens, at) == sizeof(values), "seis u64 al inicio");
-  const bool changed = tokensData.changes == 0 ||
-                       memcmp(values, &tokensData, sizeof(values)) != 0;
-  memcpy(&tokensData, values, sizeof(values));
-  tokensData.at = time(nullptr);
-  tokensData.changes += changed;
+  const bool changed =
+      t.changes == 0 || memcmp(values, &t, sizeof(values)) != 0;
+  memcpy(&t, values, sizeof(values));
+  t.at = time(nullptr);
+  t.changes += changed;
   replyOk();
 }
 
@@ -591,7 +624,9 @@ void setConsole(LineHandler handler) { console = handler; }
 
 bool hostConnected() { return connected; }
 
-const Tokens &tokens() { return tokensData; }
+uint8_t tokenPages() { return tokenCount; }
+
+const Tokens &tokens(uint8_t page) { return tokenData[page]; }
 
 void update() {
   if (pcLed && (led_fx::current() != led_fx::Effect::Fill ||

@@ -13,12 +13,14 @@
  *  - Temporizador: cuenta regresiva de cfg::desk::TIMER_MIN minutos
  *    (Arriba/Abajo la cambian, A inicia o para); los LEDs bajan como un
  *    medidor y al terminar hacen la ola hasta que se presiona un botón.
- *  - Tokens (F11.10): los tokens de Claude de hoy que manda la PC con
- *    `TOKENS` (usb_protocol::tokens(); tools/claude_tokens.py), en grande, más
+ *  - Tokens (F11.10): los tokens de IA de hoy que manda la PC con `TOKENS`
+ *    (usb_protocol::tokens(); tools/claude_tokens.py), una página por
+ *    herramienta o modelo (Arriba/Abajo las recorren), en grande, más
  *    entrada, salida, caché y 7 días; "Sin datos" hasta el primero y "Sin
  *    actualizar" tras cfg::desk::TOKENS_STALE_MIN. Se redibuja como mucho
  *    cada cfg::desk::TOKENS_REDRAW_MS. Con meta y USB, los LEDs son el
- *    medidor hoy/meta (los 6 en rojo al llegar); A lo prende y apaga.
+ *    medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y
+ *    apaga.
  *
  * LEDs: A en el reloj y el marco cambia la luz ambiental (apagada, cálida,
  * blanca, ola); el comando USB `LED <rrggbb>` los usa de notificador desde la

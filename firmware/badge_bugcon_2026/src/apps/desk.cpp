@@ -27,8 +27,8 @@ using buttons::Id;
 using gfx::Color;
 
 enum class View : uint8_t { Clock, Frame, Timer, Tokens, Count };
-constexpr const char *VIEW_TITLES[] = {
-    "< Reloj >", "< Marco >", "< Temporizador >", "< Tokens de Claude >"};
+constexpr const char *VIEW_TITLES[] = {"< Reloj >", "< Marco >",
+                                       "< Temporizador >", "< Tokens de IA >"};
 constexpr const char *VIEW_NAMES[] = {"reloj", "marco", "temporizador",
                                       "tokens"};
 
@@ -57,8 +57,10 @@ Timer timer = Timer::Idle;
 uint32_t timerStartedAt = 0;
 int32_t shown = -1; // Minuto del reloj o minutos restantes en pantalla
 
-// Vista Tokens: lo dibujado (usb_protocol::Tokens::changes) y cuándo, y el
-// medidor de LEDs con la meta (A lo prende y apaga).
+// Vista Tokens: la página (↑/↓), lo dibujado de ella
+// (usb_protocol::Tokens::changes) y cuándo, y el medidor de LEDs con la meta
+// (A lo prende y apaga).
+uint8_t page = 0;
 uint32_t tokensShown = 0;
 uint32_t tokensDrawnAt = 0;
 bool staleShown = false;
@@ -110,9 +112,21 @@ uint64_t tokensToday(const usb_protocol::Tokens &t) {
   return t.input + t.output + t.cacheRead + t.cacheWrite;
 }
 
-bool tokensStale(const usb_protocol::Tokens &t) {
-  return t.changes > 0 &&
-         time(nullptr) - t.at >= cfg::desk::TOKENS_STALE_MIN * 60;
+bool tokensStale(const usb_protocol::Tokens *t) {
+  return t != nullptr &&
+         time(nullptr) - t->at >= cfg::desk::TOKENS_STALE_MIN * 60;
+}
+
+// La página en pantalla; nullptr sin datos (nada llegó desde el arranque).
+const usb_protocol::Tokens *currentTokens() {
+  const uint8_t pages = usb_protocol::tokenPages();
+  if (pages == 0) {
+    return nullptr;
+  }
+  if (page >= pages) {
+    page = 0;
+  }
+  return &usb_protocol::tokens(page);
 }
 
 // 845, 8.4k, 845k, 1.2M...: hacia abajo, así nunca dice "1000k".
@@ -259,21 +273,32 @@ void drawTimer(gfx::Framebuffer &fb, const Area &body) {
 }
 
 void drawTokens(gfx::Framebuffer &fb, const Area &body) {
-  const usb_protocol::Tokens &t = usb_protocol::tokens();
-  tokensShown = t.changes;
+  const usb_protocol::Tokens *current = currentTokens();
+  tokensShown = current != nullptr ? current->changes : 0;
   tokensDrawnAt = millis();
-  staleShown = tokensStale(t);
+  staleShown = tokensStale(current);
   const int16_t line = theme::FONT.lineHeight;
-  if (t.changes == 0) {
+  if (current == nullptr) {
     const int16_t y = body.y + body.h / 2 - line;
     theme::drawCentered(fb, body, y, "Sin datos");
     theme::drawCentered(fb, body, y + line, "tools/claude_tokens.py");
     return;
   }
-  char text[32];
-  formatCount(text, sizeof(text), tokensToday(t));
+  const usb_protocol::Tokens &t = *current;
+  char text[48];
   constexpr int16_t ROWS = 5;
-  int16_t y = body.y + (body.h - (64 + 2 + line + 4 + ROWS * line)) / 2;
+  int16_t y =
+      body.y + (body.h - (line + 2 + 64 + 2 + line + 4 + ROWS * line)) / 2;
+  // Herramienta o modelo; con varias páginas, cuál de cuántas (↑/↓).
+  const uint8_t pages = usb_protocol::tokenPages();
+  if (pages > 1) {
+    snprintf(text, sizeof(text), "%s (%u/%u)", t.name, page + 1, pages);
+  } else {
+    snprintf(text, sizeof(text), "%s", t.name);
+  }
+  theme::drawCentered(fb, body, y, text);
+  y += line + 2;
+  formatCount(text, sizeof(text), tokensToday(t));
   drawHuge(fb, body, y, text);
   y += 64 + 2;
   char when[6] = "--:--";
@@ -301,15 +326,15 @@ void drawTokens(gfx::Framebuffer &fb, const Area &body) {
 
 // Medidor hoy/meta (verde → rojo, los 6 en rojo al llegar) solo con USB, meta
 // y el medidor prendido; si no, apagados. Solo toca los LEDs al cambiar.
-void updateTokenLeds(const usb_protocol::Tokens &t) {
+void updateTokenLeds(const usb_protocol::Tokens *t) {
   int16_t want = -1;
-  if (meterOn && t.changes > 0 && t.goal > 0 &&
+  if (meterOn && t != nullptr && t->goal > 0 &&
       power::state() == power::State::Usb) {
-    const uint64_t today = tokensToday(t);
-    want = today >= t.goal
+    const uint64_t today = tokensToday(*t);
+    want = today >= t->goal
                ? LEDS_FULL
                : static_cast<int16_t>(static_cast<double>(today) * 255 /
-                                      static_cast<double>(t.goal));
+                                      static_cast<double>(t->goal));
   }
   if (want == tokenLeds) {
     return;
@@ -382,6 +407,11 @@ bool onEvent(const Event &event) {
   case Id::Down:
     if (view == View::Frame) {
       showSlot(findSlot(slot, id == Id::Up ? -1 : 1));
+    } else if (view == View::Tokens && usb_protocol::tokenPages() > 1) {
+      const uint8_t pages = usb_protocol::tokenPages();
+      page = (page + (id == Id::Up ? pages - 1 : 1)) % pages;
+      LOG_I(TAG, "tokens página %u %s", page, usb_protocol::tokens(page).name);
+      app_manager::invalidate(); // El medidor lo ajusta tick()
     } else if (view == View::Timer && timer == Timer::Idle) {
       timerMin = constrain(timerMin + (id == Id::Up ? 1 : -1), 1,
                            cfg::desk::TIMER_MAX_MIN);
@@ -428,14 +458,14 @@ void tick() {
     led_fx::meter(left * 255ull / (timerMin * 60000u));
   }
   if (view == View::Tokens) {
-    const usb_protocol::Tokens &t = usb_protocol::tokens();
+    const usb_protocol::Tokens *t = currentTokens();
     if (timer == Timer::Idle) {
       updateTokenLeds(t);
     }
     // Lo primero que llega se dibuja ya; después, como mucho cada
     // TOKENS_REDRAW_MS, y al pasar a "Sin actualizar".
     if (tokensStale(t) != staleShown ||
-        (t.changes != tokensShown &&
+        (t != nullptr && t->changes != tokensShown &&
          (tokensShown == 0 ||
           millis() - tokensDrawnAt >= cfg::desk::TOKENS_REDRAW_MS))) {
       app_manager::invalidate();

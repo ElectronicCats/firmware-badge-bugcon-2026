@@ -616,11 +616,15 @@ namespace desk {
 // Temporizador: minutos al abrirlo (un Pomodoro) y tope de Arriba/Abajo.
 constexpr uint8_t TIMER_MIN = 25;
 constexpr uint8_t TIMER_MAX_MIN = 99;
-// Tokens de Claude (F11.10): sin un `TOKENS` nuevo en este tiempo (reloj del
-// badge) la vista dice "Sin actualizar"; con números nuevos se redibuja
+// Tokens de IA (F11.10): sin un `TOKENS` nuevo en este tiempo (reloj del
+// badge) la página dice "Sin actualizar"; con números nuevos se redibuja
 // como mucho una vez en este intervalo (la e-paper no aguanta cada 5 s).
 constexpr uint8_t TOKENS_STALE_MIN = 10;
 constexpr uint32_t TOKENS_REDRAW_MS = 60000;
+// Páginas de ↑/↓ (una por herramienta o modelo, por nombre) y largo del
+// nombre: con " (8/8)" llena los 33 caracteres de 6 px de la pantalla.
+constexpr uint8_t TOKENS_PAGES = 8;
+constexpr uint8_t TOKENS_NAME_MAX = 27;
 } // namespace desk
 
 // ---------------------------------------------------------------------------
