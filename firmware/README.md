@@ -1287,6 +1287,9 @@ Capas, de abajo arriba:
   ("Álbum lleno" o "No se guardó" si no se pegó).
   Desde el gafete, A+B inicia la búsqueda.
 
+La guía para quien usa el badge (copiar botones, TV-Gone, alcance y pilas)
+está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
+
 - **`apps/tvgone`** (F8.2) — *Infrarrojo › TV-Gone*:
 
   | Pantalla | Qué hace |
@@ -1306,7 +1309,7 @@ Capas, de abajo arriba:
 
   | Pantalla | Qué hace |
   |---|---|
-  | Lista | 8 botones con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B = atrás |
+  | Lista | 8 botones con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
   | Aprender | "Apunta el control al badge, de cerca" con el radar en los LEDs. La primera trama del sniffer (F3.7, `ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo en `remote<n>.bin` y la lista dice "Aprendido n: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela |
 
   Al repetir, `services/ir_protocol` reconoce el protocolo por la primera
