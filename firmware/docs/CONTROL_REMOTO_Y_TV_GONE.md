@@ -3,8 +3,8 @@
 Tu badge tiene un LED infrarrojo y un receptor como los de una TV. Con ellos
 hace dos cosas útiles después del evento:
 
-- **Control remoto**: copia hasta 8 botones de tus controles (TV, barra de
-  sonido, proyector, ventilador…) y los repite.
+- **Control remoto**: copia los botones de tus controles (TV, barra de
+  sonido, proyector, ventilador…), ordenados por marca, y los repite.
 - **TV-Gone**: manda los códigos de apagado de las marcas de TV más comunes,
   uno tras otro.
 
@@ -18,47 +18,55 @@ flechas eligen, **A** acepta y **B** regresa.
 
 ## Control remoto
 
+Los botones se guardan por **marca**. Ya vienen 12 marcas de TV (Samsung, LG,
+Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA y Vizio) y
+puedes agregar hasta 8 tuyas (tu barra de sonido, el proyector, el
+ventilador…). Cada marca tiene los mismos 16 botones: Encender, Vol+, Vol-,
+Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha,
+OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
+
+### Agregar una marca
+
+1. Abre **Menú › Infrarrojo › Control remoto**. Baja hasta el último renglón,
+   **+ Agregar marca**, y presiona **A**.
+2. Escribe el nombre con el teclado (flechas para moverte, **A** escribe la
+   letra; `Aa` mayúsculas, `123` números, `«` borra) y elige **OK**. Si los
+   LEDs marcan error, el nombre está vacío o ya existe.
+3. Entras directo a los botones de tu marca nueva, listos para copiarse.
+
 ### Copiar un botón
 
-1. Abre **Menú › Infrarrojo › Control remoto**. Verás 8 renglones numerados;
-   los vacíos dicen `(vacío)`.
-2. Elige un número con ↑/↓ y presiona **A**. Si el número ya tiene un código,
-   **mantén A presionado** (~1 s) para copiar uno nuevo encima.
-3. En la pantalla "Aprender botón n", pon tu control **pegado al badge**
-   (a unos centímetros, apuntando al receptor) y presiona **una vez** el botón
-   que quieres copiar. Tienes 15 s; **B** cancela.
-4. El badge dice "Aprendido n: \<protocolo\>" (NEC, Samsung, Sony, Panasonic,
-   RC5, RC6, Sharp, RCA u "Otro") y los LEDs festejan. Desde ahí, ese renglón
-   muestra el protocolo.
+1. En la lista de marcas elige la de tu aparato con ↑/↓ y presiona **A**.
+   Ves sus 16 botones; los vacíos dicen `(vacío)` y los demás el protocolo.
+2. Elige el botón con ↑/↓ y presiona **A**. Si ya tiene un código, **mantén A
+   presionado** (~1 s) para copiar uno nuevo encima.
+3. En la pantalla "Aprender \<botón\>", pon tu control **pegado al badge**
+   (a unos centímetros, apuntando al receptor) y presiona **una vez** ese
+   botón del control. Tienes 15 s; **B** cancela.
+4. El badge dice "Aprendido \<botón\>: \<protocolo\>" (NEC, Samsung, Sony,
+   Panasonic, RC5, RC6, Sharp, RCA u "Otro") y los LEDs festejan.
+
+Repite con los demás botones que quieras; cada uno es independiente.
 
 Si dice "No llegó ningún código", acerca más el control o revisa sus pilas.
 "Código muy largo" sale con algunos controles de aire acondicionado, que
-mandan todo su estado en cada botón: ese no cabe.
+mandan todo su estado en cada botón: ese no cabe. "Memoria llena" quiere
+decir que ya no caben más botones (son unos 250): borra una marca tuya.
 
 Copiar encima no borra nada hasta que llega el código nuevo: si cancelas,
 el botón conserva el que tenía.
 
 ### Usarlo
 
-- Elige el número con ↑/↓ y presiona **A**: lo envía ("Enviado n: …"). Para
-  subir el volumen varias veces, presiona A varias veces.
+- Abre la marca, elige el botón con ↑/↓ y presiona **A**: lo envía
+  ("Enviado \<botón\>: …"). Para subir el volumen varias veces, presiona A
+  varias veces. **B** regresa a la lista de marcas, que muestra cuántos
+  botones tiene copiados cada una.
 - **No mantengas A presionado para repetir**: eso copia un código nuevo. Si
   te pasa, presiona B y el botón se queda como estaba.
-- El control remoto **se queda abierto** hasta que presiones B; no regresa
-  solo al gafete. Así lo dejas en la mesa y lo usas cuando quieras.
-- La pantalla solo muestra el número y el protocolo, no el nombre del botón.
-  Te sugerimos un orden fijo, por ejemplo:
-
-  | # | Botón |
-  |---|---|
-  | 1 | Encender/apagar TV |
-  | 2 | Subir volumen |
-  | 3 | Bajar volumen |
-  | 4 | Silencio |
-  | 5 | Canal + |
-  | 6 | Canal − |
-  | 7 | Entrada (HDMI) |
-  | 8 | Encender/apagar otro aparato |
+- El control remoto **se queda abierto** hasta que presiones B en la lista de
+  marcas; no regresa solo al gafete. Así lo dejas en la mesa y lo usas cuando
+  quieras.
 
 Si sale "IR ocupado", el badge está intercambiando una estampa por
 infrarrojo; espera un momento y presiona A otra vez.
@@ -71,16 +79,20 @@ infrarrojo; espera un momento y presiona A otra vez.
 - Las TVs Philips (RC5/RC6) distinguen una pulsación nueva de un botón
   sostenido; el badge siempre manda la misma copia, así que dos "encender"
   seguidos pueden tomarse como uno. Si te pasa, copia el mismo botón del
-  control en dos números y altérnalos. (Sin probar todavía con una TV
-  Philips.)
+  control en dos botones de la marca y altérnalos. (Sin probar todavía con
+  una TV Philips.)
 - Los controles de 56 kHz (algunos RCA) y los que salen como "Otro" se
   copian con menos precisión: el receptor del badge es de 36 kHz y "Otro"
   se repite a 38 kHz.
 
 ### Borrar
 
-No hay borrado por botón: copia otro código encima. **Ajustes › Borrar
-datos** borra los 8 botones, pero también tu estampa, tu avatar y tu álbum.
+- **Una marca tuya**: en la lista de marcas, elígela y **mantén A
+  presionado**; confirma con **A** (B cancela). Se borra con todos sus
+  botones. Las 12 marcas de fábrica no se borran.
+- **Un botón**: copia otro código encima.
+- **Todo**: **Ajustes › Borrar datos** borra marcas y botones, pero también
+  tu estampa, tu avatar y tu álbum.
 
 ## TV-Gone
 
@@ -119,8 +131,10 @@ nada) y saca las pilas si lo vas a guardar.
 
 ## Para desarrolladores
 
-Los detalles (formato de `remote<n>.bin`, protocolos reconocidos, cómo
-agregar una marca a TV-Gone con `tools/ir_codes.py`) están en el
-[README del firmware](../README.md#enlace-infrarrojo-bugbeam-f3). Desde la
-consola USB: `ir remote` lista los 8 botones, `ir remote <i>` da los tiempos
-capturados y `ir replay <i>` envía uno sin tocar el badge.
+Los detalles (archivos `ir<marca>_<botón>.bin` y `remote.bin`, protocolos
+reconocidos, cómo agregar una marca a TV-Gone con `tools/ir_codes.py`) están
+en el [README del firmware](../README.md#enlace-infrarrojo-bugbeam-f3). Desde
+la consola USB: `ir remote` lista las marcas, `ir remote <b>` los botones de
+la marca `b`, `ir remote <b> <k>` los tiempos capturados de un botón,
+`ir replay <b> <k>` lo envía sin tocar el badge e `ir brand add <nombre>` /
+`ir brand rm <b>` agregan o borran una marca propia.
