@@ -5,7 +5,9 @@
 #include "usb_protocol.h"
 
 #include <Arduino.h>
+#include <errno.h>
 #include <hal/usb_serial_jtag_ll.h>
+#include <stddef.h>
 #include <string.h>
 
 #include "../config/badge_config.h"
@@ -380,6 +382,36 @@ void runLed(const char *arg) {
   replyOk();
 }
 
+// Tokens de Claude del modo Escritorio (F11.10): seis enteros decimales
+// separados por un espacio. Solo RAM: tras un reset, "Sin datos".
+Tokens tokensData = {};
+
+void runTokens(const char *arg) {
+  uint64_t values[6];
+  const char *p = arg;
+  for (size_t i = 0; i < 6; ++i) {
+    if (*p < '0' || *p > '9') { // strtoull aceptaría "-1" o " 1"
+      replyErr("badtokens");
+      return;
+    }
+    char *end = nullptr;
+    errno = 0;
+    values[i] = strtoull(p, &end, 10);
+    if (errno == ERANGE || *end != (i < 5 ? ' ' : '\0')) {
+      replyErr("badtokens");
+      return;
+    }
+    p = end + (i < 5 ? 1 : 0);
+  }
+  static_assert(offsetof(Tokens, at) == sizeof(values), "seis u64 al inicio");
+  const bool changed = tokensData.changes == 0 ||
+                       memcmp(values, &tokensData, sizeof(values)) != 0;
+  memcpy(&tokensData, values, sizeof(values));
+  tokensData.at = time(nullptr);
+  tokensData.changes += changed;
+  replyOk();
+}
+
 // Estampa de campeón (F11.2, mesa de soporte): toma la foto y deja el gafete
 // con refresco completo antes del OK, así ya se puede desconectar.
 void runChampion(const char *) {
@@ -418,6 +450,7 @@ const Command COMMANDS[] = {
     {"FLAG", Arg::Text, runFlag},     {"GOLAZO", Arg::None, runGolazo},
     {"SHARES", Arg::None, runShares}, {"TIME", Arg::Text, runTime},
     {"LED", Arg::Text, runLed},       {"CAMPEON", Arg::None, runChampion},
+    {"TOKENS", Arg::Text, runTokens},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.
@@ -557,6 +590,8 @@ void pollLines() {
 void setConsole(LineHandler handler) { console = handler; }
 
 bool hostConnected() { return connected; }
+
+const Tokens &tokens() { return tokensData; }
 
 void update() {
   if (pcLed && (led_fx::current() != led_fx::Effect::Fill ||

@@ -57,6 +57,15 @@
  *                       services/champion): toma la foto y deja el gafete
  *                       en la e-paper antes de responder (~2 s); pantalla=0
  *                       si no se pudo dibujar; ERR flash
+ *   TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta>
+ *                    -> OK          tokens de Claude de hoy (día local de la
+ *                                   PC) y de 7 días para la vista Tokens del
+ *                                   modo Escritorio (F11.10, D-24); enteros
+ *                                   decimales u64, un espacio entre ellos;
+ *                                   meta = presupuesto diario (0 = sin meta).
+ *                                   Solo RAM, con la hora de llegada; no abre
+ *                                   la app. ERR badtokens si falta o sobra un
+ *                                   campo, no es número o se desborda
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle
@@ -110,6 +119,9 @@
  */
 #pragma once
 
+#include <stdint.h>
+#include <time.h>
+
 namespace usb_protocol {
 
 /** Recibe cada línea que no es del protocolo, ya sin el fin de línea. */
@@ -121,6 +133,19 @@ void setConsole(LineHandler handler);
  * de power (F4.6) también cuenta el bus vivo con el puerto cerrado.
  */
 bool hostConnected();
+
+/** Lo último que mandó `TOKENS` (F11.10), para la vista Tokens de apps/desk. */
+struct Tokens {
+  uint64_t input; // Hoy (día local de la PC)
+  uint64_t output;
+  uint64_t cacheRead;
+  uint64_t cacheWrite;
+  uint64_t week;    // Total de los últimos 7 días
+  uint64_t goal;    // Meta diaria; 0 = sin meta
+  time_t at;        // time(nullptr) al llegar (reloj del badge)
+  uint32_t changes; // Sube cuando cambia algún número; 0 = sin datos
+};
+const Tokens &tokens();
 
 /** Lee el puerto serie y atiende un comando por vuelta. Registrar en el
  * scheduler. */
