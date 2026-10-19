@@ -32,7 +32,7 @@ firmware/
         │   ├── challenges.h/.cpp     App "Retos": etapas de N3, su estado y la pista de la elegida
         │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
-        │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal)
+        │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal); tras el cierre, la estampa de campeón
         │   ├── games.h/.cpp          Lista "Juegos": Penales, Copa BugCon y Futbolito
         │   ├── penalty.h/.cpp        Penales contra la CPU (tanda de 5 y muerte súbita, Guante de Oro)
         │   ├── cup.h/.cpp            Copa BugCon: partido por tácticas con la plantilla del álbum
@@ -86,6 +86,7 @@ firmware/
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1, F9.4): etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
+        │   ├── champion.h/.cpp       Estampa de campeón (F11.2): foto de las estadísticas al cierre (campeon.bin)
         │   ├── secrets.h/.cpp        Secretos de N2 (F9.3): código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
         │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED) y entrada serie de la consola
@@ -133,7 +134,8 @@ usan `ui/led_fx` (destello al despertar, Morse), `services/usb_protocol` usa
 `ui/app_manager` (`QA` abre la app qa, `PWR` lee el tiempo por app) y
 `ui/card_face` dibuja un `card::Card`. Ningún archivo fuera del `.ino`
 incluye `apps/` (salvo apps entre sí: Ajustes borra los récords de los
-juegos).
+juegos; y `services/champion`, que congela los récords de `apps/penalty` en
+la estampa de campeón).
 
 1. **Los módulos de hardware no se incluyen entre sí.** Se comunican publicando
    eventos; los servicios y las apps deciden qué hacer con ellos.
@@ -398,6 +400,7 @@ hasta tener la respuesta.
 | `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2 (F9.3), igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
 | `TIME <s>` | `OK` · `ERR badtime` | Fija el reloj (F11.1): segundos desde 1970 **en hora local** (no hay zona horaria; `tools/badge_usb.py time` los calcula con la de la PC). `badtime` si no es un número o es anterior a 2025 |
 | `LED <rrggbb>` | `OK` · `ERR badcolor` | Notificador (F11.1): los 6 LEDs de ese color, con los límites de `led_fx`; `000000` los apaga. Se apagan solos al quitar el USB (`power` deja el estado USB) o si otro efecto los reemplaza |
+| `CAMPEON` | `OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N> penales=<ganados>/<jugados> atajadas=<n> racha=<n> pantalla=<0\|1>` · `ERR flash` | Estampa de campeón (F11.2, mesa de soporte): toma la foto de las estadísticas y deja el gafete en la e-paper con refresco completo **antes** de responder (~1.7 s), así ya se puede desconectar; `pantalla=0` si no se pudo dibujar. Repetirlo vuelve a tomar la foto (`tools/badge_usb.py campeon`). Ver [Estampa de campeón](#estampa-de-campeón-srcserviceschampion-f112) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -885,7 +888,7 @@ provisionado).
 
 | Opción | Borra | Se queda |
 |---|---|---|
-| Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas) y `chal.bin` (tiros de N3 recibidos) | Mi estampa, identidad, slots, vestidor |
+| Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas), `chal.bin` (tiros de N3 recibidos) y `campeon.bin` (la estampa de campeón; si el reloj ya pasó el cierre, se vuelve a tomar con lo que quede) | Mi estampa, identidad, slots, vestidor |
 | Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir), y los botones aprendidos del control remoto (`remote0.bin` … `remote7.bin`) | Identidad (dorsal y `K_dev` en NVS), slots |
 
 - **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
@@ -896,6 +899,29 @@ provisionado).
   (`[ajustes] Borrar progreso: ok`).
 - **Después de borrar:** como un badge nuevo, el siguiente botón vuelve a dar
   "Debut" y, tras reiniciar, se abren las luces de N1.
+
+### Estampa de campeón (`src/services/champion`, F11.2)
+
+Al cerrar el evento, el badge congela sus estadísticas en `campeon.bin`
+(`champion::Stats`, 14 B) y el gafete (`apps/home`, la raíz) pasa a
+mostrarlas: la copa y "Campeón" arriba, el nickname, y al pie Álbum (huecos
+llenos / 400), Especiales (de logro, sin las de reto), Retos (etapas de N3
+superadas), Penales (ganados de jugados) y Atajadas (récord en una tanda); la
+selección y el dorsal, como siempre. Como es la raíz, es lo que queda en la
+e-paper al dormir (deep sleep) o al apagar con SW1.
+
+| Disparo | Cuándo |
+|---|---|
+| `CAMPEON` por USB | En la mesa de soporte (`tools/badge_usb.py campeon`): toma la foto (o la vuelve a tomar), regresa a la raíz y la dibuja con refresco completo antes del `OK` |
+| Fecha | `champion::update()` (cada `cfg::champion::POLL_PERIOD_MS`) al pasar `cfg::champion::CLOSE_LOCAL` (sáb 2026-11-21 18:00, hora local; VERIFICAR con los organizadores), solo si aún no hay foto y **el reloj está fijado** (`TIME`). SW1 borra el reloj, así que en la práctica la vía segura es el USB. Si hay otra app arriba no la cierra: la estampa sale al regresar al gafete. En deep sleep no despierta para esto: dispara con el siguiente botón |
+
+- La foto no cambia sola (es "final"); *Ajustes › Borrar progreso* la borra.
+- Las cifras las escribe el propio badge: no sirven como prueba para premios
+  (D-21).
+- Logs `[campeon] cierre del evento por fecha` y `foto album=… especiales=…
+  retos=… penales=<ganados>/<jugados>`. Para probar en el DevKit:
+  `TIME <cierre − 5>` (hora local) y esperar, o `CAMPEON`; `fs rm campeon.bin`
+  y un reset la quitan.
 
 ### Secretos de N2 (`src/services/secrets`, F9.3)
 
