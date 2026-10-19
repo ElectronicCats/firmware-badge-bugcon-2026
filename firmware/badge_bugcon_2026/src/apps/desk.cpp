@@ -281,7 +281,7 @@ void drawTokens(gfx::Framebuffer &fb, const Area &body) {
   if (current == nullptr) {
     const int16_t y = body.y + body.h / 2 - line;
     theme::drawCentered(fb, body, y, "Sin datos");
-    theme::drawCentered(fb, body, y + line, "tools/claude_tokens.py");
+    theme::drawCentered(fb, body, y + line, "tools/ai_tokens.py");
     return;
   }
   const usb_protocol::Tokens &t = *current;

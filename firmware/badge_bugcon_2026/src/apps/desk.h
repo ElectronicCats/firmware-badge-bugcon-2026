@@ -14,7 +14,7 @@
  *    (Arriba/Abajo la cambian, A inicia o para); los LEDs bajan como un
  *    medidor y al terminar hacen la ola hasta que se presiona un botón.
  *  - Tokens (F11.10): los tokens de IA de hoy que manda la PC con `TOKENS`
- *    (usb_protocol::tokens(); tools/claude_tokens.py), una página por
+ *    (usb_protocol::tokens(); tools/ai_tokens.py), una página por
  *    herramienta o modelo (Arriba/Abajo las recorren), en grande, más
  *    entrada, salida, caché y 7 días; "Sin datos" hasta el primero y "Sin
  *    actualizar" tras cfg::desk::TOKENS_STALE_MIN. Se redibuja como mucho
