@@ -44,8 +44,7 @@ void drawChampion(gfx::Framebuffer &fb, const Area &area, int16_t &top,
                               "Atajadas"};
   char values[ROWS][12];
   snprintf(values[0], sizeof(values[0]), "%u/%u", s.album, s.albumTotal);
-  snprintf(values[1], sizeof(values[1]), "%u/%u", s.specials,
-           s.specialsTotal);
+  snprintf(values[1], sizeof(values[1]), "%u/%u", s.specials, s.specialsTotal);
   snprintf(values[2], sizeof(values[2]), "%u/%u", s.stages, s.stagesTotal);
   snprintf(values[3], sizeof(values[3]), "%u de %u", s.won, s.played);
   snprintf(values[4], sizeof(values[4]), "%u", s.bestSaves);
@@ -57,8 +56,7 @@ void drawChampion(gfx::Framebuffer &fb, const Area &area, int16_t &top,
     const int16_t y = bottom + 2 + i * row;
     fb.drawText(area.x + MARGIN, y, labels[i], font, Color::Black);
     const int16_t w = gfx::Framebuffer::textWidth(values[i], font);
-    fb.drawText(area.x + area.w - MARGIN - w, y, values[i], font,
-                Color::Black);
+    fb.drawText(area.x + area.w - MARGIN - w, y, values[i], font, Color::Black);
   }
   // Copa y "Campeón" arriba.
   constexpr int16_t SCALE = 2;

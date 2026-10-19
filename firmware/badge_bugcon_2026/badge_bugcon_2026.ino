@@ -241,8 +241,7 @@ void setup() {
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
   scheduler::add("qa", qa::update, cfg::qa::POLL_PERIOD_MS);
   scheduler::add("secrets", secrets::update, cfg::secrets::POLL_PERIOD_MS);
-  scheduler::add("champion", champion::update,
-                 cfg::champion::POLL_PERIOD_MS);
+  scheduler::add("champion", champion::update, cfg::champion::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
   LOG_I(TAG, "consola de bring-up lista: escribe 'help'");
