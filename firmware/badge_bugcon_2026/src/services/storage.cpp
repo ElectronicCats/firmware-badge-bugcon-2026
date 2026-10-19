@@ -11,6 +11,7 @@
  */
 #include "storage.h"
 
+#include <dirent.h>
 #include <esp_littlefs.h>
 #include <esp_partition.h>
 #include <esp_rom_crc.h>
@@ -169,6 +170,17 @@ bool exists(const char *name) {
 bool remove(const char *name) {
   char path[cfg::storage::MAX_PATH];
   return isMounted && buildPath(path, name) && ::remove(path) == 0;
+}
+
+void list(void (*fn)(const char *name, void *ctx), void *ctx) {
+  DIR *dir = isMounted ? opendir(cfg::storage::FS_BASE_PATH) : nullptr;
+  if (dir == nullptr) {
+    return;
+  }
+  for (dirent *entry = readdir(dir); entry != nullptr; entry = readdir(dir)) {
+    fn(entry->d_name, ctx);
+  }
+  closedir(dir);
 }
 
 bool getBlob(const char *key, void *data, size_t length) {

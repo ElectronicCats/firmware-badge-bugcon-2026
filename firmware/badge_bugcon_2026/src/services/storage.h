@@ -55,6 +55,13 @@ int32_t load(const char *name, uint16_t &version, void *data, size_t capacity);
 bool exists(const char *name);
 bool remove(const char *name);
 
+/**
+ * Llama a `fn` con el nombre de cada archivo de la raíz (una sola lectura del
+ * directorio, más rápido que un exists() por nombre). `fn` no debe crear ni
+ * borrar archivos.
+ */
+void list(void (*fn)(const char *name, void *ctx), void *ctx);
+
 /** Lee la clave `key` de NVS; false si no existe o no mide `length`. */
 bool getBlob(const char *key, void *data, size_t length);
 bool setBlob(const char *key, const void *data, size_t length);
