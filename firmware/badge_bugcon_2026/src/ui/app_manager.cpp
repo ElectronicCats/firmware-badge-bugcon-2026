@@ -6,6 +6,7 @@
 
 #include <Arduino.h>
 #include <string.h>
+#include <sys/time.h>
 
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
@@ -31,7 +32,12 @@ static_assert(sizeof(TAP_COLORS) / sizeof(TAP_COLORS[0]) ==
                   static_cast<size_t>(buttons::Id::Count),
               "un color por botón");
 
-constexpr uint32_t MINUTES_PER_DAY = 24 * 60;
+constexpr time_t SECONDS_PER_DAY = 24 * 60 * 60;
+// Antes de esta fecha (2025-01-01) el reloj no se ha fijado: tras encender, la
+// hora del sistema empieza en 1970.
+constexpr time_t CLOCK_VALID = 1735689600;
+// `ui time <h> <m>` sin fecha: el día E (2026-11-20).
+constexpr time_t EVENT_DAY = 1795132800;
 
 const App *const *table = nullptr;
 size_t tableCount = 0;
@@ -59,9 +65,6 @@ bool fullFrame = false; // invalidate(true): el próximo cuadro es completo
 // Barra de estado.
 int8_t battery = -1;
 bool irActive = false;
-bool clockSet = false;
-uint32_t clockMinute = 0; // Minuto del día al fijar la hora
-uint32_t clockSetAt = 0;  // millis() al fijarla
 int32_t shownMinute = -1; // Minuto dibujado; -1 = "--:--"
 
 Stats counters = {};
@@ -88,10 +91,8 @@ size_t shownApp() {
 }
 
 int32_t currentMinute() {
-  if (!clockSet) {
-    return -1;
-  }
-  return (clockMinute + (millis() - clockSetAt) / 60000) % MINUTES_PER_DAY;
+  tm now;
+  return localTime(now) ? now.tm_hour * 60 + now.tm_min : -1;
 }
 
 void drawStatusBar() {
@@ -323,10 +324,25 @@ void setIrActive(bool active) {
 }
 
 void setClock(uint8_t hours, uint8_t minutes) {
-  clockMinute = (hours * 60u + minutes) % MINUTES_PER_DAY;
-  clockSetAt = millis();
-  clockSet = true;
+  const time_t now = time(nullptr);
+  const time_t day = now >= CLOCK_VALID ? now - now % SECONDS_PER_DAY
+                                        : EVENT_DAY;
+  setTime(day + hours * 3600 + minutes * 60);
+}
+
+bool setTime(time_t local) {
+  if (local < CLOCK_VALID) {
+    return false;
+  }
+  const timeval tv = {local, 0};
+  settimeofday(&tv, nullptr);
   dirty = true;
+  return true;
+}
+
+bool localTime(tm &out) {
+  const time_t now = time(nullptr);
+  return now >= CLOCK_VALID && gmtime_r(&now, &out) != nullptr;
 }
 
 const gfx::Framebuffer &frame() { return fb; }

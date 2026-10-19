@@ -216,7 +216,7 @@ constexpr const char *HELP =
     "  ui                pila de apps, pantalla y tiempos de la UI (F2.5)\r\n"
     "  ui bat <0-100|-1> batería de la barra de estado (-1 = desconocida)\r\n"
     "  ui ir <0|1>       icono de puerto IR activo\r\n"
-    "  ui time <h> <m>   hora de la barra de estado\r\n"
+    "  ui time <h> <m>   hora del reloj (sin fecha: el día E; TIME por USB)\r\n"
     "  ui shot           captura de la pantalla en hex (tools/ui_shot.py)\r\n"
     "  key <botón> [ms]  simula up|down|left|right|a|b|boot; ms >= 800 =\r\n"
     "                    pulsación larga; 'key a+b' = A y B juntos\r\n"
@@ -2048,11 +2048,18 @@ void printUi() {
     strlcat(path, app_manager::at(i)->name, sizeof(path));
   }
   const app_manager::Stats s = app_manager::stats();
-  Serial.printf("UI pila=%s pantalla=%s pausa=%s cuadros=%lu peor_dibujo=%luus "
-                "peor_cuadro=%lums led=%lums peor_led=%lums (+%lu ms de "
-                "botones)\r\n",
+  char clock[20] = "-";
+  tm now;
+  if (app_manager::localTime(now)) {
+    snprintf(clock, sizeof(clock), "%04d-%02d-%02dT%02d:%02d:%02d",
+             now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_hour,
+             now.tm_min, now.tm_sec);
+  }
+  Serial.printf("UI pila=%s pantalla=%s pausa=%s hora=%s cuadros=%lu "
+                "peor_dibujo=%luus peor_cuadro=%lums led=%lums peor_led=%lums "
+                "(+%lu ms de botones)\r\n",
                 path, s.display ? "epaper" : "no",
-                app_manager::paused() ? "si" : "no",
+                app_manager::paused() ? "si" : "no", clock,
                 static_cast<unsigned long>(s.frames),
                 static_cast<unsigned long>(s.maxDrawUs),
                 static_cast<unsigned long>(s.maxFrameMs),

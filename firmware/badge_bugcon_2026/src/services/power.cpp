@@ -8,11 +8,11 @@
 #include <driver/gpio.h>
 #include <driver/ledc.h>
 #include <driver/rtc_io.h>
+#include <esp_rtc_time.h>
 #include <esp_sleep.h>
 #include <hal/gpio_ll.h>
 #include <soc/gpio_struct.h>
 #include <soc/rtc_io_reg.h>
-#include <sys/time.h>
 #include <ulp.h>
 
 #include "../config/badge_config.h"
@@ -84,12 +84,9 @@ bool isButton(int8_t pin) {
   return pin != cfg::pins::IR_RX && pin != cfg::pins::ACCEL_INT1;
 }
 
-// Hora del RTC: sigue corriendo en deep sleep.
-int64_t rtcNowUs() {
-  timeval tv;
-  gettimeofday(&tv, nullptr);
-  return static_cast<int64_t>(tv.tv_sec) * 1000000 + tv.tv_usec;
-}
+// Hora del RTC: sigue corriendo en deep sleep. No es la del sistema, que
+// salta al fijar el reloj (`TIME`, F11.1).
+int64_t rtcNowUs() { return static_cast<int64_t>(esp_rtc_get_time_us()); }
 
 // `pwr wake <botón>` en deep sleep: el ULP sigue corriendo dormido; espera
 // TEST_WAKE_DELAY_MS y baja el botón como salida RTC, como presionarlo.

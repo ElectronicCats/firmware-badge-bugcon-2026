@@ -37,6 +37,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 #include "../core/events.h"
 #include "../gfx/framebuffer.h"
@@ -132,14 +133,24 @@ bool isHeld(buttons::Id id);
 void setPaused(bool paused);
 bool paused();
 
-// Barra de estado. Hasta que existan services/power (F4.5), ir_link (F3) y
-// clock, los fija la consola (`ui bat|ir|time`).
+// Barra de estado. Hasta que existan services/power (F4.5) e ir_link (F3),
+// los fija la consola (`ui bat|ir`).
 /** Batería estimada 0-100; -1 = desconocida (sin icono). */
 void setBattery(int8_t percent);
 /** Puerto IR activo (icono "IR"). */
 void setIrActive(bool active);
-/** Hora del día; avanza sola con millis(). Hasta fijarla se ve "--:--". */
+
+// Reloj (F11.1): la hora del sistema del ESP32-S3, que sigue contando en
+// light y deep sleep y tras un reset, no tras quitar la energía. No hay zona
+// horaria: se guarda ya en hora local (`TIME` por USB). Hasta fijarla, la
+// barra muestra "--:--". Sin USB, el sueño cuenta con el oscilador RC del RTC
+// (VERIFICAR la deriva en la PCB); con USB no se duerme y cuenta el cristal.
+/** Hora del día conservando la fecha (sin fecha: el día E). Consola. */
 void setClock(uint8_t hours, uint8_t minutes);
+/** Segundos desde 1970 en hora local; false si es anterior a 2025. */
+bool setTime(time_t local);
+/** Fecha y hora local; false si el reloj no se ha fijado. */
+bool localTime(tm &out);
 
 /**
  * Último cuadro dibujado (para capturas por la consola: `ui shot`).
