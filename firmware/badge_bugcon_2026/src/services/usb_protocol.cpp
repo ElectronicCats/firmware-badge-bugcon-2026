@@ -18,6 +18,7 @@
 #include "album.h"
 #include "card.h"
 #include "challenge_engine.h"
+#include "champion.h"
 #include "identity.h"
 #include "power.h"
 #include "secrets.h"
@@ -379,6 +380,22 @@ void runLed(const char *arg) {
   replyOk();
 }
 
+// Estampa de campeón (F11.2, mesa de soporte): toma la foto y deja el gafete
+// con refresco completo antes del OK, así ya se puede desconectar.
+void runChampion(const char *) {
+  if (!champion::generate()) {
+    replyErr("flash");
+    return;
+  }
+  const bool drawn = app_manager::showRoot();
+  const champion::Stats &s = *champion::get();
+  Serial.printf("OK album=%u/%u especiales=%u/%u retos=%u/%u penales=%u/%u "
+                "atajadas=%u racha=%u pantalla=%d\r\n",
+                s.album, s.albumTotal, s.specials, s.specialsTotal, s.stages,
+                s.stagesTotal, s.won, s.played, s.bestSaves, s.bestStreak,
+                drawn);
+}
+
 enum class Arg : uint8_t {
   None, // Sin argumentos
   Slot, // Un número de slot (validado antes de run)
@@ -400,7 +417,7 @@ const Command COMMANDS[] = {
     {"PWR", Arg::None, runPower},     {"QA", Arg::Text, runQa},
     {"FLAG", Arg::Text, runFlag},     {"GOLAZO", Arg::None, runGolazo},
     {"SHARES", Arg::None, runShares}, {"TIME", Arg::Text, runTime},
-    {"LED", Arg::Text, runLed},
+    {"LED", Arg::Text, runLed},       {"CAMPEON", Arg::None, runChampion},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.

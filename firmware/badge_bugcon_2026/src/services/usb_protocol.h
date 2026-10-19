@@ -51,6 +51,12 @@
  *   LED <rrggbb>     -> OK          los 6 LEDs de ese color, en hex (F11.1,
  *                                   notificador); 000000 los apaga; ERR
  *                                   badcolor
+ *   CAMPEON          -> OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N>
+ *                       penales=<ganados>/<jugados> atajadas=<n> racha=<n>
+ *                       pantalla=<0|1>   estampa de campeón (F11.2,
+ *                       services/champion): toma la foto y deja el gafete
+ *                       en la e-paper antes de responder (~2 s); pantalla=0
+ *                       si no se pudo dibujar; ERR flash
  *
  *   Errores: ERR badcmd | badslot | empty | timeout | flash, y los de
  *   NICK/CARD: badnick | badver | badteam | badpos | badstats | badhandle
