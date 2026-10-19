@@ -40,11 +40,11 @@ firmware/
         │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por selección, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   ├── settings.h/.cpp       Ajustes: borrar el progreso o todos los datos, con confirmación
-        │   ├── card.h/.cpp           Mi Estampa: vista con avatar, teclado en pantalla, catálogo y reparto de stats
+        │   ├── card.h/.cpp           Mi Estampa: vista con avatar, nickname con el teclado, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
         │   ├── tvgone.h/.cpp         TV-Gone: aviso de uso responsable, región y secuencia de códigos de apagado
-        │   ├── remote.h/.cpp         Control remoto universal: aprende 8 botones de otros controles y los repite
+        │   ├── remote.h/.cpp         Control remoto universal por marcas: aprende cada botón (Encender, Vol+…) de otros controles y lo repite
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
         │   ├── desk.h/.cpp           Modo Escritorio (Herramientas): reloj, marco con los slots, temporizador y luz
         │   ├── wifi_setup.h/.cpp     Editar desde el teléfono: Wi-Fi del badge, QR de la red/página y tiempo restante
@@ -83,6 +83,7 @@ firmware/
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         │   ├── ir_codes.h/.cpp       Códigos de apagado de TV (F8.1), generados por ../tools/ir_codes.py (no editar el .cpp)
         │   ├── ir_protocol.h         Protocolo y portadora de un código capturado (control remoto, F8.4; lógica pura)
+        │   ├── ir_remote.h/.cpp      Marcas (fijas y propias) y botones aprendidos del control remoto, un archivo por botón
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
         │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1, F9.4): etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
@@ -94,6 +95,7 @@ firmware/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos y sprites
         │   ├── card_face.h/.cpp      Cara de una estampa (nickname, avatar, posición, rareza, stats): álbum y Mi Estampa
+        │   ├── keyboard.h/.cpp       Teclado en pantalla con el D-pad (nickname de Mi Estampa, nombre de una marca del control remoto)
         │   ├── icons.cpp             Iconos de 16×16 y sprites, generados por ../tools/img2bitmap.py desde ../art/ (no editar)
         │   └── led_fx.h/.cpp         Animaciones no bloqueantes de los LEDs con límite de brillo y corriente
         ├── peripherals/
@@ -117,7 +119,7 @@ no `#include`):
   apps/        Pantallas: una app_manager::App por archivo; se suscriben en su init()
     │  ├──────────────► games/   reglas puras (header-only, sin Arduino)
     ▼  ▼
-  ui/          app_manager (pila, botones, cuadros), theme, card_face, led_fx
+  ui/          app_manager (pila, botones, cuadros), theme, card_face, keyboard, led_fx
     │  ├──────────────► gfx/     framebuffer, fuentes, QR (sin Arduino)
     ▼
   services/    Estado y lógica: storage, card, album, ir_link, power, usb_protocol…
@@ -346,7 +348,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = criterio de F2 (1000 parciales; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
-| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [i]` · `ir replay <i>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV, F8.5) · botones del control remoto (`REMOTE <i> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `i`, además sus tiempos (`RAW n …`) · repite el botón `i` como A en la app (F8.4) |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV, F8.5) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `k`, solo ése y sus tiempos (`RAW n …`) · repite el botón `k` de la marca `b` como A en la app (F8.4) · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
@@ -889,7 +891,7 @@ provisionado).
 | Opción | Borra | Se queda |
 |---|---|---|
 | Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas), `chal.bin` (tiros de N3 recibidos) y `campeon.bin` (la estampa de campeón; si el reloj ya pasó el cierre, se vuelve a tomar con lo que quede) | Mi estampa, identidad, slots, vestidor |
-| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir), y los botones aprendidos del control remoto (`remote0.bin` … `remote7.bin`) | Identidad (dorsal y `K_dev` en NVS), slots |
+| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir), y el control remoto: las marcas propias (`remote.bin`) y los botones aprendidos (`ir<marca>_<botón>.bin`, y los `remote0.bin` … `remote7.bin` de la versión de 8 botones) | Identidad (dorsal y `K_dev` en NVS), slots |
 
 - **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
   LEDs parpadeando en rojo (`Error` en bucle). Solo borra **A sostenida**
@@ -1305,12 +1307,26 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   y `cancelado <n>/<m>`. "Borrar datos" borra `tvgone.bin`.
 
 - **`apps/remote`** (F8.4) — *Infrarrojo › Control remoto*, "Aprender y
-  repetir" (`cfg::remote`):
+  repetir" por marcas (`cfg::remote`, `services/ir_remote`):
 
   | Pantalla | Qué hace |
   |---|---|
-  | Lista | 8 botones con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
-  | Aprender | "Apunta el control al badge, de cerca" con el radar en los LEDs. La primera trama del sniffer (F3.7, `ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo en `remote<n>.bin` y la lista dice "Aprendido n: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela |
+  | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir) y entra a la marca nueva. A abre la marca; A sostenido sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
+  | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B regresa a las marcas |
+  | Aprender | "Apunta el control al badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (F3.7, `ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido <botón>: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
+
+  **Archivos** (`services/ir_remote`): cada botón en `ir<marca>_<botón>.bin`
+  (los tiempos tal cual, versión 1 como los `remote<n>.bin` de antes), así que
+  se graba, repite y borra sin tocar los demás; los nombres de las marcas
+  propias en `remote.bin`. El número de una marca es el nombre de sus archivos:
+  las fijas solo se agregan al final de `PRESETS` y las propias ocupan un hueco
+  que se libera al borrarlas (una marca nueva borra lo que hubiera quedado en
+  su hueco). La lista cuenta los botones con una sola lectura del directorio
+  (`storage::list()`). El control remoto nunca ocupa los últimos
+  `cfg::remote::FS_RESERVE_BYTES` = 256 KB de LittleFS, para que el álbum y la
+  estampa siempre se puedan guardar (un botón de más de ~500 B gasta un bloque
+  de 4 KB: caben ~250). Los 8 botones sin marca de la versión anterior
+  (`remote0.bin` … `remote7.bin`) ya no se leen; "Borrar datos" los borra.
 
   Al repetir, `services/ir_protocol` reconoce el protocolo por la primera
   marca y el primer espacio (NEC, Samsung, Sony, Panasonic, RC5, RC6, Sharp,
@@ -1318,10 +1334,17 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   para "Otro") al ciclo de los códigos de TV. Hasta `MAX_DURATIONS` = 512
   tiempos por botón (un búfer de 1 KB para aprender y repetir).
   `cfg::remote::MARK_TRIM_US` resta lo que el TSOP alarga las marcas (0 en el
-  DevKit; VERIFICAR en la PCB). Logs `[remote] aprender <i>`,
-  `aprendido <i> <protocolo> n=<tiempos> tramas=<t>`, `sin código <i>`,
-  `cancelado <i>` y `enviar <i> <protocolo> <Hz> n=<tiempos>`. Probar en el
-  DevKit: `ir carrier 0`, `ir loop 1` y, con la app aprendiendo, `ir tv <i>`.
+  DevKit; VERIFICAR en la PCB). Logs `[remote] aprender <b> <k>`,
+  `aprendido <b> <k> <protocolo> n=<tiempos> tramas=<t>`, `sin código <b> <k>`,
+  `cancelado <b> <k>`, `enviar <b> <k> <protocolo> <Hz> n=<tiempos>`,
+  `marca nueva <b> <nombre>` y `marca borrada <b> ok|error`. Probar en el
+  DevKit: `ir carrier 0`, `ir loop 1` y, con la app aprendiendo, `ir tv <i>`
+  (o `ir replay <b> <k>` de otro botón). La prueba de PC
+  `tools/test_ir_remote.py` compila `services/ir_remote.cpp` con un `storage`
+  sobre archivos de la PC y revisa, en dos "arranques", varias lecturas por
+  marca (fija y propia) con los códigos reales de TV-Gone, que cada botón
+  repita su propio código con su portadora, marcas repetidas/vacías/llenas,
+  la reserva, borrar una marca y "Borrar datos".
 
 - **`apps/desk`** (F11.1) — *Herramientas*, el modo Escritorio para el badge
   conectado por USB en la mesa de trabajo. ←/→ cambian de vista (con un
