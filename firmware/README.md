@@ -1370,7 +1370,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   temporizador`, `alarma vista`, `medidor de tokens <-1|0-255|256>`, `medidor
   prendido|apagado`.
 
-  Los números de la vista Tokens los manda `tools/claude_tokens.py` (F11.11):
+  Los números de la vista Tokens los manda `tools/ai_tokens.py` (F11.11):
   suma por día local y por modelo las respuestas de cada fuente (en Claude
   Code, los transcripts `~/.claude/projects/**/*.jsonl`, una vez por
   `message.id` + `requestId`; solo lee `usage` y `model`) y manda una página
@@ -1381,14 +1381,49 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   no caer en "Sin actualizar"); una página que ya no sale se queda en 0. Si
   el badge se reinicia (lo ve por el arranque `ESP-ROM:`, porque un reset no
   reenumera el USB) o se desconecta, le reenvía todo. `--meta 5M` (vale para
-  cada página), `--una-vez`, `-p <puerto>`. `--fuente` acepta varias
-  separadas por comas: `claude-code` (por omisión), `opencode` (su base
+  cada página), `--una-vez`, `-p <puerto>` (sin él, en cada conexión busca
+  el badge en `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_*`,
+  el primero si hay varios, y si no `/dev/ttyACM0`: si el badge se reconecta
+  mientras el script aún tiene abierto el `ttyACM0` viejo, Linux le da
+  `ttyACM1` y el enlace lo sigue; en Windows y macOS hay que pasarlo).
+  `--fuente` acepta varias separadas por comas: `claude-code` (por
+  omisión), `opencode` (su base
   `~/.local/share/opencode/opencode.db`, en solo lectura y solo la tabla de
   mensajes; cuenta cualquier modelo) y `api`, la API de uso de la
   organización con una clave de administrador que solo lee de la variable de
   entorno `ANTHROPIC_ADMIN_KEY` (nunca la imprime ni la manda al badge).
   Copilot y Antigravity no guardan tokens legibles en la PC. Mientras corre,
-  el puerto está ocupado.
+  el puerto está ocupado: `tools/badge_usb.py` abre el puerto en exclusiva
+  (`flock`), así que `badge_usb.py`, `verify_album.py`, `provision.py` y
+  `arduino-cli upload` (esptool) fallan con "Could not exclusively lock
+  port" / "the port is busy" en vez de robarse las respuestas (el flash no
+  se toca). No se comprobó si el configurador del navegador respeta el
+  candado: detenga el script antes de abrirlo.
+
+  Para dejarlo corriendo sin una terminal abierta (Linux), un servicio de
+  usuario de systemd en `~/.config/systemd/user/ai-tokens.service` (ajuste
+  las rutas del venv y del repositorio):
+
+  ```ini
+  [Unit]
+  Description=Tokens de IA al badge BugCon 2026
+
+  [Service]
+  ExecStart=%h/Bugcon/bin/python %h/badge-bugcon-2026/tools/ai_tokens.py --meta 5M
+  Environment=PYTHONUNBUFFERED=1
+  # Con SIGINT cierra el puerto con VMIN=1 (el configurador lo necesita)
+  KillSignal=SIGINT
+  Restart=on-failure
+  RestartSec=10
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+  `systemctl --user daemon-reload && systemctl --user enable --now
+  ai-tokens`; `journalctl --user -u ai-tokens -f` muestra lo que manda y
+  `systemctl --user stop ai-tokens` libera el puerto. Sin el badge conectado
+  sigue corriendo e intenta de nuevo cada `--cada` s.
 
 - **`services/cup_link`** (F7.5) — *Copa BugCon › Copa por IR*: uno elige
   "Buscar otro badge" y el otro "Esperar a otro badge" (`cfg::cup_link::SEARCH_MS`
