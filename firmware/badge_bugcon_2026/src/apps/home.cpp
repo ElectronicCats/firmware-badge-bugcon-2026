@@ -7,6 +7,8 @@
  *  - el nickname con la fuente más grande que quepa (theme::fitFont), en dos
  *    renglones si así cabe una más grande (p. ej. con el panel de pie);
  *  - al pie, la posición a la izquierda y el dorsal a la derecha (si hay).
+ * Tras el cierre del evento (services/champion, F11.2) es la estampa de
+ * campeón: la copa arriba y las estadísticas congeladas sobre el pie.
  *
  * Todo sale del área, así que sirve en la OLED y en el panel de D-03, acostado
  * o de pie. Sin barra de estado ni animaciones: es la imagen que se queda en
@@ -21,6 +23,7 @@
 #include "../config/badge_config.h"
 #include "../peripherals/buttons.h"
 #include "../services/card.h"
+#include "../services/champion.h"
 #include "../ui/theme.h"
 
 namespace home {
@@ -31,6 +34,43 @@ using gfx::Color;
 
 constexpr const char *EVENT = "Copa BugCon 2026";
 constexpr int16_t MARGIN = 2; // A los lados del texto
+
+// Estampa de campeón (F11.2): copa y renglones de estadísticas pegados al
+// pie. Achica [top, bottom) al hueco que queda para el nickname.
+void drawChampion(gfx::Framebuffer &fb, const Area &area, int16_t &top,
+                  int16_t &bottom, const champion::Stats &s) {
+  constexpr int ROWS = 5;
+  const char *labels[ROWS] = {"Álbum", "Especiales", "Retos", "Penales",
+                              "Atajadas"};
+  char values[ROWS][12];
+  snprintf(values[0], sizeof(values[0]), "%u/%u", s.album, s.albumTotal);
+  snprintf(values[1], sizeof(values[1]), "%u/%u", s.specials,
+           s.specialsTotal);
+  snprintf(values[2], sizeof(values[2]), "%u/%u", s.stages, s.stagesTotal);
+  snprintf(values[3], sizeof(values[3]), "%u de %u", s.won, s.played);
+  snprintf(values[4], sizeof(values[4]), "%u", s.bestSaves);
+  const gfx::Font &font = gfx::FONT_8X16B;
+  const int16_t row = font.lineHeight + 1;
+  bottom -= ROWS * row + 2;
+  fb.drawHLine(area.x, bottom, area.w, Color::Black);
+  for (int i = 0; i < ROWS; ++i) {
+    const int16_t y = bottom + 2 + i * row;
+    fb.drawText(area.x + MARGIN, y, labels[i], font, Color::Black);
+    const int16_t w = gfx::Framebuffer::textWidth(values[i], font);
+    fb.drawText(area.x + area.w - MARGIN - w, y, values[i], font,
+                Color::Black);
+  }
+  // Copa y "Campeón" arriba.
+  constexpr int16_t SCALE = 2;
+  const int16_t size = theme::ICON_SIZE * SCALE;
+  theme::drawIcon(fb, area.x + MARGIN, top + 2, theme::ICON_TROPHY, SCALE,
+                  Color::Black);
+  const gfx::Font &title = gfx::FONT_12X24B;
+  fb.drawText(area.x + 2 * MARGIN + size + 4,
+              top + 2 + (size - title.lineHeight) / 2, "Campeón", title,
+              Color::Black);
+  top += size + 4;
+}
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
   const card::Card &mine = card::get();
@@ -61,9 +101,13 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     }
   }
 
-  const int16_t top = area.y + bar;
+  int16_t top = area.y + bar;
   char nick[card::NICK_BYTES + 1];
   card::nickname(nick, sizeof(nick));
+  const champion::Stats *final = champion::get();
+  if (final != nullptr) {
+    drawChampion(fb, area, top, bottom, *final);
+  }
   theme::drawBigText(fb,
                      {static_cast<int16_t>(area.x + MARGIN), top,
                       static_cast<int16_t>(area.w - 2 * MARGIN),

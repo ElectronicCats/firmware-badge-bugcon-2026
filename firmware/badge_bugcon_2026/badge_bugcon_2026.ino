@@ -41,6 +41,9 @@
  *    remoto aprende hasta 8 botones de otros controles y los repite.
  *  - Modo Escritorio (apps/desk, F11.1): Herramientas abre el reloj, el
  *    marco con los slots y el temporizador; con USB no regresa al gafete.
+ *  - Estampa de campeón (services/champion, F11.2): al cierre (`CAMPEON` por
+ *    USB o la fecha con el reloj fijado) el gafete pasa a mostrar las
+ *    estadísticas congeladas, lo que queda en la e-paper sin energía.
  *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
  *    los datos (además, mi estampa), con confirmación.
  *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
@@ -94,6 +97,7 @@
 #include "src/services/album.h"
 #include "src/services/card.h"
 #include "src/services/challenge_engine.h"
+#include "src/services/champion.h"
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
 #include "src/services/power.h"
@@ -135,6 +139,8 @@ const Module MODULES[] = {
     {"specials", specials::init},
     // Secretos de N2 (F9.3): Konami, comando oculto y Morse de cabeza.
     {"secrets", secrets::init},
+    // Estampa de campeón (F11.2): la foto del cierre, si ya se tomó.
+    {"champion", champion::init},
     // AP + HTTP de configuración (F6.11): solo bajo demanda; el radio sigue
     // apagado.
     {"wifi_config", wifi_config::init},
@@ -235,6 +241,8 @@ void setup() {
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
   scheduler::add("qa", qa::update, cfg::qa::POLL_PERIOD_MS);
   scheduler::add("secrets", secrets::update, cfg::secrets::POLL_PERIOD_MS);
+  scheduler::add("champion", champion::update,
+                 cfg::champion::POLL_PERIOD_MS);
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
   LOG_I(TAG, "consola de bring-up lista: escribe 'help'");

@@ -9,6 +9,7 @@
 #include "../services/album.h"
 #include "../services/card.h"
 #include "../services/challenge_engine.h"
+#include "../services/champion.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -66,6 +67,7 @@ bool erase(size_t option) {
   bool ok = penalty_app::clearRecords();
   ok = album::clear() && ok;
   ok = challenge_engine::clearShares() && ok;
+  ok = champion::clear() && ok;
   if (option == DATA) {
     ok = cup_app::resetTutorial() && ok;
     ok = futbolito_app::resetTutorial() && ok;

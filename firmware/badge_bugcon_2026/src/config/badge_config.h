@@ -612,6 +612,17 @@ constexpr uint8_t TIMER_MAX_MIN = 99;
 } // namespace desk
 
 // ---------------------------------------------------------------------------
+// Estampa de campeón (F11.2, services/champion)
+// ---------------------------------------------------------------------------
+namespace champion {
+// Cierre del evento en hora local (como TIME): sáb 2026-11-21 18:00.
+// VERIFICAR la hora de la clausura con los organizadores (F13.5). Solo
+// dispara si el reloj está fijado; si no, `CAMPEON` por USB en la mesa.
+constexpr int64_t CLOSE_LOCAL = 1795284000;
+constexpr uint32_t POLL_PERIOD_MS = 1000;
+} // namespace champion
+
+// ---------------------------------------------------------------------------
 // App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y
 // rangos de cfg::bringup.
 // ---------------------------------------------------------------------------
