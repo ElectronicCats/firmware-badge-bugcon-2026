@@ -46,6 +46,7 @@ firmware/
         │   ├── tvgone.h/.cpp         TV-Gone: aviso de uso responsable, región y secuencia de códigos de apagado
         │   ├── remote.h/.cpp         Control remoto universal: aprende 8 botones de otros controles y los repite
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
+        │   ├── desk.h/.cpp           Modo Escritorio (Herramientas): reloj, marco con los slots, temporizador y luz
         │   ├── wifi_setup.h/.cpp     Editar desde el teléfono: Wi-Fi del badge, QR de la red/página y tiempo restante
         │   └── about.h/.cpp          "Acerca de": nombre, versión, MAC, licencia y URL
         ├── config/
@@ -87,7 +88,7 @@ firmware/
         │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1, F9.4): etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
         │   ├── secrets.h/.cpp        Secretos de N2 (F9.3): código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos y sprites
@@ -347,7 +348,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
-| `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, cuadros y tiempos (`led` = del evento al LED) · batería, IR y hora de la barra de estado · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
+| `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, `hora=`, cuadros y tiempos (`led` = del evento al LED) · batería e IR de la barra de estado; hora del reloj conservando la fecha (sin fecha: el día E) · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` (F5.6) |
@@ -395,6 +396,8 @@ hasta tener la respuesta.
 | `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3 (F9.1), verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Sin vestidor, todas son `wrong`. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91-f94) |
 | `SHARES` | `OK <n> <x>:<y>,<x>:<y>,…` · `ERR locked` | Tiros de N3 (F9.4): el mío primero y los recibidos por IR; `x` en decimal, `y` en hex. `locked` mientras la etapa 3 esté bloqueada |
 | `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2 (F9.3), igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
+| `TIME <s>` | `OK` · `ERR badtime` | Fija el reloj (F11.1): segundos desde 1970 **en hora local** (no hay zona horaria; `tools/badge_usb.py time` los calcula con la de la PC). `badtime` si no es un número o es anterior a 2025 |
+| `LED <rrggbb>` | `OK` · `ERR badcolor` | Notificador (F11.1): los 6 LEDs de ese color, con los límites de `led_fx`; `000000` los apaga. Se apagan solos al quitar el USB (`power` deja el estado USB) o si otro efecto los reemplaza |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -1290,6 +1293,27 @@ Capas, de abajo arriba:
   `aprendido <i> <protocolo> n=<tiempos> tramas=<t>`, `sin código <i>`,
   `cancelado <i>` y `enviar <i> <protocolo> <Hz> n=<tiempos>`. Probar en el
   DevKit: `ir carrier 0`, `ir loop 1` y, con la app aprendiendo, `ir tv <i>`.
+
+- **`apps/desk`** (F11.1) — *Herramientas*, el modo Escritorio para el badge
+  conectado por USB en la mesa de trabajo. ←/→ cambian de vista (con un
+  refresco completo); B sale y apaga los LEDs:
+
+  | Vista | Qué hace |
+  |---|---|
+  | Reloj | Hora en grande y fecha; se redibuja cada minuto. Se fija con `TIME` (`tools/badge_usb.py time`); hasta entonces dice cómo |
+  | Marco | Un slot a pantalla completa (`frame::show()`/`frame::draw()`); ↑/↓ pasan a la imagen anterior/siguiente que exista. `UPLD`/`SHOW`/`CLR` con el escritorio abierto caen aquí, no en `apps/frame` |
+  | Temporizador | `cfg::desk::TIMER_MIN` = 25 min (↑/↓ de 1 a `TIMER_MAX_MIN`), A inicia o para; los LEDs bajan como medidor y al terminar, "¡Tiempo!" con la ola hasta cualquier botón |
+
+  A en el reloj o el marco cicla la luz ambiental: apagada, cálida, blanca,
+  ola. `LED <rrggbb>` deja que un script de la PC use los LEDs de notificador
+  (`tools/badge_usb.py led ff0000`). Con USB la app no regresa al gafete
+  (`app_manager::holdOpen()`); con pilas se comporta como cualquier app (al
+  minuto vuelve al gafete y cancela el temporizador). El reloj es la hora del
+  sistema: sigue en light/deep sleep y tras un reset, no tras quitar la
+  energía; la barra de estado usa el mismo. `services/power` mide el sueño con
+  `esp_rtc_get_time_us()`, que no salta al fijar la hora. Logs `[desk] vista
+  <v>`, `luz <l>`, `marco slot=<n|-1>`, `temporizador <n> min`, `fin del
+  temporizador`, `alarma vista`.
 
 - **`services/cup_link`** (F7.5) — *Copa BugCon › Copa por IR*: uno elige
   "Buscar otro badge" y el otro "Esperar a otro badge" (`cfg::cup_link::SEARCH_MS`
