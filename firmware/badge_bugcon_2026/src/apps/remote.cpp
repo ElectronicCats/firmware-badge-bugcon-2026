@@ -1,6 +1,6 @@
 /**
  * @file remote.cpp
- * @brief Lista de botones, captura y repetición del control remoto universal.
+ * @brief Marcas, botones, captura y repetición del control remoto universal.
  */
 #include "remote.h"
 
@@ -10,7 +10,8 @@
 #include "../peripherals/ir_receiver.h"
 #include "../services/ir_link.h"
 #include "../services/ir_protocol.h"
-#include "../services/storage.h"
+#include "../services/ir_remote.h"
+#include "../ui/keyboard.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -24,8 +25,13 @@ using app_manager::Area;
 using buttons::Id;
 using gfx::Color;
 
-constexpr uint16_t FILE_VERSION = 1;
-constexpr uint8_t COUNT = cfg::remote::BUTTONS;
+constexpr uint8_t BRANDS = ir_remote::BRANDS;
+constexpr uint8_t BUTTONS = ir_remote::BUTTONS;
+constexpr uint8_t ADD_ROW = 0xFF; // Renglón "+ Agregar marca"
+static_assert(ir_remote::NAME_BYTES == keyboard::MAX_BYTES,
+              "el nombre de la marca se escribe con el teclado");
+
+enum class Screen : uint8_t { Brands, Buttons, Learn, Delete };
 
 // Un solo búfer para aprender y para repetir: ir_transmitter::send() copia
 // los tiempos al RMT, así que queda libre en cuanto sendCode() regresa.
@@ -36,16 +42,21 @@ uint32_t lastUs = 0;
 uint32_t lastMs = 0;
 uint32_t learnAt = 0;
 
-const char *names[COUNT] = {}; // Protocolo de cada botón; nullptr = vacío
-uint8_t selected = 0;
+Screen screen = Screen::Brands;
+uint8_t rows[BRANDS + 1]; // Marcas existentes y, si cabe otra, ADD_ROW
+uint8_t rowCount = 0;
+uint16_t masks[BRANDS] = {};         // Botones aprendidos por marca
+const char *protocols[BUTTONS] = {}; // De la marca abierta; nullptr = vacío
+uint8_t brandRow = 0;
+uint8_t brand = 0; // La marca abierta
+uint8_t button = 0;
+size_t brandTop = 0; // Primer renglón visible de cada lista
+size_t buttonTop = 0;
 bool aDown = false; // A se presionó en esta pantalla (no al abrirla)
-bool learning = false;
-char message[32] = "";
+char message[40] = "";
 ir_link::Observer previous = nullptr; // La QA (y detrás, la consola)
 
-void fileName(uint8_t button, char *out, size_t size) {
-  snprintf(out, size, "remote%u.bin", button);
-}
+bool learning() { return screen == Screen::Learn; }
 
 bool isPress(const Event &event, Id id) {
   return event.type == EventType::ButtonPressed &&
@@ -56,23 +67,83 @@ bool is(const Event &event, EventType type, Id id) {
   return event.type == type && event.source == static_cast<uint8_t>(id);
 }
 
-void say(const char *text, uint8_t button, const char *protocol) {
-  snprintf(message, sizeof(message), "%s %u: %s", text, button + 1, protocol);
+uint8_t countBits(uint16_t mask) {
+  uint8_t n = 0;
+  for (; mask != 0; mask &= mask - 1) {
+    ++n;
+  }
+  return n;
+}
+
+void say(const char *text) {
+  snprintf(message, sizeof(message), "%s %s: %s", text,
+           ir_remote::buttonName(button), protocols[button]);
   app_manager::invalidate();
 }
 
+// Marcas fijas, luego las propias en su hueco y "+ Agregar marca" si queda.
+void loadBrands() {
+  ir_remote::learned(masks);
+  rowCount = 0;
+  bool room = false;
+  for (uint8_t b = 0; b < BRANDS; ++b) {
+    if (ir_remote::brandName(b) != nullptr) {
+      rows[rowCount++] = b;
+    } else {
+      room = true;
+    }
+  }
+  if (room) {
+    rows[rowCount++] = ADD_ROW;
+  }
+  brandRow = min<uint8_t>(brandRow, rowCount - 1);
+}
+
+void openBrand(uint8_t b) {
+  brand = b;
+  button = 0;
+  buttonTop = 0;
+  for (uint8_t i = 0; i < BUTTONS; ++i) {
+    const size_t n = (masks[b] >> i) & 1 ? ir_remote::load(b, i, durations) : 0;
+    protocols[i] = n > 0 ? ir_protocol::recognize(durations, n).name : nullptr;
+  }
+  screen = Screen::Buttons;
+  message[0] = '\0';
+  app_manager::invalidate();
+}
+
+bool addBrand(const char *name) {
+  const int b = ir_remote::addBrand(name);
+  if (b < 0) {
+    return false; // El teclado sigue abierto con el error en los LEDs
+  }
+  LOG_I(TAG, "marca nueva %d %s", b, ir_remote::brandName(b));
+  loadBrands();
+  for (uint8_t i = 0; i < rowCount; ++i) {
+    brandRow = rows[i] == b ? i : brandRow;
+  }
+  openBrand(b); // Lista para grabar sus botones
+  return true;
+}
+
 void startLearning() {
-  learning = true;
+  if (!ir_remote::hasRoom()) {
+    strlcpy(message, "Memoria llena", sizeof(message));
+    led_fx::play(led_fx::Effect::Error);
+    app_manager::invalidate();
+    return;
+  }
+  screen = Screen::Learn;
   length = 0;
   frames = 0;
   learnAt = millis();
-  LOG_I(TAG, "aprender %u", selected);
+  LOG_I(TAG, "aprender %u %u", brand, button);
   led_fx::play(led_fx::Effect::Radar);
   app_manager::invalidate();
 }
 
 void stopLearning(const char *text, led_fx::Effect effect) {
-  learning = false;
+  screen = Screen::Buttons;
   strlcpy(message, text, sizeof(message));
   if (effect == led_fx::Effect::None) {
     led_fx::stop();
@@ -83,19 +154,17 @@ void stopLearning(const char *text, led_fx::Effect effect) {
 }
 
 void finishLearning() {
-  char name[16];
-  fileName(selected, name, sizeof(name));
-  if (!storage::save(name, FILE_VERSION, durations,
-                     length * sizeof(durations[0]))) {
-    LOG_W(TAG, "no se guardó %s", name);
+  if (!ir_remote::save(brand, button, durations, length)) {
+    LOG_W(TAG, "no se guardó %u %u", brand, button);
     stopLearning("No se pudo guardar", led_fx::Effect::Error);
     return;
   }
-  names[selected] = ir_protocol::recognize(durations, length).name;
-  LOG_I(TAG, "aprendido %u %s n=%u tramas=%u", selected, names[selected],
-        static_cast<unsigned>(length), frames);
+  masks[brand] |= 1u << button;
+  protocols[button] = ir_protocol::recognize(durations, length).name;
+  LOG_I(TAG, "aprendido %u %u %s n=%u tramas=%u", brand, button,
+        protocols[button], static_cast<unsigned>(length), frames);
   stopLearning("", led_fx::Effect::Goal);
-  say("Aprendido", selected, names[selected]);
+  say("Aprendido");
 }
 
 // Llega en el despacho de eventos (ir_link), antes que tick().
@@ -106,7 +175,7 @@ void onIrFrame(const uint16_t *d, size_t n, ir_frame::Status status,
   }
   // Una trama BugBeam íntegra es de otro badge. Las de Panasonic y RC6 tienen
   // la forma de BugBeam con el CRC o el largo mal: esas sí se aprenden.
-  if (!learning || status == ir_frame::Status::Ok ||
+  if (!learning() || status == ir_frame::Status::Ok ||
       status == ir_frame::Status::BadVersion ||
       frames >= cfg::remote::MAX_FRAMES) {
     return;
@@ -150,7 +219,7 @@ void tick() {
   // Uso diario (F11.3): como un control de verdad, se queda abierto hasta B;
   // con la app arriba no hay deep sleep, solo light sleep.
   app_manager::holdOpen();
-  if (!learning) {
+  if (!learning()) {
     return;
   }
   const uint32_t now = millis();
@@ -158,39 +227,65 @@ void tick() {
                      now - lastMs >= cfg::remote::END_MS)) {
     finishLearning();
   } else if (frames == 0 && now - learnAt >= cfg::remote::LEARN_MS) {
-    LOG_I(TAG, "sin código %u", selected);
+    LOG_I(TAG, "sin código %u %u", brand, button);
     stopLearning("No llegó ningún código", led_fx::Effect::Error);
   }
 }
 
 void onEnter() {
-  for (uint8_t i = 0; i < COUNT; ++i) {
-    const size_t n = load(i, durations);
-    names[i] = n > 0 ? ir_protocol::recognize(durations, n).name : nullptr;
-  }
+  screen = Screen::Brands;
   message[0] = '\0';
   aDown = false;
-  learning = false;
+  loadBrands();
 }
 
 void onExit() {
-  if (learning) {
-    learning = false;
+  if (learning()) {
+    screen = Screen::Buttons;
     led_fx::stop();
   }
 }
 
-bool onEvent(const Event &event) {
-  if (learning) {
-    if (!isPress(event, Id::B)) {
-      return event.source == static_cast<uint8_t>(Id::A);
-    }
-    LOG_I(TAG, "cancelado %u", selected);
-    stopLearning("Cancelado", led_fx::Effect::None);
-    return true;
+// ↑/↓ con vuelta; false si no era una flecha vertical.
+bool move(const Event &event, uint8_t count, uint8_t &selected) {
+  if (!isPress(event, Id::Up) && !isPress(event, Id::Down)) {
+    return false;
   }
-  if (isPress(event, Id::Up) || isPress(event, Id::Down)) {
-    selected = (selected + (isPress(event, Id::Up) ? COUNT - 1 : 1)) % COUNT;
+  selected = (selected + (isPress(event, Id::Up) ? count - 1 : 1)) % count;
+  message[0] = '\0';
+  app_manager::invalidate();
+  return true;
+}
+
+bool onBrandsEvent(const Event &event) {
+  const uint8_t row = rows[brandRow];
+  if (move(event, rowCount, brandRow)) {
+  } else if (isPress(event, Id::A)) {
+    aDown = true;
+  } else if (is(event, EventType::ButtonLongPress, Id::A) && aDown) {
+    aDown = false;
+    if (row != ADD_ROW && ir_remote::isUserBrand(row)) {
+      brand = row;
+      screen = Screen::Delete;
+      app_manager::invalidate();
+    }
+  } else if (is(event, EventType::ButtonReleased, Id::A) && aDown) {
+    aDown = false;
+    if (row == ADD_ROW) {
+      keyboard::open("", addBrand);
+    } else {
+      openBrand(row);
+    }
+  } else {
+    return event.source == static_cast<uint8_t>(Id::A); // B: sale de la app
+  }
+  return true;
+}
+
+bool onButtonsEvent(const Event &event) {
+  if (move(event, BUTTONS, button)) {
+  } else if (isPress(event, Id::B)) {
+    screen = Screen::Brands; // Las cuentas de la lista ya van al día
     message[0] = '\0';
     app_manager::invalidate();
   } else if (isPress(event, Id::A)) {
@@ -200,10 +295,10 @@ bool onEvent(const Event &event) {
     startLearning();
   } else if (is(event, EventType::ButtonReleased, Id::A) && aDown) {
     aDown = false;
-    if (names[selected] == nullptr) {
+    if (protocols[button] == nullptr) {
       startLearning();
-    } else if (send(selected)) {
-      say("Enviado", selected, names[selected]);
+    } else if (send(brand, button)) {
+      say("Enviado");
     } else {
       strlcpy(message, "IR ocupado", sizeof(message));
       app_manager::invalidate();
@@ -214,45 +309,147 @@ bool onEvent(const Event &event) {
   return true;
 }
 
-void drawLearn(gfx::Framebuffer &fb, const Area &area) {
-  char title[24];
-  snprintf(title, sizeof(title), "Aprender botón %u", selected + 1);
-  Area body = theme::drawTitle(fb, area, title);
-  body = theme::drawSoftkeys(fb, body, nullptr, "Cancelar");
-  fb.drawText(body.x + 2, body.y + theme::FONT.lineHeight,
-              "Apunta el control al\nbadge, de cerca, y\npresiona el botón "
-              "que\nquieres copiar.\n\nB cancela.",
-              theme::FONT, Color::Black);
+bool onDeleteEvent(const Event &event) {
+  if (isPress(event, Id::A)) {
+    const bool ok = ir_remote::removeBrand(brand);
+    LOG_I(TAG, "marca borrada %u %s", brand, ok ? "ok" : "error");
+    loadBrands();
+    screen = Screen::Brands;
+    strlcpy(message, ok ? "Marca borrada" : "No se pudo borrar",
+            sizeof(message));
+    led_fx::play(ok ? led_fx::Effect::Tap : led_fx::Effect::Error);
+  } else if (isPress(event, Id::B)) {
+    screen = Screen::Brands;
+  } else {
+    return event.source == static_cast<uint8_t>(Id::A);
+  }
+  aDown = false;
+  app_manager::invalidate();
+  return true;
 }
 
-void drawList(gfx::Framebuffer &fb, const Area &area) {
-  Area body = theme::drawTitle(fb, area, "Control remoto");
-  body = theme::drawSoftkeys(fb, body, names[selected] ? "Enviar" : "Aprender",
-                             "Atrás");
+bool onEvent(const Event &event) {
+  switch (screen) {
+  case Screen::Learn:
+    if (!isPress(event, Id::B)) {
+      return event.source == static_cast<uint8_t>(Id::A);
+    }
+    LOG_I(TAG, "cancelado %u %u", brand, button);
+    stopLearning("Cancelado", led_fx::Effect::None);
+    return true;
+  case Screen::Delete:
+    return onDeleteEvent(event);
+  case Screen::Buttons:
+    return onButtonsEvent(event);
+  default:
+    return onBrandsEvent(event);
+  }
+}
+
+// Lista con desplazamiento: `label(i, right)` da el texto de la izquierda y
+// llena `right` (alineado a la derecha). Debajo, el mensaje y `hint`.
+void drawRows(gfx::Framebuffer &fb, const Area &body, size_t count,
+              size_t selected, size_t &top,
+              const char *(*label)(size_t i, char *right), const char *hint) {
   const int16_t line = theme::FONT.lineHeight;
   const int16_t row = line + 3;
-  char text[24];
-  for (uint8_t i = 0; i < COUNT; ++i) {
-    const int16_t y = body.y + i * row;
+  const size_t visible = max<int16_t>((body.h - 2 * line) / row, 1);
+  if (selected < top) {
+    top = selected;
+  } else if (selected >= top + visible) {
+    top = selected - visible + 1;
+  }
+  char right[24];
+  for (size_t i = top; i < count && i < top + visible; ++i) {
+    const int16_t y = body.y + (i - top) * row;
     Color ink = Color::Black;
     if (i == selected) {
       fb.fillRect(body.x, y, body.w, row, Color::Black);
       ink = Color::White;
     }
-    snprintf(text, sizeof(text), "%u  %s", i + 1,
-             names[i] ? names[i] : "(vacío)");
-    fb.drawText(body.x + 4, y + (row - line) / 2, text, theme::FONT, ink);
+    right[0] = '\0';
+    const int16_t textY = y + (row - line) / 2;
+    fb.drawText(body.x + 4, textY, label(i, right), theme::FONT, ink);
+    const int16_t w = gfx::Framebuffer::textWidth(right, theme::FONT);
+    fb.drawText(body.x + body.w - w - 4, textY, right, theme::FONT, ink);
   }
-  const int16_t y = body.y + COUNT * row + line / 2;
+  const int16_t y = body.y + visible * row + line / 4;
   theme::drawCentered(fb, body, y, message);
-  theme::drawCentered(fb, body, y + line, "A sostenido: aprender");
+  theme::drawCentered(fb, body, y + line, hint);
+}
+
+const char *brandLabel(size_t i, char *right) {
+  if (rows[i] == ADD_ROW) {
+    return "+ Agregar marca";
+  }
+  if (masks[rows[i]] != 0) {
+    sprintf(right, "%u", countBits(masks[rows[i]]));
+  }
+  return ir_remote::brandName(rows[i]);
+}
+
+const char *buttonLabel(size_t i, char *right) {
+  strcpy(right, protocols[i] ? protocols[i] : "(vacío)");
+  return ir_remote::buttonName(i);
+}
+
+void drawBrands(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Control remoto");
+  const uint8_t row = rows[brandRow];
+  body = theme::drawSoftkeys(fb, body, row == ADD_ROW ? "Agregar" : "Abrir",
+                             "Atrás");
+  drawRows(fb, body, rowCount, brandRow, brandTop, brandLabel,
+           row != ADD_ROW && ir_remote::isUserBrand(row)
+               ? "A sostenido: borrar marca"
+               : "");
+}
+
+void drawButtons(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, ir_remote::brandName(brand));
+  body = theme::drawSoftkeys(
+      fb, body, protocols[button] ? "Enviar" : "Aprender", "Marcas");
+  drawRows(fb, body, BUTTONS, button, buttonTop, buttonLabel,
+           "A sostenido: aprender");
+}
+
+void drawLearn(gfx::Framebuffer &fb, const Area &area) {
+  char title[40];
+  snprintf(title, sizeof(title), "Aprender %s", ir_remote::buttonName(button));
+  Area body = theme::drawTitle(fb, area, title);
+  body = theme::drawSoftkeys(fb, body, nullptr, "Cancelar");
+  const int16_t line = theme::FONT.lineHeight;
+  theme::drawCentered(fb, body, body.y + line / 2, ir_remote::brandName(brand));
+  fb.drawText(body.x + 2, body.y + 2 * line,
+              "Apunta el control al\nbadge, de cerca, y\npresiona el botón "
+              "que\nquieres copiar.\n\nB cancela.",
+              theme::FONT, Color::Black);
+}
+
+void drawDelete(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Borrar marca");
+  body = theme::drawSoftkeys(fb, body, "Borrar", "Cancelar");
+  const int16_t line = theme::FONT.lineHeight;
+  char text[32];
+  theme::drawCentered(fb, body, body.y + line, ir_remote::brandName(brand));
+  snprintf(text, sizeof(text), "y sus %u botones", countBits(masks[brand]));
+  theme::drawCentered(fb, body, body.y + 2 * line, text);
+  theme::drawCentered(fb, body, body.y + 4 * line, "No se puede deshacer.");
 }
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
-  if (learning) {
+  switch (screen) {
+  case Screen::Learn:
     drawLearn(fb, area);
-  } else {
-    drawList(fb, area);
+    break;
+  case Screen::Delete:
+    drawDelete(fb, area);
+    break;
+  case Screen::Buttons:
+    drawButtons(fb, area);
+    break;
+  default:
+    drawBrands(fb, area);
+    break;
   }
 }
 
@@ -266,24 +463,11 @@ void init() {
   ir_link::setObserver(onIrFrame);
 }
 
-size_t load(uint8_t button, uint16_t *out) {
-  char name[16];
-  fileName(button, name, sizeof(name));
-  uint16_t version = 0;
-  const int32_t bytes =
-      button < COUNT && storage::exists(name)
-          ? storage::load(name, version, out,
-                          cfg::remote::MAX_DURATIONS * sizeof(out[0]))
-          : -1;
-  // Un número impar de tiempos: empieza y termina con marca.
-  return bytes > 0 && bytes % 4 == 2 ? bytes / 2 : 0;
-}
-
-bool send(uint8_t button) {
-  if (learning && frames > 0) {
+bool send(uint8_t b, uint8_t k) {
+  if (learning() && frames > 0) {
     return false; // El búfer tiene una captura a medias
   }
-  const size_t n = load(button, durations);
+  const size_t n = ir_remote::load(b, k, durations);
   if (n == 0) {
     return false;
   }
@@ -291,21 +475,10 @@ bool send(uint8_t button) {
   if (!ir_link::sendCode(durations, n, protocol.carrierHz)) {
     return false;
   }
-  LOG_I(TAG, "enviar %u %s %luHz n=%u", button, protocol.name,
+  LOG_I(TAG, "enviar %u %u %s %luHz n=%u", b, k, protocol.name,
         static_cast<unsigned long>(protocol.carrierHz),
         static_cast<unsigned>(n));
   return true;
-}
-
-bool reset() {
-  bool ok = true;
-  char name[16];
-  for (uint8_t i = 0; i < COUNT; ++i) {
-    fileName(i, name, sizeof(name));
-    ok = (!storage::exists(name) || storage::remove(name)) && ok;
-    names[i] = nullptr;
-  }
-  return ok;
 }
 
 } // namespace remote

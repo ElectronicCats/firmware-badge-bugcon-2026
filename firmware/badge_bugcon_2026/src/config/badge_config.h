@@ -584,7 +584,6 @@ constexpr uint32_t CODE_GAP_MS = 200;
 // Control remoto universal (F8.4, apps/remote)
 // ---------------------------------------------------------------------------
 namespace remote {
-constexpr uint8_t BUTTONS = 8; // remote0.bin … remote7.bin
 // Marcas que agrega el usuario además de las fijas (services/ir_remote);
 // sus nombres van en remote.bin y cada botón aprendido en
 // ir<marca>_<botón>.bin.

@@ -44,6 +44,7 @@
 #include "../services/ir_codes.h"
 #include "../services/ir_link.h"
 #include "../services/ir_protocol.h"
+#include "../services/ir_remote.h"
 #include "../services/power.h"
 #include "../services/secrets.h"
 #include "../services/specials.h"
@@ -194,8 +195,11 @@ constexpr const char *HELP =
     "  ir tv [i]         lista los códigos de TV / envía el i con su "
     "portadora\r\n"
     "                    y mide su ciclo de trabajo (50 %)\r\n"
-    "  ir remote [i]     botones del control remoto (F8.4) / tiempos del i\r\n"
-    "  ir replay <i>     repite el botón i (lo mismo que A en la app)\r\n"
+    "  ir remote [b [k]] marcas del control remoto (F8.4) / botones de la\r\n"
+    "                    marca b / tiempos del botón k\r\n"
+    "  ir replay <b> <k> repite el botón k de la marca b (A en la app)\r\n"
+    "  ir brand add <nombre> | ir brand rm <b>  agrega/borra una marca "
+    "propia\r\n"
     "  ir timing [lm ls m s0 s1] tiempos de símbolo en us (F3.2); sin\r\n"
     "                    números vuelve a los de badge_config.h\r\n"
     "  part              tabla de particiones, uso de NVS y de LittleFS\r\n"
@@ -1596,25 +1600,44 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
                     static_cast<unsigned long>(code.carrierHz), code.length,
                     static_cast<unsigned long>(airUs / 1000));
     }
-  } else if (strcmp(mode, "remote") == 0 && argc <= 3) {
-    // REMOTE <i> <protocolo> <Hz> n=<tiempos> (n=0 = vacío); con i, RAW.
+  } else if (strcmp(mode, "remote") == 0 && argc == 2) {
+    // BRAND <b> botones=<aprendidos> propia=<0|1> <nombre> de cada marca.
+    uint16_t masks[ir_remote::BRANDS];
+    ir_remote::learned(masks);
+    for (uint8_t b = 0; b < ir_remote::BRANDS; ++b) {
+      if (ir_remote::brandName(b) != nullptr) {
+        Serial.printf("BRAND %u botones=%d propia=%d %s\r\n", b,
+                      __builtin_popcount(masks[b]), ir_remote::isUserBrand(b),
+                      ir_remote::brandName(b));
+      }
+    }
+  } else if (strcmp(mode, "remote") == 0 && argc <= 4) {
+    // REMOTE <b> <k> <botón> <protocolo|-> <Hz> n=<tiempos> (n=0 = vacío)
+    // de cada botón de la marca b; con k, solo ése y además RAW.
     // El búfer de irloop: `ir` no corre con una prueba en curso.
     static_assert(ir_frame::MAX_DURATIONS >= cfg::remote::MAX_DURATIONS, "");
     uint16_t *d = irExpectedDurations;
-    for (long i = argc == 3 ? numbers[2] : 0;
-         i < (argc == 3 ? numbers[2] + 1 : cfg::remote::BUTTONS); ++i) {
-      const size_t n = i >= 0 && i < 256 ? remote::load(i, d) : 0;
+    const long b = numbers[2];
+    const long first = argc == 4 ? numbers[3] : 0;
+    const long last = argc == 4 ? numbers[3] + 1 : ir_remote::BUTTONS;
+    ok = b >= 0 && b < ir_remote::BRANDS &&
+         ir_remote::brandName(b) != nullptr && first >= 0 &&
+         last <= ir_remote::BUTTONS;
+    for (long k = first; ok && k < last; ++k) {
+      const size_t n = ir_remote::load(b, k, d);
       const ir_protocol::Protocol &p = ir_protocol::recognize(d, n);
-      Serial.printf("REMOTE %ld %s %luHz n=%u\r\n", i, n ? p.name : "-",
+      Serial.printf("REMOTE %ld %ld %s %s %luHz n=%u\r\n", b, k,
+                    ir_remote::buttonName(k), n ? p.name : "-",
                     static_cast<unsigned long>(n ? p.carrierHz : 0),
                     static_cast<unsigned>(n));
-      if (argc == 3) {
+      if (argc == 4) {
         Serial.printf("RAW %u", static_cast<unsigned>(n));
         printDurations(d, n, n);
       }
     }
-  } else if (strcmp(mode, "replay") == 0 && argc == 3) {
-    ok = numbers[2] >= 0 && numbers[2] < 256 && remote::send(numbers[2]);
+  } else if (strcmp(mode, "replay") == 0 && argc == 4) {
+    ok = numbers[2] >= 0 && numbers[2] < 256 && numbers[3] >= 0 &&
+         numbers[3] < 256 && remote::send(numbers[2], numbers[3]);
   } else if (strcmp(mode, "tv") == 0 && argc == 3) {
     const ir_codes::Code *code =
         numbers[2] >= 0 && static_cast<size_t>(numbers[2]) < ir_codes::COUNT
@@ -1628,9 +1651,10 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
                         sampleDutyPercent(code->durations[0] * 3 / 4)));
     }
   } else {
-    Serial.println("ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
-                   "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i] | "
-                   "remote [i] | replay <i>]");
+    Serial.println(
+        "ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
+        "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i] | "
+        "remote [b [k]] | replay <b> <k> | brand add <nombre> | brand rm <b>]");
     return;
   }
   Serial.println(ok ? "OK" : "ERR ocupado o valor no válido");
@@ -3144,11 +3168,29 @@ bool parseNumber(const char *text, long &value) {
   return end != text && *end == '\0';
 }
 
+// ir brand add <nombre> | ir brand rm <b>: marcas propias del control remoto.
+void runIrBrand(size_t argc, char **argv, const char *name) {
+  long b = -1;
+  if (argc >= 4 && strcmp(argv[2], "add") == 0) {
+    b = ir_remote::addBrand(name);
+    if (b >= 0) {
+      Serial.printf("BRAND %ld %s\r\n", b, ir_remote::brandName(b));
+    }
+  } else if (argc == 4 && strcmp(argv[2], "rm") == 0 &&
+             parseNumber(argv[3], b)) {
+    b = b >= 0 && b < 256 && ir_remote::removeBrand(b) ? b : -1;
+  } else {
+    Serial.println("ERR uso: ir brand add <nombre> | ir brand rm <b>");
+    return;
+  }
+  Serial.println(b >= 0 ? "OK" : "ERR vacío, repetido, sin lugar o marca fija");
+}
+
 void handleLine(char *line) {
-  // `card nick` y `qr` admiten espacios: el texto se toma antes de cortar la
-  // línea.
+  // `card nick`, `qr` e `ir brand add` admiten espacios: el texto se toma antes
+  // de cortar la línea.
   char text[cfg::usb::MAX_LINE] = "";
-  for (const char *prefix : {"card nick ", "qr "}) {
+  for (const char *prefix : {"card nick ", "qr ", "ir brand add "}) {
     if (strncmp(line, prefix, strlen(prefix)) == 0) {
       strlcpy(text, line + strlen(prefix), sizeof(text));
     }
@@ -3178,6 +3220,10 @@ void handleLine(char *line) {
       strcmp(argv[2], "st") == 0) {
     Serial.println(accelerometer::pulseSelfTest() ? "OK acc tap st"
                                                   : "ERR fuera del modo juego");
+    return;
+  }
+  if (strcmp(cmd, "ir") == 0 && argc > 1 && strcmp(argv[1], "brand") == 0) {
+    runIrBrand(argc, argv, text);
     return;
   }
   if (strcmp(cmd, "acc") == 0 && argc == 2 && strcmp(argv[1], "tap") == 0) {
