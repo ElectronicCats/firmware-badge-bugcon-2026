@@ -1,6 +1,6 @@
 /**
  * @file boot.h
- * @brief Pantalla de arranque (F2.6): la copa y el nombre del evento, fijos,
+ * @brief Pantalla de arranque: la copa y el nombre del evento, fijos,
  * mientras los LEDs hacen la ola de estadio.
  *
  * La animación es solo de LEDs: en la e-paper la pantalla se dibuja una vez.

@@ -22,13 +22,13 @@ struct Entry {
   const theme::Icon &icon;
 };
 
-// Secciones del menú de F2.6, en su orden (por filas).
+// Secciones del menú, en su orden (por filas).
 const Entry ENTRIES[] = {
     {"Mi Estampa", "card", theme::ICON_CARD},
     {"Álbum", "album", theme::ICON_ALBUM},
     {"Infrarrojo", "ir", theme::ICON_IR},
     {"Juegos", "games", theme::ICON_GAMES},
-    {"Herramientas", "escritorio", theme::ICON_TOOLS}, // F11.1
+    {"Herramientas", "escritorio", theme::ICON_TOOLS}, // apps/desk
     {"Retos", "challenges", theme::ICON_CHALLENGES},
     {"Ajustes", "settings", theme::ICON_SETTINGS},
     {"Agenda", "agenda", theme::ICON_AGENDA},
@@ -71,7 +71,7 @@ const app_manager::App PENDING = {"pendiente",    true,        nullptr, nullptr,
 
 // --- Menú --------------------------------------------------------------------
 // Pantalla completa: el título de la sección elegida ocupa el lugar de la
-// barra de estado (en la OLED no caben las dos con iconos de 16 px). Las
+// barra de estado. Las
 // celdas son a lo más cuadradas y los iconos crecen ×2, ×3... si caben, así
 // que en un panel más grande la cuadrícula se ve igual, solo más grande.
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {

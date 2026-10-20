@@ -1,6 +1,6 @@
 /**
  * @file qa.h
- * @brief App qa de producción (F12.3) y modo "badge dorado".
+ * @brief App qa de producción y modo "badge dorado".
  *
  * Se entra con A+B presionados al encender o con el comando `QA` del
  * protocolo USB. Prueba guiada, un bloque tras otro, en pantalla y por serie:
@@ -11,11 +11,11 @@
  *   epd  reset del panel, tablero en un refresco completo cronometrado (uno
  *        lento o atascado = BUSY/RST defectuoso) y confirmación con A/B
  *   ir   PINGs al badge dorado, que los devuelve: prueba TX y RX (no hay
- *        lectura de VBAT, H-3, así que no hay prueba de batería)
+ *        lectura de VBAT en la PCB, así que no hay prueba de batería)
  *
  * Cada bloque imprime `RESULT qa_<bloque> PASS|FAIL <detalle>` y al final
- * `RESULT qa PASS|FAIL btn=… led=… acc=… epd=… ir=…` (tools/provision.py,
- * F12.4). En la pantalla final A repite y B sale.
+ * `RESULT qa PASS|FAIL btn=… led=… acc=… epd=… ir=…` (tools/provision.py).
+ * En la pantalla final A repite y B sale.
  *
  * Badge dorado (`QA GOLD`): un badge bueno, con este mismo firmware, que
  * devuelve cada PING de QA mientras su pantalla está abierta. Enciende el

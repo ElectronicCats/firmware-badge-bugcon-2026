@@ -25,7 +25,7 @@ using buttons::Id;
 using gfx::Color;
 
 // Huecos de la cuadrícula. Grandes (número y nickname) si caben al menos 2×2;
-// si no, chicos (solo el número), como en la OLED.
+// si no, chicos (solo el número).
 constexpr int16_t SMALL_W = 30;
 constexpr int16_t SMALL_H = 16;
 constexpr int16_t LARGE_W = 48;
@@ -395,9 +395,9 @@ bool onDetailEvent(const Event &event) {
   return true;
 }
 
-// --- Código QR (F5.6)
+// --- Código QR
 // --------------------------------------------------------- La vista rápida web
-// en un teléfono (album::qrText(), §3.6). Codificar tarda 12-96 ms (gfx/qr.h):
+// en un teléfono (album::qrText()). Codificar tarda 12-96 ms (gfx/qr.h):
 // se hace al abrir y solo de nuevo si el texto cambió (llegó una estampa con la
 // pantalla abierta), no en cada cuadro.
 gfx::qr::Code qrCode;
@@ -416,7 +416,7 @@ void drawQr(gfx::Framebuffer &fb, const Area &area) {
   snprintf(title, sizeof(title), "Álbum %u/%u", album::collected(),
            cfg::album::ATTENDEES);
   Area body = theme::drawTitle(fb, area, title);
-  // Teclas solo si el QR cabe sin ellas a 1 px (en la OLED no caben).
+  // Teclas solo si el QR cabe sin ellas a 1 px.
   if (body.h - cfg::ui::BAR_HEIGHT >= qrCode.size + 2 * gfx::qr::QUIET_ZONE) {
     body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
   }
@@ -427,7 +427,7 @@ void drawQr(gfx::Framebuffer &fb, const Area &area) {
   }
 }
 
-// --- Aviso de estampa especial (F5.5)
+// --- Aviso de estampa especial
 // ----------------------------------------- Aparece sobre cualquier pantalla,
 // con el gol en los LEDs. Si llegan varias seguidas (p. ej. dos hitos), el
 // aviso muestra la última; las demás ya están en Especiales.

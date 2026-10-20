@@ -2,7 +2,7 @@
  * @file penalty.cpp
  * @brief Pantallas, botones y récords de los penales contra la CPU.
  *
- * Arte de F7.6 (sprites de theme, firmware/art/): portería con red vista
+ * Arte: sprites de theme (firmware/art/): portería con red vista
  * desde el tirador, áreas en perspectiva, portero, balón y el marcador de la
  * tanda arriba. Lo que cambia entre cuadros es poco (balón, portero, una
  * línea de texto) para que el refresco parcial no deje fantasmas.
@@ -48,7 +48,7 @@ Records rec = {};
 bool loaded = false;
 uint32_t nextSeed = 0;
 uint32_t seed = 0;
-uint32_t startMs = 0; // Inicio de la tanda: dur= en el log (F7.7)
+uint32_t startMs = 0; // Inicio de la tanda: dur= en el log
 uint8_t aim = START_AIM;
 uint8_t dive = penalty::CENTER; // Portero del tiro actual (jugador o CPU)
 penalty::Shot shot = {};

@@ -1,6 +1,6 @@
 /**
  * @file desk.h
- * @brief Modo Escritorio (F11.1, post-evento): el badge conectado por USB en
+ * @brief Modo Escritorio (post-evento): el badge conectado por USB en
  * el escritorio. Menú > Herramientas.
  *
  * Cuatro vistas, Izquierda/Derecha cambian de una a otra (con un refresco
@@ -13,7 +13,7 @@
  *  - Temporizador: cuenta regresiva de cfg::desk::TIMER_MIN minutos
  *    (Arriba/Abajo la cambian, A inicia o para); los LEDs bajan como un
  *    medidor y al terminar hacen la ola hasta que se presiona un botón.
- *  - Tokens (F11.10): los tokens de IA de hoy que manda la PC con `TOKENS`
+ *  - Tokens: los tokens de IA de hoy que manda la PC con `TOKENS`
  *    (usb_protocol::tokens(); tools/ai_tokens.py), una página por
  *    herramienta o modelo (Arriba/Abajo las recorren), en grande, más
  *    entrada, salida, caché y 7 días; "Sin datos" hasta el primero y "Sin

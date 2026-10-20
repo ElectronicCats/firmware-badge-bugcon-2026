@@ -1,8 +1,8 @@
 /**
  * @file games.h
- * @brief La sección "Juegos" del menú: lista de los juegos (F7).
+ * @brief La sección "Juegos" del menú: lista de los juegos.
  *
- * Penales contra la CPU (apps/penalty, F7.2) y Copa BugCon (apps/cup, F7.4).
+ * Penales contra la CPU (apps/penalty) y Copa BugCon (apps/cup).
  * Cada juego es su propia app y se abre por nombre.
  */
 #pragma once

@@ -65,13 +65,13 @@ namespace {
 
 namespace bc = cfg::bringup;
 
-// Bloques en el orden de F1.2.
-// PART revisa la tabla de particiones grabada y FS el almacenamiento (F2.8).
-// FX es la demo de ui/led_fx (F2.7). IRLOOP, IRX e IRCAR son del enlace IR
-// (F3): lazo TX -> RX, intercambio completo contra el par virtual y portadora;
-// IRTV pasa los códigos de TV (F8.1) por el mismo lazo.
-// ALBUM es `album stress`/`album check` (cortes durante el alta, F5.8).
-// TAP es `acc game`: golpes del modo juego del acelerómetro (F7.10).
+// Bloques en el orden del bring-up de la placa.
+// PART revisa la tabla de particiones grabada y FS el almacenamiento.
+// FX es la demo de ui/led_fx. IRLOOP, IRX e IRCAR son del enlace IR:
+// lazo TX -> RX, intercambio completo contra el par virtual y portadora;
+// IRTV pasa los códigos de TV por el mismo lazo.
+// ALBUM es `album stress`/`album check` (cortes durante el alta).
+// TAP es `acc game`: golpes del modo juego del acelerómetro.
 // PWR no es un bloque: es la cuenta regresiva de `pwr` antes de dormir.
 enum Test : uint8_t {
   NONE,
@@ -114,7 +114,7 @@ constexpr leds::Color LED_COLORS[] = {
     {255, 0, 0}, {0, 255, 0}, {0, 0, 255}, WHITE};
 constexpr size_t LED_COLOR_STEPS = sizeof(LED_COLORS) / sizeof(LED_COLORS[0]);
 
-// Al abrir el puerto (N2, F9.3: la consola es parte de los secretos). Ninguna
+// Al abrir el puerto (N2: la consola es parte de los secretos). Ninguna
 // línea empieza con OK/ERR: los clientes del protocolo la saltan como un log.
 constexpr const char *BANNER =
     "\r\n"
@@ -125,7 +125,7 @@ constexpr const char *BANNER =
     "            No todo lo que hay está en la ayuda...\r\n";
 
 constexpr const char *HELP =
-    "Bring-up por bloques (F1.1). Cada prueba termina con 'RESULT <bloque> "
+    "Bring-up por bloques. Cada prueba termina con 'RESULT <bloque> "
     "PASS|FAIL'.\r\n"
     "  info              chip, MAC, motivo del reinicio e init() de cada "
     "módulo\r\n"
@@ -179,7 +179,7 @@ constexpr const char *HELP =
     "  ircar [hz]        mide la portadora (36000) en el pin del LED con el "
     "PCNT\r\n"
     "                    y su ciclo de trabajo (33 %)\r\n"
-    "  irtv              cada código de TV (F8.1) por el lazo TX->RX contra "
+    "  irtv              cada código de TV por el lazo TX->RX contra "
     "la\r\n"
     "                    base. DevKit: puente IO18-IO17 y 'ir carrier 0'\r\n"
     "  ir                estado del enlace IR, contadores y Copa por IR\r\n"
@@ -195,12 +195,12 @@ constexpr const char *HELP =
     "  ir tv [i]         lista los códigos de TV / envía el i con su "
     "portadora\r\n"
     "                    y mide su ciclo de trabajo (50 %)\r\n"
-    "  ir remote [b [k]] marcas del control remoto (F8.4) / botones de la\r\n"
+    "  ir remote [b [k]] marcas del control remoto / botones de la\r\n"
     "                    marca b / tiempos del botón k\r\n"
     "  ir replay <b> <k> repite el botón k de la marca b (A en la app)\r\n"
     "  ir brand add <nombre> | ir brand rm <b>  agrega/borra una marca "
     "propia\r\n"
-    "  ir timing [lm ls m s0 s1] tiempos de símbolo en us (F3.2); sin\r\n"
+    "  ir timing [lm ls m s0 s1] tiempos de símbolo en us; sin\r\n"
     "                    números vuelve a los de badge_config.h\r\n"
     "  part              tabla de particiones, uso de NVS y de LittleFS\r\n"
     "  fs                archivos de LittleFS\r\n"
@@ -217,7 +217,7 @@ constexpr const char *HELP =
     "                    plano; 'fx off'\r\n"
     "  fx stat           efecto, brillo, mA estimados, peor update() y LED "
     "0\r\n"
-    "  ui                pila de apps, pantalla y tiempos de la UI (F2.5)\r\n"
+    "  ui                pila de apps, pantalla y tiempos de la UI\r\n"
     "  ui bat <0-100|-1> batería de la barra de estado (-1 = desconocida)\r\n"
     "  ui ir <0|1>       icono de puerto IR activo\r\n"
     "  ui time <h> <m>   hora del reloj (sin fecha: el día E; TIME por USB)\r\n"
@@ -225,7 +225,7 @@ constexpr const char *HELP =
     "  key <botón> [ms]  simula up|down|left|right|a|b|boot; ms >= 800 =\r\n"
     "                    pulsación larga; 'key a+b' = A y B juntos\r\n"
     "  key <botón> down|up  solo presionar o solo soltar (sostener A)\r\n"
-    "  game              motor de juego (F7.1): estado de la prueba, latencia "
+    "  game              motor de juego: estado de la prueba, latencia "
     "del\r\n"
     "                    medidor y tiempo entre cuadros\r\n"
     "  game demo [seed]  abre la prueba del motor (un penal: A sostenido =\r\n"
@@ -233,12 +233,12 @@ constexpr const char *HELP =
     "al azar\r\n"
     "  game rng <seed> [stream] [n]  n números (8) del RNG del motor "
     "(PCG32)\r\n"
-    "  game pen [seed]   abre los penales (F7.2); seed = la próxima tanda\r\n"
+    "  game pen [seed]   abre los penales; seed = la próxima tanda\r\n"
     "                    (solo sin provisión)\r\n"
     "  game rec          récords de los penales (games.bin)\r\n"
-    "  game cup [seed]   abre la Copa BugCon (F7.4); seed = el próximo "
+    "  game cup [seed]   abre la Copa BugCon; seed = el próximo "
     "partido\r\n"
-    "  game fut [seed]   abre el futbolito (F7.11); seed = el próximo "
+    "  game fut [seed]   abre el futbolito; seed = el próximo "
     "partido\r\n"
     "  card              mi estampa (gafete) y el catálogo de selecciones y\r\n"
     "                    posiciones\r\n"
@@ -253,7 +253,7 @@ constexpr const char *HELP =
     "  album add <no> [team] [rar]  estampa de asistente de prueba\r\n"
     "  album special <id> [rar]     estampa especial de prueba (sin\r\n"
     "                    provisionar)\r\n"
-    "  album award [i]   catálogo de especiales (F5.5) con las que tengo; "
+    "  album award [i]   catálogo de especiales con las que tengo; "
     "con\r\n"
     "                    i, gana la i-ésima (sin provisionar)\r\n"
     "  album forge <no>  estampa con firma inválida (rareza alterada)\r\n"
@@ -264,22 +264,22 @@ constexpr const char *HELP =
     "  album check       verifica lo que dejaron 'fill' y 'stress' tras el "
     "corte\r\n"
     "  album clear       borra album.bin\r\n"
-    "  album qr          texto del QR del álbum (F5.6), versión y "
+    "  album qr          texto del QR del álbum, versión y "
     "corrección\r\n"
-    "  chal              retos de N3 (F9.1): estado de cada etapa, "
+    "  chal              retos de N3: estado de cada etapa, "
     "vestidor y\r\n"
     "                    tiros; la flag se prueba con FLAG <texto>\r\n"
     "  chal clear        borra los tiros recibidos (chal.bin)\r\n"
     "  chal add <x> <y>  guarda un tiro (y = 32 hex) si el vestidor lo "
     "valida\r\n"
-    "  id                identidad (F5.1): provisión, dorsal, id de la clave, "
+    "  id                identidad: provisión, dorsal, id de la clave, "
     "MAC\r\n"
     "                    y mi estampa firmada en hex\r\n"
     "  id test           autoprueba HMAC-SHA256 (RFC 4231), firma y token\r\n"
     "  id token <no> <nonce>  mi token hacia el dorsal no con su nonce\r\n"
     "  id prov <no> <K_dev hex>  provisión de desarrollo (64 hex, a NVS)\r\n"
     "  id clear          borra la identidad de NVS (modo sin provisionar)\r\n"
-    "  wifi              AP de configuración (F6.11): SSID, contraseña, "
+    "  wifi              AP de configuración: SSID, contraseña, "
     "clientes,\r\n"
     "                    tiempo restante, radio y heap libre\r\n"
     "  wifi on|off       enciende o apaga el AP y el servidor HTTP\r\n"
@@ -287,8 +287,8 @@ constexpr const char *HELP =
     "                    POST /card + 48 B en hex); responde 'HTTP <hex>'\r\n"
     "  wifi dns <nombre> [tipo]  consulta al DNS del portal cautivo (tipo 1\r\n"
     "                    = A, 28 = AAAA); responde 'DNS <hex>'\r\n"
-    "  pwr               estado de energía (F4.1), holds, ms sin entrada,\r\n"
-    "                    ms en cada estado y light sleeps (F4.2)\r\n"
+    "  pwr               estado de energía, holds, ms sin entrada,\r\n"
+    "                    ms en cada estado y light sleeps\r\n"
     "  pwr usb <0|1>     1 = light sleep aun con el cable USB (pruebas;\r\n"
     "                    al reabrir, el primer comando puede perderse)\r\n"
     "  pwr wake <gpio>   el próximo light sleep fuerza el pin a despertar:\r\n"
@@ -297,10 +297,10 @@ constexpr const char *HELP =
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
-    "                    (deep: también despierta con un botón, F4.3)\r\n"
-    "Protocolo USB (F2.9, en MAYÚSCULAS; services/usb_protocol.h): INFO,\r\n"
+    "                    (deep: también despierta con un botón)\r\n"
+    "Protocolo USB (en MAYÚSCULAS; services/usb_protocol.h): INFO,\r\n"
     "  UPLD <n> + imagen, SHOW <n>, READ <n>, CLR, DBG, PWR; QA (prueba de\r\n"
-    "  producción, F12.3; también A+B al encender) y QA GOLD (badge "
+    "  producción; también A+B al encender) y QA GOLD (badge "
     "dorado)\r\n";
 
 // Resultados del init() de cada módulo (recordModule).
@@ -624,7 +624,7 @@ void updateAccel() {
 }
 
 // --- acc game (tap) ----------------------------------------------------------
-// F7.10: golpes en la mesa (n = cuántos se dieron) o 0 al manipularlo. Al
+// Golpes en la mesa (n = cuántos se dieron) o 0 al manipularlo. Al
 // terminar o con `stop`, de vuelta a 10 Hz con INT1.
 void startTap(uint32_t seconds, uint32_t expected, uint16_t thsMg) {
   start(TAP, seconds * 1000);
@@ -728,7 +728,7 @@ bool showEpaper() {
 }
 
 // --- gfx ---------------------------------------------------------------------
-// Escena de prueba del framebuffer (F2.2) en la e-paper. No es un bloque de
+// Escena de prueba del framebuffer en la e-paper. No es un bloque de
 // QA: la imagen queda en pantalla hasta el siguiente comando.
 // clang-format off
 constexpr uint8_t BALL[] = { // 16x16, 1 = tinta
@@ -1330,7 +1330,7 @@ void updateIrExchange() {
 // ircar: el PCNT cuenta los flancos de subida en el pin del LED (entrada del
 // pad, sirve también en la PCB) durante una marca larga.
 
-// Ciclo de trabajo de la portadora (F8.3): % de lecturas del pin del LED en
+// Ciclo de trabajo de la portadora: % de lecturas del pin del LED en
 // alto durante `us` µs, que deben caer dentro de una marca. Bloquea `us` µs.
 uint32_t sampleDutyPercent(uint32_t us) {
   PIN_INPUT_ENABLE(GPIO_PIN_MUX_REG[cfg::pins::IR_TX]);
@@ -1514,7 +1514,7 @@ void onIrFrameInTest(const uint16_t *d, size_t n, ir_frame::Status status,
   }
 }
 
-// `ir`: estado y ajustes del enlace (F3).
+// `ir`: estado y ajustes del enlace.
 void printIrStatus() {
   const ir_link::Stats s = ir_link::stats();
   const ir_frame::Timing &t = ir_link::timing();
@@ -1543,7 +1543,7 @@ void printIrStatus() {
                 static_cast<unsigned long>(s.sessionsOk),
                 static_cast<unsigned long>(s.sessionsFailed),
                 static_cast<unsigned long>(s.maxSendUs));
-  // Copa por IR (F7.5): su propia sesión, aparte de la de estampas; eco = la
+  // Copa por IR: su propia sesión, aparte de la de estampas; eco = la
   // del par virtual del lazo (`ir loop 1`).
   const cup_link::Session &cup = ir_link::cupSession();
   const cup_link::Session &eco = ir_link::cupEchoSession();
@@ -1645,7 +1645,7 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
             : nullptr;
     ok = code != nullptr &&
          ir_link::sendCode(code->durations, code->length, code->carrierHz);
-    if (ok) { // Dentro de la primera marca (F8.3; 100 % sin portadora)
+    if (ok) { // Dentro de la primera marca (100 % sin portadora)
       Serial.printf("TV ciclo=%lu%%\r\n",
                     static_cast<unsigned long>(
                         sampleDutyPercent(code->durations[0] * 3 / 4)));
@@ -1741,12 +1741,12 @@ void updatePower() {
   if (led_fx::current() != led_fx::Effect::None) {
     ledsOff(); // Si no, el último cuadro queda encendido durante el sueño
   }
-  app_manager::showRoot(); // El gafete es la última imagen (F2.11)
+  app_manager::showRoot(); // El gafete es la última imagen
   epaper::sleep();         // Estado real de reposo; `epd` la reinicializa
   Serial.flush();
   if (pwrDeep) {
     // Despierta con un reinicio (reset=DEEPSLEEP) por el timer, un botón o
-    // el ULP de `pwr wake <botón>` (F4.3).
+    // el ULP de `pwr wake <botón>`.
     power::deepSleepNow(pwrSeconds * 1000);
   }
   esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(pwrSeconds) * 1000000ULL);
@@ -1823,7 +1823,8 @@ void runPartitions() {
 // Registro de prueba: seq en los primeros 4 bytes y un patrón que depende de
 // seq en el resto, para detectar mezclas de dos escrituras. NVS queda fuera
 // de `fs stress`: un reinicio a media escritura de un blob lo borró por
-// completo (sesión 8), así que NVS solo guarda datos que se escriben una vez.
+// completo en una prueba de cortes, así que NVS solo guarda datos que se
+// escriben una vez.
 constexpr const char *FS_TEST_FILE = "qa.bin";
 constexpr const char *FS_TEST_KEY = "qa_seq";
 constexpr uint16_t FS_TEST_VERSION = 1;
@@ -1994,7 +1995,7 @@ void runFs(const char *mode, long cycles, const char *name) {
 }
 
 // --- fx ----------------------------------------------------------------------
-// Demo de ui/led_fx (F2.7) con confirmación visual. `fx <efecto>` deja el
+// Demo de ui/led_fx con confirmación visual. `fx <efecto>` deja el
 // efecto en segundo plano y la consola sigue libre: así se ve que no bloquea.
 constexpr led_fx::Effect FX_DEMO[] = {
     led_fx::Effect::Wave, led_fx::Effect::Radar, led_fx::Effect::Goal,
@@ -2060,7 +2061,7 @@ void runFx(const char *mode, long brightness) {
 }
 
 // --- ui / key ----------------------------------------------------------------
-// Estado de ui/app_manager (F2.5). `led` es lo que tardó el LED en encenderse
+// Estado de ui/app_manager. `led` es lo que tardó el LED en encenderse
 // desde que se publicó ButtonPressed; desde el contacto físico se suman el
 // antirrebote y hasta un periodo de sondeo de los botones.
 void printUi() {
@@ -2136,7 +2137,7 @@ void runUi(const char *mode, size_t argc, long a, long b) {
 }
 
 // --- qr ----------------------------------------------------------------------
-// Código de gfx/qr (F2.4) en la e-paper: arriba, lo más grande que cabe, con
+// Código de gfx/qr en la e-paper: arriba, lo más grande que cabe, con
 // la versión al pie; queda hasta el siguiente comando. Responde con los
 // módulos en hex para verificarlos en la PC.
 gfx::qr::Code qrCode;
@@ -2206,7 +2207,7 @@ void runQr(const char *args) {
 // Simula un botón: el evento sigue el mismo camino que uno real (bus de
 // eventos -> destello del LED -> app), así se prueba la UI por serie. `edge`
 // "down" o "up" publica solo el presionar o el soltar: sostener A para el
-// medidor de los juegos (F7.1).
+// medidor de los juegos.
 void injectKey(const char *name, long ms, const char *edge = "") {
   if (strcasecmp(name, "a+b") == 0) {
     // A y B presionados a la vez (modo rápido IR del gafete).
@@ -2241,18 +2242,18 @@ void injectKey(const char *name, long ms, const char *edge = "") {
 }
 
 // --- game --------------------------------------------------------------------
-// Prueba del motor de juego (F7.1, games/engine.h) con un tiro de penal:
+// Prueba del motor de juego (games/engine.h) con un tiro de penal:
 // estados, RNG con semilla, temporizadores, cuadros al ritmo de la pantalla y
 // el medidor en los LEDs. `game demo [semilla]` la abre; `key a down|up`
 // sostiene A por serie. Cada paso deja una línea "GAME ..." para medir. No es
-// el juego: los penales de verdad son F7.2.
+// el juego: los penales de verdad son apps/penalty.
 namespace demo {
 
 enum class Phase : uint8_t { Ready, Meter, Shot, Result };
 constexpr const char *PHASE_NAMES[] = {"listo", "medidor", "tiro", "resultado"};
 constexpr const char *AIM_NAMES[] = {"arriba", "centro", "abajo"};
 constexpr uint32_t METER_PERIOD_MS = 1200; // Vaivén del medidor
-constexpr uint8_t SHOT_FRAMES = 3;         // Cuadros de la trayectoria (§F7)
+constexpr uint8_t SHOT_FRAMES = 3;         // Cuadros de la trayectoria
 constexpr uint32_t RESULT_MS = 2000;
 constexpr uint8_t MAX_POWER = 230; // Más fuerte: por encima del travesaño
 
@@ -2453,7 +2454,7 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
     }
     Serial.printf("OK semilla=%lu\r\n", static_cast<unsigned long>(demo::seed));
   } else if (strcmp(mode, "rng") == 0 && argc >= 3 && argc <= 5) {
-    // Para comparar con pcg32() de tools/test_game_engine.py (F7.5).
+    // Para comparar con pcg32() de tools/test_game_engine.py.
     game::Rng rng(static_cast<uint32_t>(numbers[2]),
                   argc >= 4 ? static_cast<uint32_t>(numbers[3]) : 0);
     const long count = argc == 5 ? constrain(numbers[4], 1L, 64L) : 8;
@@ -2503,8 +2504,8 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
 }
 
 // --- card --------------------------------------------------------------------
-// Edita la estampa que muestra el gafete (F2.11) sin pasar por la app Mi
-// Estampa (F5.4); el configurador usa NICK, CARD y AVTR (F5.7).
+// Edita la estampa que muestra el gafete sin pasar por la app Mi
+// Estampa; el configurador usa NICK, CARD y AVTR.
 void printCard() {
   const card::Card &mine = card::get();
   char nick[card::NICK_BYTES + 1];
@@ -2581,12 +2582,12 @@ void runCard(const char *mode, size_t argc, long value, const char *nick) {
 }
 
 // --- album -------------------------------------------------------------------
-// Estampas de prueba para el álbum (F5.2/F5.3/F5.8) hasta que haya
+// Estampas de prueba para el álbum hasta que haya
 // intercambios reales entre badges. Datos fijos por número para poder
 // repetirlas. Las de asistente van firmadas como las de otro badge: con la
 // clave de desarrollo que tendría este badge con ese dorsal (como Eco) y con
 // su token hacia mí, así tools/verify_album.py --self-mac las verifica. Las
-// especiales, con mi clave, como las de services/specials (F5.5).
+// especiales, con mi clave, como las de services/specials.
 card::Card testCard(uint8_t type, uint16_t number, uint8_t team,
                     uint8_t rarity) {
   card::Card c = {};
@@ -2691,7 +2692,7 @@ void runAlbumCheck() {
       maxNo = max(maxNo, c.badgeNo);
     } else {
       expected.card = testCard(c.type, c.badgeNo, card::NONE, card::GOLD);
-      // O la del catálogo: stress pasa los hitos de colección (F5.5).
+      // O la del catálogo: stress pasa los hitos de colección.
       if (memcmp(&expected.card, &c, sizeof(c)) != 0) {
         specials::make(c.type, c.badgeNo, expected.card);
       }
@@ -2831,7 +2832,7 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
     return;
   }
   // Una especial de la consola va firmada con mi clave: en un badge
-  // provisionado sería una estampa ganada sin ganarla (F5.5).
+  // provisionado sería una estampa ganada sin ganarla.
   const bool special = strcmp(mode, "special") == 0 ||
                        strcmp(mode, "award") == 0 ||
                        (strcmp(mode, "fill") == 0 && arg(3, 0) > 0);
@@ -2858,7 +2859,7 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
         forge ? testRarity(number) : arg(4, testRarity(number)), nonce, token);
     if (forge) {
       // "Me subí a oro" después de firmar: el badge la guarda (no puede
-      // verificar firmas ajenas, §3.3) y tools/verify_album.py la rechaza.
+      // verificar firmas ajenas) y tools/verify_album.py la rechaza.
       c.rarity = c.rarity == card::GOLD ? card::SILVER : card::GOLD;
     }
     result = album::add(c, token, nonce);
@@ -2883,8 +2884,8 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
 }
 
 // --- id ----------------------------------------------------------------------
-// Identidad (F5.1). `id prov` es la provisión de desarrollo; la de producción
-// la hace tools/provision.py (F12.4). La clave nunca se imprime: solo su id
+// Identidad. `id prov` es la provisión de desarrollo; la de producción
+// la hace tools/provision.py. La clave nunca se imprime: solo su id
 // (SHA-256 truncado), y la estampa firmada para verificarla en la PC
 // (tools/identity.py).
 void printIdentity() {

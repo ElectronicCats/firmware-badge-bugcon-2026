@@ -1,6 +1,6 @@
 /**
  * @file wifi_setup.h
- * @brief Editar la estampa desde el teléfono (F6.13, D-16): abre el Wi-Fi de
+ * @brief Editar la estampa desde el teléfono: abre el Wi-Fi de
  * configuración (services/wifi_config) y muestra cómo unirse.
  *
  * Se abre desde Mi Estampa > Editar > "Desde el teléfono". Al entrar enciende
@@ -9,10 +9,10 @@
  *  - Título: el estado. "Escanea el QR" (sin teléfono), "Abre la página"
  *    (teléfono unido), "¡Guardada!" (estampa guardada, el radio se apaga a
  *    los SAVED_LINGER_MS).
- *  - QR (D-18, propuesta): sin teléfono, el de unirse a la red
+ *  - QR: sin teléfono, el de unirse a la red
  *    (`WIFI:T:WPA;S:<ssid>;P:<contraseña>;;`, lo leen las cámaras de Android
  *    e iOS); con el teléfono unido, el de la página (`http://4.3.2.1/`), de
- *    respaldo: con el portal cautivo (D-17) el teléfono la abre solo.
+ *    respaldo: con el portal cautivo el teléfono la abre solo.
  *  - A la derecha, en texto: SSID, contraseña, IP y el tiempo restante (en
  *    pasos de cfg::wifi::COUNTDOWN_STEP_MS para no refrescar la e-paper cada
  *    segundo).

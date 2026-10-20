@@ -216,7 +216,7 @@ void onIrFrame(const uint16_t *d, size_t n, ir_frame::Status status,
 }
 
 void tick() {
-  // Uso diario (F11.3): como un control de verdad, se queda abierto hasta B;
+  // Uso diario: como un control de verdad, se queda abierto hasta B;
   // con la app arriba no hay deep sleep, solo light sleep.
   app_manager::holdOpen();
   if (!learning()) {

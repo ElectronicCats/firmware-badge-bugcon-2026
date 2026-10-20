@@ -1,19 +1,19 @@
 /**
  * @file home.cpp
- * @brief Gafete (F2.11): la pantalla de reposo.
+ * @brief Gafete: la pantalla de reposo.
  *
  * De arriba abajo, como una estampa:
  *  - franja negra con la selección ("Copa BugCon 2026" si no hay);
  *  - el nickname con la fuente más grande que quepa (theme::fitFont), en dos
  *    renglones si así cabe una más grande (p. ej. con el panel de pie);
  *  - al pie, la posición a la izquierda y el dorsal a la derecha (si hay).
- * Tras el cierre del evento (services/champion, F11.2) es la estampa de
+ * Tras el cierre del evento (services/champion) es la estampa de
  * campeón: la copa arriba y las estadísticas congeladas sobre el pie.
  *
- * Todo sale del área, así que sirve en la OLED y en el panel de D-03, acostado
- * o de pie. Sin barra de estado ni animaciones: es la imagen que se queda en
- * la e-paper al dormir o apagar, y no debe mostrar nada que caduque (hora,
- * batería). Los datos vienen de services/card.
+ * Todo sale del área, así que sirve con el panel acostado o de pie. Sin barra
+ * de estado ni animaciones: es la imagen que se queda en la e-paper al dormir o
+ * apagar, y no debe mostrar nada que caduque (hora, batería). Los datos vienen
+ * de services/card.
  */
 #include "home.h"
 
@@ -35,7 +35,7 @@ using gfx::Color;
 constexpr const char *EVENT = "Copa BugCon 2026";
 constexpr int16_t MARGIN = 2; // A los lados del texto
 
-// Estampa de campeón (F11.2): copa y renglones de estadísticas pegados al
+// Estampa de campeón: copa y renglones de estadísticas pegados al
 // pie. Achica [top, bottom) al hueco que queda para el nickname.
 void drawChampion(gfx::Framebuffer &fb, const Area &area, int16_t &top,
                   int16_t &bottom, const champion::Stats &s) {
@@ -114,7 +114,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 }
 
 // A abre el menú al SOLTARLO: así A+B (en cualquier orden) es el modo rápido
-// de intercambio por IR (F3.5) sin abrir antes el menú. El LED de A responde
+// de intercambio por IR sin abrir antes el menú. El LED de A responde
 // al presionar (app_manager), así que no se siente más lento.
 bool menuArmed = false;
 
@@ -135,7 +135,7 @@ bool onEvent(const Event &event) {
     menuArmed = false;
     return app_manager::open("menu");
   }
-  // El D-pad abre las luces de N1 (F9.2).
+  // El D-pad abre las luces de N1.
   if (event.type == EventType::ButtonPressed &&
       event.source <= static_cast<uint8_t>(Id::Right)) {
     return app_manager::open("luces");

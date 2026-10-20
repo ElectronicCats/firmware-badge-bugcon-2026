@@ -1,6 +1,6 @@
 /**
  * @file lights.h
- * @brief N1, "trivial" (F9.2): luces para quien nunca ha visto el badge.
+ * @brief N1, "trivial": luces para quien nunca ha visto el badge.
  *
  * "Presiona cualquier botón" y cada botón enciende los LEDs:
  *  - D-pad: los 6 LEDs del color de una selección (→/↓ la siguiente, ←/↑ la

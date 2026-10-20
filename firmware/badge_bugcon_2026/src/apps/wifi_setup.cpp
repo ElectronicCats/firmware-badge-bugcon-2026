@@ -83,8 +83,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
                                        "¡Guardada!"};
   Area body = theme::drawTitle(fb, area, TITLES[now]);
   const gfx::Font &font = theme::FONT;
-  // Teclas solo si quedan el QR a 1 px y los 4 renglones de texto (en la OLED
-  // no caben).
+  // Teclas solo si quedan el QR a 1 px y los 4 renglones de texto.
   const int16_t needed =
       max<int16_t>(qrCode.size + 2 * gfx::qr::QUIET_ZONE, 4 * font.lineHeight);
   if (body.h - cfg::ui::BAR_HEIGHT >= needed) {
@@ -144,7 +143,7 @@ void tick() {
 
 } // namespace
 
-// Sin barra de estado: en la OLED el QR no cabe con ella y el título.
+// Sin barra de estado: deja más lugar al QR.
 const app_manager::App APP = {"wifi",  false, onEnter, onExit,
                               nullptr, draw,  tick};
 

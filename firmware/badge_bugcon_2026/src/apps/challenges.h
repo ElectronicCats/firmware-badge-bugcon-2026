@@ -1,6 +1,6 @@
 /**
  * @file challenges.h
- * @brief App "Retos" (F9.1): las etapas de N3 con su estado y la pista de la
+ * @brief App "Retos": las etapas de N3 con su estado y la pista de la
  * elegida (services/challenge_engine). Arriba/abajo eligen la etapa; la flag
  * se entrega por USB con `FLAG <texto>`.
  */

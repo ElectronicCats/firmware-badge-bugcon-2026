@@ -1,6 +1,6 @@
 /**
  * @file penalty.h
- * @brief Penales contra la CPU (F7.2), en la lista de Juegos (apps/games).
+ * @brief Penales contra la CPU, en la lista de Juegos (apps/games).
  *
  * Tanda de 5 tiros por lado y muerte súbita (reglas en games/penalty.h).
  * Empieza tirando el jugador y se alternan:
@@ -15,7 +15,7 @@
  * Cada tiro: 3 cuadros de la trayectoria (refresco parcial, game::Frames) y
  * el resultado con gol o error en los LEDs.
  *
- * Récords en games.bin (§3.2): partidas, ganadas, racha y más atajadas en
+ * Récords en games.bin: partidas, ganadas, racha y más atajadas en
  * una tanda, más lo que aprendió el portero. Con penalty::GOLDEN_GLOVE_SAVES
  * atajadas en una tanda se gana la estampa Guante de Oro (services/specials).
  *

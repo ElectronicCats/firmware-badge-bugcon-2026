@@ -1,6 +1,6 @@
 /**
  * @file card.h
- * @brief App Mi Estampa (F5.4): ver y editar mi estampa en el badge.
+ * @brief App Mi Estampa: ver y editar mi estampa en el badge.
  *
  *  - Vista ("card", "Mi Estampa" en el menú): el título con el dorsal y la
  *    selección y la cara de la estampa (ui/card_face) con el avatar que subió
@@ -8,7 +8,7 @@
  *    LittleFS (≈ 9 ms) al abrir la vista y cuando cambia mi estampa, no en
  *    cada dibujo.
  *  - Editar: Nickname, Selección, Posición, Estadísticas y "Desde el
- *    teléfono" (abre apps/wifi_setup, F6.13: el Wi-Fi del badge y la página
+ *    teléfono" (abre apps/wifi_setup: el Wi-Fi del badge y la página
  *    para editar los mismos campos en el teléfono).
  *  - Nickname: teclado en pantalla con el D-pad. El texto va en el título;
  *    tres renglones de 10 caracteres (letras con ñ, o cifras, acentos y
@@ -27,9 +27,9 @@
  * pasan por services/card (setNickname, setTeam, setPosition, setFields), que
  * valida, firma y guarda; la UI se redibuja con CardChanged.
  *
- * Los tamaños salen del área: en la OLED (128×64) las teclas A/B al pie no
- * caben con el teclado o las estadísticas y se omiten; en el panel de D-03,
- * sí. Nada se anima: cada cambio es un refresco de la e-paper.
+ * Los tamaños salen del área: las teclas A/B al pie se omiten si no caben
+ * con el teclado o las estadísticas (en el panel de 200×200, sí caben). Nada se
+ * anima: cada cambio es un refresco de la e-paper.
  */
 #pragma once
 

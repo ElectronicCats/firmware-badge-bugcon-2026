@@ -79,8 +79,7 @@ const char *itemText(uint8_t item) {
   }
 }
 
-// Lista a pantalla completa: el título ocupa el lugar de la barra de estado
-// (en la OLED no caben título, barra, tres renglones y teclas).
+// Lista a pantalla completa: el título ocupa el lugar de la barra de estado.
 void drawMenu(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Infrarrojo");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
@@ -110,9 +109,9 @@ bool onMenuEvent(const Event &event) {
     } else if (selected == ITEM_RECEIVE) {
       app_manager::push(RECEIVE);
     } else if (selected == ITEM_TVGONE) {
-      app_manager::open("tvgone"); // apps/tvgone (F8.2)
+      app_manager::open("tvgone"); // apps/tvgone
     } else if (selected == ITEM_REMOTE) {
-      app_manager::open("remote"); // apps/remote (F8.4)
+      app_manager::open("remote"); // apps/remote
     } else {
       ir_link::setPort(!ir_link::portActive());
     }

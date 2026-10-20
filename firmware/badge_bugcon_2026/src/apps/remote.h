@@ -1,6 +1,6 @@
 /**
  * @file remote.h
- * @brief Control remoto universal "Aprender y repetir" (F8.4) por marcas.
+ * @brief Control remoto universal "Aprender y repetir" por marcas.
  *
  * Se abre desde Infrarrojo > Control remoto:
  *  - Marcas: las fijas y las propias (services/ir_remote) con cuántos botones
@@ -11,7 +11,7 @@
  *    cada uno o "(vacío)". ↑/↓ elige; A lo repite (si está vacío, lo
  *    aprende) y A sostenido lo aprende de nuevo; B regresa a las marcas.
  *  - Aprender: "Apunta el control al badge" con el radar en los LEDs. La
- *    primera trama del sniffer (F3.7, ir_link::setObserver) que no es
+ *    primera trama del sniffer (ir_link::setObserver) que no es
  *    BugBeam abre la captura; sus repeticiones entran hasta
  *    cfg::remote::MAX_FRAMES tramas o END_MS sin otra, con el silencio medido
  *    entre ellas. Se guarda en crudo en el archivo de ese botón de esa marca
@@ -19,7 +19,7 @@
  *    nada en LEARN_MS, o B, regresa a los botones.
  *  - Repetir: ir_link::sendCode() con la portadora del protocolo (38 kHz si
  *    no lo reconoce) al ciclo de los códigos de TV, como TV-Gone.
- *  - No regresa al gafete por IDLE_ROOT_MS (holdOpen(), F11.3): se queda
+ *  - No regresa al gafete por IDLE_ROOT_MS (holdOpen()): se queda
  *    abierta hasta B, como un control en la mesa.
  *
  * Log `remote …` al aprender, repetir y agregar o borrar una marca, para las

@@ -1,6 +1,6 @@
 /**
  * @file futbolito.h
- * @brief Futbolito de mesa contra la CPU (F7.11): el badge acostado, inclinar
+ * @brief Futbolito de mesa contra la CPU: el badge acostado, inclinar
  * mueve tus barras y golpear la mesa patea (reglas en games/futbolito.h).
  *
  *  - "Pon el badge sobre la mesa": con |z| ≥ cfg::futbolito::FLAT_MG durante
@@ -12,7 +12,7 @@
  *    Los LEDs muestran tus barras al instante (led_fx::rods()), blanco al
  *    patear, gol o error en cada gol; cada gol se dibuja con refresco
  *    completo. Levantarlo LIFT_MS pausa (de vuelta a la mesa, sigue).
- *  - Final: marcador, duración y golpes. Sin récords ni estampas (D-21).
+ *  - Final: marcador, duración y golpes. Sin récords ni estampas.
  *  - Tutorial: sale solo la primera vez (luego, con Arriba en la pantalla de
  *    la mesa). Pantallas de las reglas y tres retos sobre la cancha con la CPU
  *    quieta: atrapar el balón 3 veces, cruzar el tiro para vencer al portero

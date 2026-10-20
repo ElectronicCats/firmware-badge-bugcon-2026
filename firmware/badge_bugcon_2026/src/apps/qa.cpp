@@ -1,6 +1,6 @@
 /**
  * @file qa.cpp
- * @brief App qa de producción (F12.3) y badge dorado.
+ * @brief App qa de producción y badge dorado.
  */
 #include "qa.h"
 

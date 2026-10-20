@@ -1,6 +1,6 @@
 /**
  * @file menu.h
- * @brief Menú principal "SE-retro" (F2.6): cuadrícula 3×3 con un icono por
+ * @brief Menú principal "SE-retro": cuadrícula 3×3 con un icono por
  * sección y el título de la elegida arriba.
  *
  * El D-pad mueve la selección (con vuelta), A abre la app de la sección por

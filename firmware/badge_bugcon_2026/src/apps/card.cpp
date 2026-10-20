@@ -40,8 +40,8 @@ void refuse() { led_fx::play(led_fx::Effect::Error); }
 // (el teclado y las estadísticas tienen 4).
 constexpr int16_t CONTENT_ROWS = 4;
 
-// Teclas A/B al pie solo si dejan lugar para el contenido: en la OLED no
-// caben; en el panel de D-03, sí.
+// Teclas A/B al pie solo si dejan lugar para el contenido (en el panel de
+// 200×200, sí).
 Area softkeys(gfx::Framebuffer &fb, const Area &body, const char *a,
               const char *b) {
   if (body.h - cfg::ui::BAR_HEIGHT < CONTENT_ROWS * theme::FONT.lineHeight) {
@@ -187,7 +187,7 @@ bool onEditEvent(const Event &event) {
     app_manager::push(STATS);
     break;
   default:
-    app_manager::open("wifi"); // apps/wifi_setup (F6.13)
+    app_manager::open("wifi"); // apps/wifi_setup
     break;
   }
   return true;

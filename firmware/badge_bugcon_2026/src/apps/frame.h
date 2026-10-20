@@ -1,8 +1,8 @@
 /**
  * @file frame.h
  * @brief Marco: muestra a pantalla completa una imagen de services/slots
- * (F2.9: la abren UPLD, SHOW y CLR por USB). B = atrás. Con el modo
- * Escritorio arriba (apps/desk, F11.1) no se abre: el escritorio muestra la
+ * (la abren UPLD, SHOW y CLR por USB). B = atrás. Con el modo
+ * Escritorio arriba (apps/desk) no se abre: el escritorio muestra la
  * imagen en su vista Marco con show() y draw().
  *
  * La imagen mide lo que la pantalla de la e-paper y se dibuja 1:1. En una

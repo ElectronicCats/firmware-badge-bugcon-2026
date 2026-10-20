@@ -1,11 +1,10 @@
 /**
  * @file bringup.h
- * @brief Consola serie de bring-up por bloques (F1.1). Base de la app `qa`
- * (F12.3).
+ * @brief Consola serie de bring-up por bloques. Base de la app `qa`.
  *
- * Prueba cada periférico en el orden de F1.2 y reporta por el puerto serie.
- * Escribir `help` en el monitor serie para ver los comandos. Cada prueba
- * termina con una línea pensada para scripts (provision.py, F12.4):
+ * Prueba cada periférico en el orden del bring-up y reporta por el puerto
+ * serie. Escribir `help` en el monitor serie para ver los comandos. Cada prueba
+ * termina con una línea pensada para scripts (provision.py):
  *
  *   RESULT <bloque> PASS|FAIL <detalle>
  *

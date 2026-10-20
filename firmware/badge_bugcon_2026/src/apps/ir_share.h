@@ -1,6 +1,6 @@
 /**
  * @file ir_share.h
- * @brief Apps del intercambio de estampas por IR (F3.5), al estilo de los
+ * @brief Apps del intercambio de estampas por IR, al estilo de los
  * Sony Ericsson (Conectividad › Infrarrojo):
  *
  *  - MENU ("ir"): Enviar mi estampa · Recibir · Activar/Desactivar puerto.
@@ -16,7 +16,7 @@
  *
  * La lógica del enlace vive en services/ir_link; aquí solo se dibuja y se
  * reacciona a EventType::IrLinkChanged. services/album guarda la estampa
- * recibida (F5.2).
+ * recibida.
  */
 #pragma once
 

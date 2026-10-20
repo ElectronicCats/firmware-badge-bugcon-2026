@@ -1,6 +1,6 @@
 /**
  * @file cup.h
- * @brief Copa BugCon contra la CPU (F7.4): partido táctico por turnos con una
+ * @brief Copa BugCon contra la CPU: partido táctico por turnos con una
  * plantilla de 5 estampas del álbum (reglas en games/cup.h).
  *
  *  - Plantilla: se arma sola (el mejor Portero y las 4 estampas con más
@@ -22,8 +22,8 @@
  *    rojo en los LEDs). B lo salta, Izq regresa una pantalla.
  *
  * La CPU juega con una plantilla generada por la semilla y nombres de la
- * lista RIVALS. Del partido no guarda nada en el flash ni da estampas (D-21
- * abierta); solo cup.bin marca que el tutorial ya se vio.
+ * lista RIVALS. Del partido no guarda nada en el flash ni da estampas;
+ * solo cup.bin marca que el tutorial ya se vio.
  *
  * Cada jugada y el final dejan una línea en el log ([copa]) con todo lo que
  * hace falta para repetir el partido en la PC; `game cup [semilla]` lo abre.
@@ -36,7 +36,7 @@
 
 namespace cup_app {
 
-/** Se suscribe a cup_link (F7.5, Copa por IR). Llamarla una vez al inicio. */
+/** Se suscribe a cup_link (Copa por IR). Llamarla una vez al inicio. */
 bool init();
 
 /** El próximo partido usa esta semilla (consola, pruebas); 0 = al azar. */

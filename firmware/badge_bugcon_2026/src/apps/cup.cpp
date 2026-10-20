@@ -60,7 +60,7 @@ constexpr uint16_t FILE_VERSION = 1;
 constexpr uint8_t SEEN = 1;
 constexpr uint8_t PLAYED = 2;
 constexpr uint8_t TUTORIAL_ROW = cup::SQUAD;
-constexpr uint8_t IR_ROW = cup::SQUAD + 1; // "Copa por IR" (F7.5)
+constexpr uint8_t IR_ROW = cup::SQUAD + 1; // "Copa por IR"
 
 enum class Kind : uint8_t { Text, Cycle, Quiz };
 struct Lesson {
@@ -118,9 +118,9 @@ game::Timer resultTimer;
 cup::Match match;
 cup::Play last = {};
 uint32_t nextSeed = 0;
-uint32_t startMs = 0; // Inicio del partido: dur= en el log (F7.7)
+uint32_t startMs = 0; // Inicio del partido: dur= en el log
 
-// Copa por IR (F7.5): el partido en curso es contra otro badge, no la CPU.
+// Copa por IR: el partido en curso es contra otro badge, no la CPU.
 // mySide = cup_link::Session::mySide() (0 o 1, por dorsal) mientras dura;
 // 0 fijo en un partido contra la CPU (mi plantilla siempre en squad[0]).
 bool irMatch = false;
@@ -308,7 +308,7 @@ void startMatch() {
   enter(Phase::Pick);
 }
 
-// Copa por IR (F7.5): mi plantilla y nombres para cup_link::Session::begin().
+// Copa por IR: mi plantilla y nombres para cup_link::Session::begin().
 // Deben vivir mientras dure la búsqueda o el intercambio (se copian al
 // resolver el lado): estado del módulo, no locales de la función.
 cup::Squad irMySquad = {};
