@@ -12,10 +12,10 @@ La referencia de hardware es [Badge_Bugcon_2026_conexiones.md](Badge_Bugcon_2026
 ```
 firmware/
 ├── Badge_Bugcon_2026_conexiones.md   Conexiones del esquema (fuente de los pines)
-├── PLAN_DE_IMPLEMENTACION.md         Plan por fases y Progress Log
 ├── art/                              Iconos y sprites fuente (../tools/img2bitmap.py → src/ui/icons.cpp)
 ├── docs/
-│   └── BRINGUP.md                    Procedimiento de bring-up en la PCB de producción
+│   ├── BRINGUP.md                    Procedimiento de bring-up en la PCB de producción
+│   └── CONTROL_REMOTO_Y_TV_GONE.md   Guía de uso del control remoto universal y TV-Gone
 ├── scripts/
 │   ├── bootstrap.sh                  Instala arduino-cli y el core esp32:esp32
 │   ├── compile.sh                    Compila con el perfil 'badge' → build/
@@ -75,22 +75,22 @@ firmware/
         │   ├── wifi_page.h           Página del teléfono en gzip (../tools/embed_page.py desde ../web/phone/; no editar)
         │   ├── captive_dns.h         DNS del portal cautivo: todo nombre → la IP del AP (sin Arduino)
         │   ├── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
-        │   ├── identity.h/.cpp       Dorsal y K_dev (NVS), firma de la estampa y tokens HMAC-SHA256 (§3.3)
+        │   ├── identity.h/.cpp       Dorsal y K_dev (NVS), firma de la estampa y tokens HMAC-SHA256
         │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
         │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
-        │   ├── cup_link.h/.cpp       Copa por IR: plantillas, semilla por commit-reveal y tácticas (lógica pura, F7.5)
+        │   ├── cup_link.h/.cpp       Copa por IR: plantillas, semilla por commit-reveal y tácticas (lógica pura)
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
-        │   ├── ir_codes.h/.cpp       Códigos de apagado de TV (F8.1), generados por ../tools/ir_codes.py (no editar el .cpp)
-        │   ├── ir_protocol.h         Protocolo y portadora de un código capturado (control remoto, F8.4; lógica pura)
+        │   ├── ir_codes.h/.cpp       Códigos de apagado de TV, generados por ../tools/ir_codes.py (no editar el .cpp)
+        │   ├── ir_protocol.h         Protocolo y portadora de un código capturado (control remoto; lógica pura)
         │   ├── ir_remote.h/.cpp      Marcas (fijas y propias) y botones aprendidos del control remoto, un archivo por botón
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
-        │   ├── specials.h/.cpp       Estampas especiales (F5.5): catálogo, hitos de colección, firma con mi clave
-        │   ├── challenge_engine.h/.cpp Retos de N3 (F9.1, F9.4): etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
-        │   ├── champion.h/.cpp       Estampa de campeón (F11.2): foto de las estadísticas al cierre (campeon.bin)
-        │   ├── secrets.h/.cpp        Secretos de N2 (F9.3): código Konami, comando oculto y Morse de cabeza
+        │   ├── specials.h/.cpp       Estampas especiales: catálogo, hitos de colección, firma con mi clave
+        │   ├── challenge_engine.h/.cpp Retos de N3: etapas, estados, datos del vestidor (pistas, hashes de las flags, texto cifrado) y tiros recibidos por IR
+        │   ├── champion.h/.cpp       Estampa de campeón: foto de las estadísticas al cierre (campeon.bin)
+        │   ├── secrets.h/.cpp        Secretos de N2: código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
-        │   ├── token_store.h        Páginas de tokens de IA (F11.10): el análisis de la línea `TOKENS` (sin Arduino, se prueba en la PC)
+        │   ├── token_store.h        Páginas de tokens de IA: el análisis de la línea `TOKENS` (sin Arduino, se prueba en la PC)
         │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED, TOKENS) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
@@ -290,7 +290,7 @@ arrancar el firmware.
 | `ir` | PINGs al badge dorado, que los devuelve: 3 ecos en ≤ 6 envíos | Apunta el badge al dorado |
 
 En la pantalla final A repite y B sale; B no sale a media prueba. No hay
-prueba de batería: el badge no mide VBAT (H-3).
+prueba de batería: el badge no mide VBAT.
 
 El **badge dorado** es un badge bueno con este mismo firmware y `QA GOLD`
 abierto (pantalla "Badge dorado" con los ecos devueltos; B sale). En el DevKit,
@@ -346,20 +346,20 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `gfx [rot] [inv]` | Escena de prueba del framebuffer en la e-paper (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
 | `qr <L\|M> <texto>` · `qr shot` | Código QR de `gfx/qr` en la e-paper (el texto admite espacios y UTF-8, hasta 271 B con L y 213 B con M); responde `QR <módulos> v<versión> ecc=<L\|M\|Q\|H> escala=<px> codificar=<µs> dibujar=<µs>`, la matriz en hex (una fila por línea, 1 = oscuro) y `OK` · captura de la e-paper en el formato de `ui shot` |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
-| `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = criterio de F2 (1000 parciales; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
-| `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs (F3.7) · n tramas PING de B bytes para `irrx` en otro badge |
+| `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = prueba de resistencia del panel (1000 cuadros; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
+| `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
-| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (F3.2; sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV, F8.5) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `k`, solo ése y sus tiempos (`RAW n …`) · repite el botón `k` de la marca `b` como A en la app (F8.4) · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `k`, solo ése y sus tiempos (`RAW n …`) · repite el botón `k` de la marca `b` como A en la app · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, `hora=`, cuadros y tiempos (`led` = del evento al LED) · batería e IR de la barra de estado; hora del reloj conservando la fecha (sin fecha: el día E) · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
-| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` (F5.7) y en el badge se edita con la app Mi Estampa (F5.4); la consola queda para pruebas |
-| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`, F5.5) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` (F5.6) |
+| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` y en el badge se edita con la app Mi Estampa; la consola queda para pruebas |
+| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
-| `chal` · `chal clear` · `chal add <x> <y>` | Retos de N3 (F9.1): `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
-| `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad (F5.1): `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
+| `chal` · `chal clear` · `chal add <x> <y>` | Retos de N3: `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
+| `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad: `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -374,7 +374,7 @@ escribir. Las líneas las lee `services/usb_protocol`: las que empiezan con una
 palabra en MAYÚSCULAS son del [protocolo USB](#protocolo-usb-f29-f210-y-f57) y las
 demás llegan a la consola.
 
-## Protocolo USB (F2.9, F2.10 y F5.7)
+## Protocolo USB
 
 `src/services/usb_protocol` porta los comandos del e-ink-Keychain con su mismo
 contrato: líneas ASCII terminadas en `\n` (se acepta `\r\n` y se responde
@@ -395,16 +395,16 @@ hasta tener la respuesta.
 | `CARD` + 48 B | `OK` | Campos editables de mi estampa; el badge la firma |
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
 | `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
-| `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> completo_ms=<ms> completo_max_ms=<ms> parcial_ms=<ms> parcial_max_ms=<ms> epd_timeouts=<n> ir=<n> apps=<app>:<ms>,…` | Energía (F4.7): tiempo en cada estado, sueños, refrescos de la e-paper con la duración del último y la más larga de cada tipo (salud del panel: ~1.5 s completo y ~0.64 s parcial en el DevKit), transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
-| `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción (F12.3); también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
+| `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> completo_ms=<ms> completo_max_ms=<ms> parcial_ms=<ms> parcial_max_ms=<ms> epd_timeouts=<n> ir=<n> apps=<app>:<ms>,…` | Energía: tiempo en cada estado, sueños, refrescos de la e-paper con la duración del último y la más larga de cada tipo (salud del panel: ~1.5 s completo y ~0.64 s parcial en el DevKit), transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
+| `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción; también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
 | `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
-| `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3 (F9.1), verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Sin vestidor, todas son `wrong`. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91-f94) |
-| `SHARES` | `OK <n> <x>:<y>,<x>:<y>,…` · `ERR locked` | Tiros de N3 (F9.4): el mío primero y los recibidos por IR; `x` en decimal, `y` en hex. `locked` mientras la etapa 3 esté bloqueada |
-| `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2 (F9.3), igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
-| `TIME <s>` | `OK` · `ERR badtime` | Fija el reloj (F11.1): segundos desde 1970 **en hora local** (no hay zona horaria; `tools/badge_usb.py time` los calcula con la de la PC). `badtime` si no es un número o es anterior a 2025 |
-| `LED <rrggbb>` | `OK` · `ERR badcolor` | Notificador (F11.1): los 6 LEDs de ese color, con los límites de `led_fx`; `000000` los apaga. Se apagan solos al quitar el USB (`power` deja el estado USB) o si otro efecto los reemplaza |
-| `TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta> [<nombre>]` | `OK` · `ERR badtokens` · `ERR full` | Tokens de IA (F11.10, D-24) para la vista Tokens del modo Escritorio: los de hoy (día local de la PC) y el total de 7 días, enteros decimales u64 con un espacio entre ellos; `meta` = presupuesto diario (0 = sin meta). `nombre` (herramienta o modelo, 1–`cfg::desk::TOKENS_NAME_MAX` = 27 B de UTF-8, sin espacios en las orillas; `Total` si falta) elige la página: uno nuevo la agrega al final, hasta `TOKENS_PAGES` = 8 (`full`). Todo lo que sigue al 6.º número es el nombre (con espacios: "Claude Code"), así que un 7.º campo no es un error. Solo RAM, con la hora de llegada; no abre la app. `badtokens` si falta un campo, un número no es un entero decimal, se desborda o el nombre es inválido (`tools/badge_usb.py tokens <6 números> [--nombre N]`) |
-| `CAMPEON` | `OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N> penales=<ganados>/<jugados> atajadas=<n> racha=<n> pantalla=<0\|1>` · `ERR flash` | Estampa de campeón (F11.2, mesa de soporte): toma la foto de las estadísticas y deja el gafete en la e-paper con refresco completo **antes** de responder (~1.7 s), así ya se puede desconectar; `pantalla=0` si no se pudo dibujar. Repetirlo vuelve a tomar la foto (`tools/badge_usb.py campeon`). Ver [Estampa de campeón](#estampa-de-campeón-srcserviceschampion-f112) |
+| `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3, verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Sin vestidor, todas son `wrong`. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91-f94) |
+| `SHARES` | `OK <n> <x>:<y>,<x>:<y>,…` · `ERR locked` | Tiros de N3: el mío primero y los recibidos por IR; `x` en decimal, `y` en hex. `locked` mientras la etapa 3 esté bloqueada |
+| `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2, igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
+| `TIME <s>` | `OK` · `ERR badtime` | Fija el reloj: segundos desde 1970 **en hora local** (no hay zona horaria; `tools/badge_usb.py time` los calcula con la de la PC). `badtime` si no es un número o es anterior a 2025 |
+| `LED <rrggbb>` | `OK` · `ERR badcolor` | Notificador: los 6 LEDs de ese color, con los límites de `led_fx`; `000000` los apaga. Se apagan solos al quitar el USB (`power` deja el estado USB) o si otro efecto los reemplaza |
+| `TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta> [<nombre>]` | `OK` · `ERR badtokens` · `ERR full` | Tokens de IA para la vista Tokens del modo Escritorio: los de hoy (día local de la PC) y el total de 7 días, enteros decimales u64 con un espacio entre ellos; `meta` = presupuesto diario (0 = sin meta). `nombre` (herramienta o modelo, 1–`cfg::desk::TOKENS_NAME_MAX` = 27 B de UTF-8, sin espacios en las orillas; `Total` si falta) elige la página: uno nuevo la agrega al final, hasta `TOKENS_PAGES` = 8 (`full`). Todo lo que sigue al 6.º número es el nombre (con espacios: "Claude Code"), así que un 7.º campo no es un error. Solo RAM, con la hora de llegada; no abre la app. `badtokens` si falta un campo, un número no es un entero decimal, se desborda o el nombre es inválido (`tools/badge_usb.py tokens <6 números> [--nombre N]`) |
+| `CAMPEON` | `OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N> penales=<ganados>/<jugados> atajadas=<n> racha=<n> pantalla=<0\|1>` · `ERR flash` | Estampa de campeón (mesa de soporte): toma la foto de las estadísticas y deja el gafete en la e-paper con refresco completo **antes** de responder (~1.7 s), así ya se puede desconectar; `pantalla=0` si no se pudo dibujar. Repetirlo vuelve a tomar la foto (`tools/badge_usb.py campeon`). Ver [Estampa de campeón](#estampa-de-campeón-srcserviceschampion-f112) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -424,12 +424,12 @@ estampa no cambia.
   (4000 ms) o llegó al timeout: con BUSY o RES# mal todos tardan, así que el
   configurador lo avisa desde la primera imagen. La cola RX del USB (`cfg::sys::SERIAL_RX_BUFFER`) cabe un
   payload completo: el HWCDC descarta lo que no cabe.
-- **Mi estampa (F5.7):** `CARD` lleva los bytes 0–47 de la estampa v1
-  (`card::Card`, §3.2 del plan) con los textos rellenos de NUL. Se toman
+- **Mi estampa:** `CARD` lleva los bytes 0–47 de la estampa v1
+  (`card::Card`) con los textos rellenos de NUL. Se toman
   `nickname` (no vacío), `team` y `position` (índice del catálogo o `0xFF` =
   ninguna), `stats` (cada una ≤ `cfg::card::STAT_MAX` = 99 y la suma ≤
   `STAT_BUDGET` = 200, los mismos que aplica la app Mi Estampa; el reparto
-  final lo fija F7) y `handle` (puede ir
+  final está por definir) y `handle` (puede ir
   vacío); `version` debe ser 1, y `type`, `badge_no`, `rarity` y `flags` los
   pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle). Cada cambio se
   firma (`identity::signCard`), se guarda en `card.bin` y publica
@@ -454,15 +454,15 @@ estampa no cambia.
   pyserial y Web Serial abren con DTR y RTS en alto; abrir con
   `dtr=False, rts=False` en pyserial reinicia el badge.
 
-**Modo USB (F2.10, D-06):** para el evento se queda el **Hardware CDC** del
+**Modo USB:** para el evento se queda el **Hardware CDC** del
 ESP32-S3 (USB Serial/JTAG, `303A:1001`, sin controlador en Windows 10+, macOS ni
 Linux; `USBMode=hwcdc,CDCOnBoot=cdc` en `sketch.yaml`, y `usb_protocol.cpp` no
-compila con otro modo). El configurador (F6.1,
-[`web/configurator/index.html`](../web/configurator/index.html): un solo HTML
-sin dependencias, se abre desde `file://` y no hace peticiones de red, D-16)
+compila con otro modo). El configurador
+([`web/configurator/index.html`](../web/configurator/index.html): un solo HTML
+sin dependencias, se abre desde `file://` y no hace peticiones de red)
 usa Web Serial: imagen a slot o avatar con la vista previa exacta, estampa
 (`CARD`), plantilla "Copa BugCon" y "Guardar .json": lee `ALBM` y guarda
-`album_<dorsal>.json` en la computadora (formato `bb26-album`, §3.6 del plan).
+`album_<dorsal>.json` en la computadora (formato `bb26-album`).
 El `.json` lleva la exportación completa en base64 (`albm`) y un resumen
 (dorsal, MAC, `provisioned`, `count`, `fw`, fecha); quien lo lee
 (`web/album`, `tools/verify_album.py`) solo confía en `albm` y rechaza un
@@ -470,13 +470,13 @@ resumen que no coincida. Su catálogo y sus límites son los del firmware:
 `python3 -m unittest tools/test_configurator.py` lo revisa (también los del
 álbum web).
 
-**Navegadores (F6.7):** Web Serial solo existe en Chrome, Edge y Brave de
+**Navegadores:** Web Serial solo existe en Chrome, Edge y Brave de
 escritorio (Brave lo trae activado, sin flags), y solo en contexto seguro:
 `file://`, `localhost` o `https://`. Por `http://` desde una IP de la red el
 navegador lo esconde. Sin Web Serial, el configurador explica el motivo y
 deshabilita Conectar: si es una página insegura, pide abrir el archivo
 descargado (`file://`); en un teléfono, usar una computadora o el Wi-Fi del
-badge (RF-15); en Firefox o Safari, recomienda Chrome, Edge o Brave. El
+badge; en Firefox o Safari, recomienda Chrome, Edge o Brave. El
 selector solo lista el badge
 (`usbVendorId` `0x303A`). Si falla, el mensaje dice qué hacer: si no se eligió
 ningún puerto, revisar el cable de datos o el permiso "Puertos serie"
@@ -494,7 +494,7 @@ cada `ttyACMn` aunque se desconecte el cable. El configurador lo detecta en
 cuanto abre y dice qué hacer: `stty -F /dev/ttyACM0 min 1`. `badge_usb.py`
 (también desde `verify_album.py`) y `ui_shot.py` dejan VMIN=1 al cerrar.
 
-El álbum web (F6.3, [`web/album/index.html`](../web/album/index.html), un solo
+El álbum web ([`web/album/index.html`](../web/album/index.html), un solo
 HTML sin dependencias, desde `file://` y sin red) muestra el álbum como la app
 del badge: "Todas" con un hueco por dorsal, una página por selección, "Sin
 selección" y Especiales, con el detalle de cada estampa (la inicial: `ALBM` no
@@ -502,10 +502,10 @@ trae avatares) y la descarga de los contactos que compartieron su handle como
 `.vcf` (vCard 3.0). Lee el `.json` de "Guardar .json" o el `.bin` de `ALBM`
 ("Abrir .json" o arrastrar). Con `index.html#/A/<dorsal>/<bitmap>/<tag>` (la
 ruta del QR del badge) muestra solo los dorsales del bitmap; el destino del QR
-está pendiente (D-18). No verifica firmas ni tokens: eso lo hace
+está pendiente. No verifica firmas ni tokens: eso lo hace
 `tools/verify_album.py` con `K_master`.
 
-**Aviso de privacidad (F6.6):** el configurador, la página del teléfono, el
+**Aviso de privacidad:** el configurador, la página del teléfono, el
 álbum web y el `LEEME.txt` tienen una sección "Privacidad" (`id="privacy"` en
 las páginas): no hay servidor ni almacenamiento central; la estampa (nickname,
 selección, posición, stats y dorsal) viaja por IR y se queda en el álbum del
@@ -514,7 +514,7 @@ salen del badge; el `.json` (y los `.vcf`) traen nicknames y handles de otros;
 y se borra con Ajustes > "Borrar datos". `tools/test_configurator.py` revisa
 que el aviso siga en las cuatro.
 
-**Distribución (F6.15, D-06 propuesta):** los asistentes descargan
+**Distribución:** los asistentes descargan
 `bugcon26-configurador.zip` (el configurador, el álbum web y un `LEEME.txt`
 con las instrucciones de [`web/LEEME.txt`](../web/LEEME.txt)), lo
 descomprimen y abren `configurator/index.html`; no hay servidor. Al publicar
@@ -528,7 +528,7 @@ funcione; `tools/test_configurator.py` revisa que los enlaces del `.zip`
 existan y que no haya URLs externas.
 
 `usb_protocol::hostConnected()` dice si hay un host con el puerto abierto
-(la base de F4.6: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
+(la base del estado USB de `power`: no hay VBUS en un GPIO). TinyUSB CDC + MSC con la
 unidad `BUGCON26` (configurador embebido, patrón `html_data.h` del keychain)
 queda para la actualización post-evento.
 
@@ -543,10 +543,10 @@ que dice `panel`. `tools/verify_album.py` verifica una exportación
 (`--mac NO=MAC` o `--macs` con el CSV de la provisión; `--self-mac` usa la del
 badge que exporta para los dorsales sin MAC: Eco y las estampas de prueba del
 DevKit). Una estampa repetida en la exportación (mismo tipo y número) o la del
-propio badge no cuentan. Las especiales y de reto (F5.5) se verifican con la
+propio badge no cuentan. Las especiales y de reto se verifican con la
 clave del que exporta (`especial, firma OK`) y no llevan token: no son
 intercambios. Sale con 0 solo si todo se verificó. Con
-`--qr "<texto>" --mac NO=MAC` verifica el texto del QR del álbum (F5.6): el
+`--qr "<texto>" --mac NO=MAC` verifica el texto del QR del álbum: el
 tag y las estampas del bitmap.
 `tools/test_verify_album.py` (`python3 -m unittest tools/test_verify_album.py`)
 prueba esos rechazos sin badge: firma alterada o de otro badge, token
@@ -564,7 +564,7 @@ formado).
 | `otadata` | data / ota | `0xE000` | 8 KB | App activa (OTA post-evento) |
 | `app0`, `app1` | app / ota_0, ota_1 | `0x10000`, `0x340000` | 3264 KB c/u | Firmware |
 | `littlefs` | data / littlefs (`0x83`) | `0x670000` | 1472 KB | Estampa, álbum, partidas, retos, slots |
-| `vestidor` | data / `0x40` | `0x7E0000` | 64 KB | Reto N3 (F9.4): la cabecera de 1 KB la lee `challenge_engine` al arrancar; la graba `provision.py --vestidor`. No es un sistema de archivos |
+| `vestidor` | data / `0x40` | `0x7E0000` | 64 KB | Reto N3: la cabecera de 1 KB la lee `challenge_engine` al arrancar; la graba `provision.py --vestidor`. No es un sistema de archivos |
 | `coredump` | data / coredump | `0x7F0000` | 64 KB | Volcado de fallas (el core lo graba en flash) |
 
 - El core usa `partitions.csv` porque está en la raíz del sketch. `sketch.yaml`
@@ -599,7 +599,7 @@ namespace `badge` de NVS.
   una vez** (identidad de la provisión). En la prueba de reinicios a media
   escritura, NVS perdió por completo un blob que se reescribía sin parar;
   LittleFS no perdió ningún registro. Ajustes y nickname van en un registro de
-  LittleFS (D-15 del plan). `getBlob` falla si la clave no mide exactamente lo
+  LittleFS. `getBlob` falla si la clave no mide exactamente lo
   pedido.
 - Se usa stdio (`fopen`, `rename`) sobre el VFS de ESP-IDF, sin el wrapper
   `LittleFS`/`FS` del core.
@@ -621,9 +621,9 @@ alta reescribe 24–38 KB en 0.5–0.8 s) y tras cada reinicio exige
 `album check` PASS y que sigan todas las estampas del último `saved=` que llegó
 al host: un alta confirmada no se pierde.
 
-### Identidad (`src/services/identity`, F5.1)
+### Identidad (`src/services/identity`)
 
-Va en `MODULES[]` entre `storage` y `card`. Implementa §3.3 del plan con el
+Va en `MODULES[]` entre `storage` y `card`. Implementa la identidad con el
 HMAC-SHA256 del mbedTLS del core (94 µs por firma o token en el S3):
 
 | Valor | Cálculo (u16/u32 en little endian) |
@@ -633,8 +633,8 @@ HMAC-SHA256 del mbedTLS del core (94 µs por firma o token en el S3):
 | Token de A hacia B | `HMAC(K_A, "XCHG" ‖ A.no ‖ B.no ‖ nonce_B)[0..7]`; `nonce_B` es el del HELLO de B |
 
 - **Provisión:** blob `identity` (36 B: versión 1, reservado, dorsal u16,
-  `K_dev`) en el namespace `badge` de NVS, que solo se escribe ahí (D-15).
-  `tools/identity.py` da `nvs_record()` para generar la imagen NVS (F12.4); en
+  `K_dev`) en el namespace `badge` de NVS, que solo se escribe ahí.
+  `tools/identity.py` da `nvs_record()` para generar la imagen NVS; en
   desarrollo, `id prov <no> <hex>` escribe lo mismo por la consola.
 - **Sin provisionar (desarrollo):** la clave se deriva igual con la maestra
   pública `identity::DEV_MASTER` y el dorsal de `card no`. Todo funciona y se
@@ -656,7 +656,7 @@ HMAC-SHA256 del mbedTLS del core (94 µs por firma o token en el S3):
 
 ### Mi estampa (`src/services/card`)
 
-La estampa v1 de §3.2 del plan (64 B, igual en flash y por IR) en el registro
+La estampa v1 (64 B, igual en flash y por IR) en el registro
 `card.bin`. Va en `MODULES[]` después de `identity`. Sin archivo queda la
 estampa por omisión: nickname "Jugador XXXX" (fin de la MAC), sin selección,
 posición ni dorsal.
@@ -664,25 +664,25 @@ posición ni dorsal.
 - `setNickname()` quita los espacios de los extremos y recorta a 16 B sin
   partir un carácter UTF-8; rechaza texto vacío o con caracteres de control.
 - `setTeam()` / `setPosition()` aceptan un índice del catálogo o `card::NONE`.
-  El catálogo es **provisional** hasta F0.8: el índice viaja en la estampa, así
+  El catálogo es **provisional** hasta confirmarlo: el índice viaja en la estampa, así
   que una vez repartidos los badges solo se agrega al final.
-- `setFields()` (comando USB `CARD`, F5.7) toma de los bytes 0–47 de una
+- `setFields()` (comando USB `CARD`) toma de los bytes 0–47 de una
   estampa el nickname, la selección, la posición, las stats (presupuesto
   `cfg::card::STAT_*`) y el handle; responde un `card::Edit` con el campo que
   no es válido y en ese caso no cambia nada.
-- **Avatar** (`AVTR`, F5.7): `setAvatar()` guarda 96×96 1 bpp
+- **Avatar** (`AVTR`): `setAvatar()` guarda 96×96 1 bpp
   (`cfg::card::AVATAR_*`) en `avatar.bin` y marca `FLAG_AVATAR`; `avatar()`
   lo lee. Al arrancar, la marca se alinea con la existencia del archivo (un
   corte entre los dos guardados no la deja desfasada). `FLAG_HANDLE` se pone
-  solo según el handle. Lo dibuja la app Mi Estampa (F5.4); el gafete no.
+  solo según el handle. Lo dibuja la app Mi Estampa; el gafete no.
 - Cada cambio se guarda de inmediato (atómico), solo se aplica si se guardó y
   publica `CardChanged`; `app_manager` redibuja (el servicio no conoce la UI).
-- **Firma y dorsal** (F5.1): cada guardado firma la estampa con
+- **Firma y dorsal**: cada guardado firma la estampa con
   `identity::signCard()` (`sig`), y al arrancar (`syncIdentity()`) se re-firma
   y toma el dorsal de la provisión. Sin provisionar, el dorsal lo fija
   `card no` (se guarda aquí) y de él sale la clave de desarrollo; provisionado,
   `setBadgeNo()` falla.
-- En el badge la edita la app Mi Estampa (F5.4) con estas mismas funciones:
+- En el badge la edita la app Mi Estampa con estas mismas funciones:
   las reglas (texto, catálogo, presupuesto) son las mismas por USB y en el
   badge.
 - `rarityName()` y `statName()` dan los nombres de la rareza (Común, Plata,
@@ -697,14 +697,14 @@ ceros), todas en RAM (`cfg::album::CAPACITY` = 480 → 38 KB).
 Va en `MODULES[]` después de `ir_link`.
 
 - **Alta** (`add`): una estampa se identifica por (tipo, número): el dorsal en
-  las de asistente y el id en las especiales y de reto (F5.5). Se rechaza
+  las de asistente y el id en las especiales y de reto. Se rechaza
   (`Invalid`) la de otra versión, tipo o rareza, sin número (0, sin
   provisionar), sin nickname o con mi dorsal. Si ya estaba: `Updated` si cambió
   algo (el otro editó su nickname) conservando el **primer token**, o
   `Duplicate` sin escribir el flash. `Full` al llegar a la capacidad.
 - **Intercambio IR:** se suscribe a `IrLinkChanged` y guarda `ir_link::peer()`
   cuando termina en `Ok`, solo si es de asistente (una especial no se recibe
-  de otro badge: la genera cada uno, F5.5). Se suscribe antes que `apps/ir_share`, así la
+  de otro badge: la genera cada uno). Se suscribe antes que `apps/ir_share`, así la
   pantalla de resultado ya conoce `lastResult()` ("¡Nueva!" o "Repetida") y el
   contador.
 - **Persistencia atómica:** cada cambio reescribe `album.bin` completo con
@@ -719,18 +719,18 @@ Va en `MODULES[]` después de `ir_link`.
   (400 + 20 especiales, 33.6 KB), 536–800 ms, que bloquean el loop al terminar
   un intercambio; a la capacidad (399 + 81 especiales, 38.4 KB), 679–774 ms.
   Abrir y dibujar cualquier pantalla del álbum lleno, ≤ 1.3 ms.
-- **Álbum lleno (F5.8):** una estampa nueva da `Full` (no se escribe); una
+- **Álbum lleno:** una estampa nueva da `Full` (no se escribe); una
   repetida sigue dando `Duplicate`/`Updated`. La pantalla del intercambio dice
   "Álbum lleno" (o "No se guardó" si fue inválida o falló el flash).
 - **Firma y token:** se guardan tal como llegan, con el nonce. El badge no los
   puede verificar (son de la clave del otro): los verifica
-  `tools/verify_album.py` sobre la exportación (`ALBM`, F5.7). Por lo mismo, una repetida con firma inválida
+  `tools/verify_album.py` sobre la exportación (`ALBM`). Por lo mismo, una repetida con firma inválida
   (alterada o de otro badge que dice ser ese dorsal) reemplaza los datos de la
   buena en el álbum, aunque conserva su primer token: `verify_album.py` la
   rechaza. Las entradas guardadas
-  antes de F5.1 tienen el nonce en ceros (eran bytes reservados); un
+  por versiones anteriores del firmware tienen el nonce en ceros (eran bytes reservados); un
   intercambio repetido completa el token y el nonce si estaban en ceros.
-- **QR del álbum (F5.6, §3.6):** `qrText()` arma la URL de la vista rápida
+- **QR del álbum:** `qrText()` arma la URL de la vista rápida
   web: `cfg::album::QR_URL` + `<dorsal>/<bitmap>/<tag>`. El bitmap
   (`bitmap()`, 50 B) son los huecos de `collected()` (el dorsal n en el bit
   n − 1, MSB primero, con la mía) y el tag es
@@ -742,14 +742,14 @@ Va en `MODULES[]` después de `ir_link`.
   `tools/verify_album.py --qr` re-derivando `K_dev`); no lleva tokens. Las
   especiales no van: el QR es la vista rápida de los dorsales y así su versión
   no cambia; se ven con la exportación (`ALBM`). El dominio de
-  `cfg::album::QR_URL` era del hosting retirado (D-16): destino pendiente (D-18).
+  `cfg::album::QR_URL` era del hosting retirado: destino pendiente.
 
-### Estampas especiales (`src/services/specials`, F5.5)
+### Estampas especiales (`src/services/specials`)
 
 Las genera el propio badge (no hay roles ni estaciones) y las pega en su
 álbum. Va en `MODULES[]` después de `album`.
 
-- **Catálogo** (`DEFS[]`, PROVISIONAL hasta F0.8): una línea por `specials::Id`
+- **Catálogo** (`DEFS[]`, PROVISIONAL hasta confirmar el catálogo): una línea por `specials::Id`
   con tipo, número, rareza, nombre (campo nickname, ≤ 16 B) y descripción
   (campo handle, ≤ 20 B). (tipo, número) identifica la estampa en el álbum,
   `ALBM` y la web: no se renumera. Tipo 2 (especial): 1 Debut,
@@ -760,8 +760,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   servicio al arrancar y con cada `AlbumChanged` (Primer pase = la primera
   estampa de asistente; 10/50/100 = el contador x/400, que incluye la mía);
   Debut, con el primer `ButtonPressed` (N1). Las demás las da quien detecta el
-  logro con `specials::award(Id)`: Guante de Oro (F7.2), los secretos de N2
-  (F9.3) y los retos de N3 (`challenge_engine`, F9.1).
+  logro con `specials::award(Id)`: Guante de Oro, los secretos de N2
+  y los retos de N3 (`challenge_engine`).
 - **Firma:** `identity::signCard` con mi clave, sin token (no hay
   intercambio): `verify_album.py` la verifica con la clave del
   que exporta, así que copiada al álbum de otro badge no verifica. Si cambia
@@ -772,12 +772,12 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   value = número) y `apps/album` muestra sobre cualquier pantalla
   "¡Estampa especial!" (o "¡Reto superado!") con su cara y el gol en los LEDs;
   A o B lo cierran. Si llegan varias seguidas, el aviso muestra la última.
-- **Producción (F12.4):** el QA de fábrica presiona botones (Debut): la
+- **Producción:** el QA de fábrica presiona botones (Debut): la
   provisión debe dejar el álbum vacío (`album clear`).
-  `web/album` (F6.3) acepta la ruta en mayúsculas (o minúsculas); el tag lo
+  `web/album` acepta la ruta en mayúsculas (o minúsculas); el tag lo
   verifica `tools/verify_album.py --qr`.
 
-### Retos de N3 (`src/services/challenge_engine`, F9.1, F9.4)
+### Retos de N3 (`src/services/challenge_engine`)
 
 - **Etapas** (`STAGES[]`, en el orden de la cadena): cada una da su estampa
   de reto (La Previa, El Vestidor, Tanda final).
@@ -812,14 +812,14 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   lugar ni la x de un badge real. Se leen con `SHARES`; el badge no los
   combina. `chal add <x> <y>` prueba un tiro por el mismo camino. "Borrar
   progreso" (Ajustes) también los borra.
-- **Modelo de amenazas (F9.5):** el flash se lee y se escribe (D-10), así que
+- **Modelo de amenazas:** el flash se lee y se escribe, así que
   quien quiera se da las estampas de reto en su propio badge (reescribiendo
   `album.bin`, el vestidor o el firmware). Esas estampas no prueban nada:
   el premio de N3 se valida en persona con la flag. Romper un reto no da
   ninguna clave de identidad (el vestidor no lleva `K_dev` ni `K_master`) ni
   estampas en el álbum de otro (por IR solo entran estampas de asistente).
 
-### N1, luces (`src/apps/lights`, F9.2)
+### N1, luces (`src/apps/lights`)
 
 Para quien nunca ha visto el badge: "Presiona cualquier botón" y cada botón
 enciende los LEDs (meta: ≤ 30 s sin instrucciones).
@@ -849,17 +849,17 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
   `SHAKE_HITS` y `SHAKE_GAP_MS` son **VERIFICAR** en la PCB: caminar con el
   badge colgado no debe llegar, una sacudida sí.
 
-### Futbolito de mesa (`src/apps/futbolito`, F7.11)
+### Futbolito de mesa (`src/apps/futbolito`)
 
 Vista cenital de un futbolín con el badge **acostado sobre la mesa**; reglas
-en `games/futbolito.h` (F7.9, cancha de 5 × 7, 3 goles o 170 ticks). En
+en `games/futbolito.h` (cancha de 5 × 7, 3 goles o 170 ticks). En
 "Juegos" y con `game fut [semilla]` (sin premio: también en un badge
 provisionado).
 
 | Pantalla | Qué pasa |
 |---|---|
 | "Pon el badge sobre la mesa" | Con \|z\| ≥ `FLAT_MG` (850 mg) durante `FLAT_MS` (1 s) toma el cero de la inclinación (promedio de ese segundo) y empieza en modo mesa. A = modo botones (en el cordón, sin sensor) |
-| Partido | Un tick por cuadro de la e-paper (`app_manager::idle()`, al menos `TICK_MS` = 800 ms). Inclinar (eje `TILT_AXIS`, signo `TILT_SIGN`) da el shift −2…+2 con `futbolito::tiltShift()`: ±1 a `TILT_DEADBAND_MG` (80), ±2 a + `TILT_STEP_MG` (120), se suelta `TILT_HYST_MG` (30) abajo; se toma al empezar cada tick e ignora `TAP_BLANK_MS` (150 ms) tras un golpe. Golpe (click del acelerómetro, F7.10) o A = patada en el tick siguiente. En modo botones Izq/Der mueven las barras un paso |
+| Partido | Un tick por cuadro de la e-paper (`app_manager::idle()`, al menos `TICK_MS` = 800 ms). Inclinar (eje `TILT_AXIS`, signo `TILT_SIGN`) da el shift −2…+2 con `futbolito::tiltShift()`: ±1 a `TILT_DEADBAND_MG` (80), ±2 a + `TILT_STEP_MG` (120), se suelta `TILT_HYST_MG` (30) abajo; se toma al empezar cada tick e ignora `TAP_BLANK_MS` (150 ms) tras un golpe. Golpe (click del acelerómetro) o A = patada en el tick siguiente. En modo botones Izq/Der mueven las barras un paso |
 | Pausa | Sin plano durante `LIFT_MS` (500 ms), solo en modo mesa: suelta `power::Hold::Game` y apaga los LEDs; de vuelta en la mesa 1 s, sigue con un cero nuevo (o A, con botones) |
 | Final | Ganaste/perdiste/empate, marcador, duración y golpes. A = otra |
 | Tutorial | Sale solo mientras no exista `futbolito.bin` (se crea al terminarlo o saltarlo; "Borrar datos" lo borra) y con Arriba en "Pon el badge sobre la mesa". 5 pantallas de reglas y 3 retos sobre la cancha con la CPU quieta: atrapar el balón 3 veces (Izq/Der), cruzar el tiro para vencer al portero que tapa el centro (A o golpe) y atajar un tiro que puede rebotar en la banda. B lo salta, Izq regresa en las pantallas de texto, A repite un reto fallido (con la pista en el título). Logs `tutorial`, `reto <n> balon=`, `reto <n> bien\|mal`, `tutorial terminado\|saltado en <n> de 8` |
@@ -873,7 +873,7 @@ provisionado).
   parciales.
 - **LEDs:** `Rods` sigue a la inclinación cada `POLL_MS` (20 ms), `Goal` o
   `Error` en cada gol y al final. El LED 0 es el de la izquierda
-  (**VERIFICAR** en la PCB con F7.12, como el eje y los umbrales).
+  (**VERIFICAR** en la PCB, como el eje y los umbrales).
 - **Energía:** el acelerómetro va en modo juego (100 Hz + click) mientras la
   app está abierta; `onExit` lo regresa a 10 Hz con INT1 (B, `IDLE_ROOT_MS`).
   `Hold::Game` y `holdOpen()` solo mientras se juega sin pausa: en la pausa,
@@ -904,7 +904,7 @@ provisionado).
 - **Después de borrar:** como un badge nuevo, el siguiente botón vuelve a dar
   "Debut" y, tras reiniciar, se abren las luces de N1.
 
-### Estampa de campeón (`src/services/champion`, F11.2)
+### Estampa de campeón (`src/services/champion`)
 
 Al cerrar el evento, el badge congela sus estadísticas en `campeon.bin`
 (`champion::Stats`, 14 B) y el gafete (`apps/home`, la raíz) pasa a
@@ -920,14 +920,13 @@ e-paper al dormir (deep sleep) o al apagar con SW1.
 | Fecha | `champion::update()` (cada `cfg::champion::POLL_PERIOD_MS`) al pasar `cfg::champion::CLOSE_LOCAL` (sáb 2026-11-21 18:00, hora local; VERIFICAR con los organizadores), solo si aún no hay foto y **el reloj está fijado** (`TIME`). SW1 borra el reloj, así que en la práctica la vía segura es el USB. Si hay otra app arriba no la cierra: la estampa sale al regresar al gafete. En deep sleep no despierta para esto: dispara con el siguiente botón |
 
 - La foto no cambia sola (es "final"); *Ajustes › Borrar progreso* la borra.
-- Las cifras las escribe el propio badge: no sirven como prueba para premios
-  (D-21).
+- Las cifras las escribe el propio badge: no sirven como prueba para premios.
 - Logs `[campeon] cierre del evento por fecha` y `foto album=… especiales=…
   retos=… penales=<ganados>/<jugados>`. Para probar en el DevKit:
   `TIME <cierre − 5>` (hora local) y esperar, o `CAMPEON`; `fs rm campeon.bin`
   y un reset la quitan.
 
-### Secretos de N2 (`src/services/secrets`, F9.3)
+### Secretos de N2 (`src/services/secrets`)
 
 Tres secretos para curiosos; cada uno pega su estampa especial
 (`specials::award()`, aviso "¡Estampa especial!") y funciona en un badge
@@ -944,7 +943,7 @@ es descubrirlos.
   baja de −`UPSIDE_MG` (700 mg) y se endereza al subir de −350 mg
   (histéresis); se lee cada `POLL_PERIOD_MS` = 200 ms. El eje y el signo
   (Y, +) son **VERIFICAR** en la PCB con `acc` colgada del lanyard. No es el
-  "boca abajo" (eje Z) que F4 reserva para SUEÑO.
+  "boca abajo" (eje Z) reservado para SUEÑO.
 - **Prueba sin sensor:** `acc sim 0 -1000 0` lo voltea, `acc sim 0 1000 0`
   lo endereza, `acc sim` vuelve al sensor.
 
@@ -1021,13 +1020,13 @@ Todas las funciones son opcionales.
   siguiente cuadro espera.
 - **Barra de estado:** hora (`--:--` hasta fijarla), "IR" con el puerto activo
   (lo pone `apps/ir_share`) y pila con la batería estimada (sin icono si se
-  desconoce). Hasta la estimación de F4.5 y el reloj, la batería y la hora
+  desconoce). Para pruebas, la batería y la hora
   se fijan con `ui bat|time`.
 - **Pantalla:** la e-paper SSD1681 de 200×200 (`peripherals/epaper`, el módulo
   WeAct en el DevKit con los pines de J4). Medido en el DevKit: completo
   1.52 s, parcial 0.64 s (≈ 96 ms de encendido + 457 ms de forma de onda
   + 141 ms de apagado según GxEPD2), + ~26 ms de despertar el panel (duerme
-  tras cada refresco, F4.4). Un completo cada `cfg::epaper::PARTIALS_PER_FULL`
+  tras cada refresco). Un completo cada `cfg::epaper::PARTIALS_PER_FULL`
   (20) parciales limpia los fantasmas. Si no hay panel, la UI sigue sin
   pantalla (botones y LEDs).
 - **Gafete** (`apps/home`, la raíz): pantalla completa sin barra de estado
@@ -1058,13 +1057,13 @@ Todas las funciones son opcionales.
   - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
     (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
     dibuja con `ui/card_face`, igual que en Mi Estampa.
-  - *Código QR* (F5.6): título "Álbum x/400" y el QR de `album::qrText()`
+  - *Código QR*: título "Álbum x/400" y el QR de `album::qrText()`
     centrado a la escala entera más grande (200×200: 3 px por módulo,
     135 px, con "Atrás" al pie; 250×122: 2 px).
     Se codifica al abrir y solo de nuevo si el texto cambia (llega una
     estampa o cambia mi dorsal con la pantalla abierta): ~43 ms en DevKit,
     no en cada cuadro.
-- **Mi Estampa** (`apps/card`, "Mi Estampa" en el menú, F5.4):
+- **Mi Estampa** (`apps/card`, "Mi Estampa" en el menú):
   - *Vista:* título "#dorsal · selección", la cara de la estampa
     (`ui/card_face`, la misma del detalle del álbum) con el avatar de `AVTR` a
     la izquierda del nickname (1:1 si cabe, si no reducido; cede espacio para
@@ -1092,12 +1091,12 @@ Todas las funciones son opcionales.
   - Sin cambios, `OK`/Guardar no escriben el flash. Cada guardado firma la
     estampa (`services/card`).
   - Las teclas A/B al pie solo se dibujan si dejan lugar al contenido; en el
-    panel de 200×200 (D-03) siempre caben. Probado en la PC a 200×200 y
+    panel de 200×200 siempre caben. Probado en la PC a 200×200 y
     250×122.
-- **Desde el teléfono** (`apps/wifi_setup`, F6.13; Mi Estampa > Editar):
+- **Desde el teléfono** (`apps/wifi_setup`; Mi Estampa > Editar):
   al abrirse enciende el AP de `services/wifi_config` y al cerrarse lo apaga.
   Título con el estado: "Escanea el QR" (sin teléfono), "Abre la página"
-  (teléfono unido) y "¡Guardada!" (gol en los LEDs). QR (D-18, propuesta):
+  (teléfono unido) y "¡Guardada!" (gol en los LEDs). QR:
   sin teléfono, `WIFI:T:WPA;S:<ssid>;P:<contraseña>;;` (lo leen las cámaras
   de Android e iOS); unido, `http://4.3.2.1/` de respaldo, porque el portal
   cautivo ya abre la página solo: `services/wifi_config` responde todo
@@ -1231,7 +1230,7 @@ const app_manager::App APP = {"trivia", true, nullptr, nullptr, onEvent, draw, n
    y cuadros), `ui shot`/`tools/ui_shot.py --keys` para la captura y
    `LOG_I(TAG, …)` para lo que un script deba esperar.
 
-## Enlace infrarrojo BugBeam (F3)
+## Enlace infrarrojo BugBeam
 
 Capas, de abajo arriba:
 
@@ -1248,13 +1247,13 @@ Capas, de abajo arriba:
 - **`services/ir_frame`** — trama `[líder][ver|tipo][seq][len][payload ≤
   96][CRC-16/CCITT]`, distancia de pulso decidida por el periodo marca +
   espacio (tolera que el TSOP alargue la marca). Tiempos en
-  `cfg::ir::BEAM_*` (borrador de §3.4, F3.2 los fija en placa).
+  `cfg::ir::BEAM_*` (valores iniciales: se fijan al caracterizar el TSOP en la PCB).
 - **`services/ir_session`** — HELLO → CARD ↔ CARD → ACK. Solo quien busca
   reintenta (HELLO hasta 20 s, CARD 5 veces con backoff de 50–200 ms); quien
   contesta solo responde, así no reintentan a la vez. `sid`/`rid` identifican
   la sesión (varios puertos activos: sigue el primero que contesta); si los dos
   buscan (A+B en ambos), contesta el de `sid` mayor. Las esperas se alargan
-  mientras llega una trama. Cada CARD lleva el token de §3.3
+  mientras llega una trama. Cada CARD lleva el token de intercambio
   (`services/identity`); la firma y el token del otro no se pueden verificar
   en el badge y se guardan para `verify_album.py`.
 - **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
@@ -1264,25 +1263,25 @@ Capas, de abajo arriba:
   `IrLinkChanged`. Modo
   lazo con un par virtual "Eco" para probar con un solo badge.
   `sendCode()` manda un código de TV con su portadora, al 50 % de ciclo de
-  trabajo (`cfg::ir::TV_CARRIER_DUTY`, F8.3: la fundamental que filtra la TV es
+  trabajo (`cfg::ir::TV_CARRIER_DUTY`: la fundamental que filtra la TV es
   máxima ahí; el enlace sigue en 33 %), y regresa a la del enlace al terminar (con la del enlace en 0, el código también sale sin
   portadora: así pasa por el puente del DevKit).
 - **`services/ir_codes`** — base propia de códigos de apagado de TV para
-  TV-Gone (F8, D-12), en orden de envío por probabilidad de éxito (F8.3: lo
+  TV-Gone, en orden de envío por probabilidad de éxito (lo
   que más se vende en México primero, los VERIFICAR después): Samsung,
   LG/Vizio, Roku TV, Sony, Hisense, Toshiba, Panasonic, Philips RC6, Sharp,
   RCA y Philips RC5, de 36 a 56 kHz; 2.5 s en el aire todos juntos. `tools/ir_codes.py` (biblioteca estándar) tiene la lista
   (marca, protocolo, datos en el orden en que salen los bits y regiones
   `A`/`E` = América/Europa, para la app tvgone; formato en su docstring), codifica cada protocolo en la PC y genera `ir_codes.cpp` con los
   tiempos listos para el RMT, las repeticiones de cada protocolo incluidas
-  (Sony ×3, la trama invertida de Sharp) y, por F8.3, `REPEATS` = 2
+  (Sony ×3, la trama invertida de Sharp) y `REPEATS` = 2
   repeticiones con su periodo, como una pulsación corta del control (NEC con
   su código de repetición; los demás, la trama completa con el mismo toggle),
   con los silencios recortados a 65.5 ms (`uint16_t`). El badge no lleva codificadores ni
   bibliotecas. Para agregar una marca: editar `CODES` y correr
   `./tools/ir_codes.py --all`; `tools/test_ir_codes.py` decodifica cada código
   con un lector aparte y falla si el `.cpp` no está al día. Los marcados
-  VERIFICAR en el script no se han probado con una TV (F8.5).
+  VERIFICAR en el script no se han probado con una TV.
 - **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
   Activar/Desactivar puerto · TV-Gone · Control remoto), "Buscando…" con el radar de LEDs, "Puerto IR
   activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
@@ -1294,7 +1293,7 @@ Capas, de abajo arriba:
 La guía para quien usa el badge (copiar botones, TV-Gone, alcance y pilas)
 está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
 
-- **`apps/tvgone`** (F8.2) — *Infrarrojo › TV-Gone*:
+- **`apps/tvgone`** — *Infrarrojo › TV-Gone*:
 
   | Pantalla | Qué hace |
   |---|---|
@@ -1308,14 +1307,14 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   `[tvgone] inicio region=<r> n=<m>`, `<n>/<m> <marca>`, `fin <n>/<m> <ms> ms`
   y `cancelado <n>/<m>`. "Borrar datos" borra `tvgone.bin`.
 
-- **`apps/remote`** (F8.4) — *Infrarrojo › Control remoto*, "Aprender y
+- **`apps/remote`** — *Infrarrojo › Control remoto*, "Aprender y
   repetir" por marcas (`cfg::remote`, `services/ir_remote`):
 
   | Pantalla | Qué hace |
   |---|---|
   | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir) y entra a la marca nueva. A abre la marca; A sostenido sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
   | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B regresa a las marcas |
-  | Aprender | "Apunta el control al badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (F3.7, `ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido <botón>: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
+  | Aprender | "Apunta el control al badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido <botón>: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
 
   **Archivos** (`services/ir_remote`): cada botón en `ir<marca>_<botón>.bin`
   (los tiempos tal cual, versión 1 como los `remote<n>.bin` de antes), así que
@@ -1348,7 +1347,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   repita su propio código con su portadora, marcas repetidas/vacías/llenas,
   la reserva, borrar una marca y "Borrar datos".
 
-- **`apps/desk`** (F11.1, F11.10) — *Herramientas*, el modo Escritorio para el badge
+- **`apps/desk`** — *Herramientas*, el modo Escritorio para el badge
   conectado por USB en la mesa de trabajo. ←/→ cambian de vista (con un
   refresco completo); B sale y apaga los LEDs:
 
@@ -1371,7 +1370,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   temporizador`, `alarma vista`, `medidor de tokens <-1|0-255|256>`, `medidor
   prendido|apagado`.
 
-  Los números de la vista Tokens los manda `tools/ai_tokens.py` (F11.11):
+  Los números de la vista Tokens los manda `tools/ai_tokens.py`:
   suma por día local y por modelo las respuestas de cada fuente (en Claude
   Code, los transcripts `~/.claude/projects/**/*.jsonl`, una vez por
   `message.id` + `requestId`; solo lee `usage` y `model`) y manda una página
@@ -1439,7 +1438,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   `systemctl --user stop ai-tokens` libera el puerto. Sin el badge conectado
   sigue corriendo e intenta de nuevo cada `--cada` s.
 
-- **`services/cup_link`** (F7.5) — *Copa BugCon › Copa por IR*: uno elige
+- **`services/cup_link`** — *Copa BugCon › Copa por IR*: uno elige
   "Buscar otro badge" y el otro "Esperar a otro badge" (`cfg::cup_link::SEARCH_MS`
   = 30 s cada uno; esperar sirve para un solo partido). Tramas propias
   `CUPHELLO`/`CUPDATA`/`CUPACK` (tipos 9–11) con `sid`/`rid` como
@@ -1451,7 +1450,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   revelación (se rechaza si no cuadra con el commit) y una táctica por jugada.
   Semilla = mitad A ⊕ mitad B; lado 0 = el dorsal menor, así los dos arman
   `cup::Match` igual y juegan el mismo partido. El commit no es criptográfico
-  (alcanza sin premio de por medio; la Copa no da estampas, D-21). Sin
+  (alcanza sin premio de por medio; la Copa no da estampas). Sin
   noticias del otro en `PLAY_TIMEOUT_MS` (75 s, más que `IDLE_ROOT_MS`) tras
   mandar mi táctica: "Se perdió la conexión". Salir de la Copa cancela la
   sesión. La prueba de PC `tools/test_cup_link.py` corre las dos sesiones en
@@ -1463,8 +1462,8 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
 `ir_frame` e `ir_session` no dependen de Arduino: se probaron en la PC con un
 canal simulado (pérdidas, choques, varios pares). Medido en DevKit por el
 puente IO18–IO17: 100/100 tramas con error de tiempo ≤ 4 µs; intercambio
-completo 1.37–1.53 s (meta < 3 s). Pendiente en placa: F3.2 (caracterizar el
-TSOP) y F3.8 (alcance, ángulo, luz, 10 pares).
+completo 1.37–1.53 s (meta < 3 s). Pendiente en placa: caracterizar el
+TSOP y medir alcance, ángulo, luz y 10 pares.
 
 ## Gráficos (`src/gfx`)
 
@@ -1483,7 +1482,7 @@ con `g++ -std=c++17`.
 - Texto en UTF-8; las fuentes cubren Latin-1 (acentos, ñ, ¿, ¡) y lo que no
   tengan se dibuja como `?`.
 
-### Fuentes (F2.3)
+### Fuentes
 
 | Fuente | Alto | Origen | Uso |
 |---|---|---|---|
@@ -1512,7 +1511,7 @@ regenerarlas todas (lista `FONTS` del script; paquetes `xfonts-base` y
 ./tools/fontgen.py <fuente.pcf.gz|.psf.gz> FONT_NOMBRE salida.cpp   # una suelta
 ```
 
-### Códigos QR (F2.4, `src/gfx/qr`)
+### Códigos QR (`src/gfx/qr`)
 
 ```cpp
 gfx::qr::Code code;                                   // 409 B: hasta la versión 10
@@ -1523,9 +1522,9 @@ if (gfx::qr::encode(url, gfx::qr::Ecc::Medium, code)) {
 
 - **Codificador:** qrcodegen de Project Nayuki (licencia MIT), que el core
   `esp32:esp32` 3.3.12 ya trae compilado y enlazado (componente
-  `espressif__qrcode` 0.1.0, API `esp_qrcode`). No se vendoriza código
-  (D-07), pero el binario lo incluye: al distribuir el firmware hay que
-  acompañar el aviso MIT de qrcodegen (pendiente en `THIRD_PARTY.md`). `qr.cpp` es una
+  `espressif__qrcode` 0.1.0, API `esp_qrcode`). No se vendoriza código,
+  pero el binario lo incluye: al distribuir el firmware hay que
+  acompañar el aviso MIT de qrcodegen (incluido en `THIRD_PARTY.md`). `qr.cpp` es una
   envoltura delgada: copia los módulos a `Code` y lee del formato la corrección
   que quedó.
 - **Qué elige solo:** el modo (numérico, alfanumérico o bytes UTF-8), la
@@ -1563,9 +1562,9 @@ Afectan directamente al firmware (detalle en §12 del documento de conexiones):
 - **LIS2DH:** SDO/SA0 y CS están sin conectar. El driver detecta la dirección
   (0x19 o 0x18) en tiempo de ejecución; si CS queda flotando, el modo I²C puede
   no habilitarse.
-- **E-paper:** SSD1681 de 200×200 (D-03), validado en el DevKit con el módulo
-  WeAct (mismo panel). Falta repetir `epd 1007` en la PCB (F1.2).
+- **E-paper:** SSD1681 de 200×200, validado en el DevKit con el módulo
+  WeAct (mismo panel). Falta repetir `epd 1007` en la PCB.
 - **Botones:** sin pull-up externo; `buttons::init()` habilita los internos.
 - **IR TX:** ~6 mA por R12 = 330 Ω; alcance corto.
 - **IR RX:** los tiempos de símbolo BugBeam (`cfg::ir::BEAM_*`) y el filtro de
-  glitches son iniciales: el DevKit no tiene TSOP (F3.2).
+  glitches son iniciales: el DevKit no tiene TSOP.
