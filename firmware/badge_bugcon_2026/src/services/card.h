@@ -1,21 +1,21 @@
 /**
  * @file card.h
- * @brief Mi estampa (§3.2 del plan): nickname, selección, posición y dorsal,
- * guardada en el registro "card.bin" de LittleFS (D-15: lo que cambia durante
- * el evento no va en NVS).
+ * @brief Mi estampa: nickname, selección, posición y dorsal,
+ * guardada en el registro "card.bin" de LittleFS (lo que cambia durante el
+ * evento no va en NVS).
  *
- * Primer usuario: el gafete (apps/home, F2.11). La editan los comandos USB
- * NICK, CARD y AVTR (F5.7, configurador web), la consola de bring-up
- * (`card ...`) y, con F5.4, la app Mi Estampa.
+ * Primer usuario: el gafete (apps/home). La editan los comandos USB
+ * NICK, CARD y AVTR (configurador web), la consola de bring-up
+ * (`card ...`) y la app Mi Estampa.
  *
- * Identidad (services/identity, F5.1): la estampa siempre está firmada con
+ * Identidad (services/identity): la estampa siempre está firmada con
  * mi clave (sig) y lleva el dorsal de la provisión. Sin provisionar, el
  * dorsal lo fija la consola (`card no`) y se guarda aquí; identity deriva de
  * él la clave de desarrollo. Va en MODULES[] después de identity.
  *
  * Avatar: imagen de cfg::card::AVATAR_BYTES en "avatar.bin" (formato de los
  * slots); FLAG_AVATAR dice si hay. No viaja por IR (la estampa mide 64 B):
- * lo sube el configurador al backend (F6.4).
+ * lo sube el configurador web por USB (AVTR).
  *
  * Cada cambio guardado publica EventType::CardChanged para que la UI
  * redibuje: este servicio no conoce la UI.
@@ -41,7 +41,7 @@ enum Rarity : uint8_t { COMMON = 0, SILVER = 1, GOLD = 2, RARITY_COUNT };
 // Estadísticas (campo stats), en este orden.
 enum Stat : uint8_t { ATK = 0, DEF = 1, HAX = 2, LUCK = 3, STAT_COUNT };
 
-/** Estampa v1, igual en flash y por IR (§3.2): 64 B, little endian. */
+/** Estampa v1, igual en flash y por IR: 64 B, little endian. */
 struct Card {
   uint8_t version;
   uint8_t type;
@@ -49,7 +49,7 @@ struct Card {
   char nickname[NICK_BYTES];
   uint8_t team;              // Índice de teamName(); NONE = sin selección
   uint8_t position;          // Índice de positionName(); NONE = sin posición
-  uint8_t stats[STAT_COUNT]; // ATK, DEF, HAX, SUERTE (F5.4)
+  uint8_t stats[STAT_COUNT]; // ATK, DEF, HAX, SUERTE
   uint8_t rarity;
   uint8_t flags; // FLAG_*
   char handle[HANDLE_BYTES];
@@ -126,7 +126,8 @@ void syncIdentity();
 /** Borra card.bin y avatar.bin y vuelve a la estampa por omisión. */
 bool reset();
 
-// Catálogo (PROVISIONAL hasta F0.8). nullptr si el índice no existe.
+// Catálogo (PROVISIONAL: pendiente de confirmar). nullptr si el índice no
+// existe.
 uint8_t teamCount();
 const char *teamName(uint8_t team);
 uint8_t positionCount();

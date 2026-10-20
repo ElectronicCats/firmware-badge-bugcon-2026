@@ -1,6 +1,6 @@
 /**
  * @file captive_dns.h
- * @brief Respuesta DNS del portal cautivo (D-17, D-18): todo nombre tipo A
+ * @brief Respuesta DNS del portal cautivo: todo nombre tipo A
  * resuelve a la IP del AP.
  *
  * Así las sondas de conectividad del teléfono (connectivitycheck.gstatic.com,

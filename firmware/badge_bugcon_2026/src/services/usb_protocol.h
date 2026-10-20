@@ -1,14 +1,14 @@
 /**
  * @file usb_protocol.h
- * @brief Protocolo USB del badge (F2.9, §3.5 del plan): los comandos del
+ * @brief Protocolo USB del badge: los comandos del
  * e-ink-Keychain con su mismo contrato, y la entrada serie de la consola.
  *
- * Modo USB (F2.10, D-06): Hardware CDC del ESP32-S3 (USB Serial/JTAG,
+ * Modo USB: Hardware CDC del ESP32-S3 (USB Serial/JTAG,
  * VID:PID 303A:1001, sin controlador en Windows 10+, macOS ni Linux). El
- * configurador web (F6.1) se hospeda en la web y habla con el badge por Web
- * Serial. TinyUSB CDC + MSC con la unidad BUGCON26 (configurador embebido,
- * patrón html_data.h del keychain) queda para la actualización post-evento:
- * pide USBMode=default en sketch.yaml y reemplazar hostConnected().
+ * configurador web (web/configurator, abierto desde file://) habla con el
+ * badge por Web Serial. TinyUSB CDC + MSC con la unidad BUGCON26 (configurador
+ * embebido, patrón html_data.h del keychain) queda como mejora futura: pide
+ * USBMode=default en sketch.yaml y reemplazar hostConnected().
  *
  * Contrato (igual que el keychain): líneas ASCII terminadas en "\n" (se acepta
  * "\r\n" y se responde "\r\n"), **una respuesta por comando**, "OK ..." o
@@ -26,42 +26,42 @@
  *   DBG              -> OK busy=<0|1> float=<0|1> postrst=<0|1> panel=<0|1>
  *   NICK <texto>     -> OK          nickname (UTF-8; se recortan los espacios
  *                                   de los extremos y lo que pase de 16 B)
- *   CARD + 48 B      -> OK          campos editables de mi estampa (F5.7)
- *   AVTR + A B       -> OK          avatar (F5.7)
- *   ALBM             -> OK <bytes>\r\n + bytes   álbum con tokens (F5.7)
+ *   CARD + 48 B      -> OK          campos editables de mi estampa
+ *   AVTR + A B       -> OK          avatar
+ *   ALBM             -> OK <bytes>\r\n + bytes   álbum con tokens
  *   PWR              -> OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms>
  *                       USB=<ms> ligero=<n> dormido=<ms> profundo=<n>
  *                       completos=<n> parciales=<n> completo_ms=<ms>
  *                       completo_max_ms=<ms> parcial_ms=<ms>
  *                       parcial_max_ms=<ms> epd_timeouts=<n> ir=<n>
- *                       apps=<app>:<ms>,<app>:<ms>,...   energía (F4.7)
- *   FLAG <texto>     -> OK <etapa>  flag de un reto de N3 (F9.1): verificada
+ *                       apps=<app>:<ms>,<app>:<ms>,...   energía
+ *   FLAG <texto>     -> OK <etapa>  flag de un reto de N3: verificada
  *                                   por hash (services/challenge_engine);
  *                                   ERR wrong | locked (falta la etapa
  *                                   anterior) | flash (no se guardó)
- *   GOLAZO           -> OK          comando oculto de N2 (F9.3,
- *                                   services/secrets), como `golazo` en la
+ *   GOLAZO           -> OK          comando oculto de N2
+ *                                   (services/secrets), como `golazo` en la
  *                                   consola; ERR flash si no se guardó
- *   SHARES           -> OK <n> <x>:<y hex>,<x>:<y hex>,...   tiros de N3
- *                                   (F9.4): el mío primero, x en decimal;
+ *   SHARES           -> OK <n> <x>:<y hex>,<x>:<y hex>,...   tiros de N3:
+ *                                   el mío primero, x en decimal;
  *                                   ERR locked sin la etapa 3 abierta
- *   TIME <s>         -> OK          fija el reloj (F11.1): segundos desde 1970
+ *   TIME <s>         -> OK          fija el reloj: segundos desde 1970
  *                                   en hora local, no UTC (no hay zona
  *                                   horaria); ERR badtime si es antes de 2025
- *   LED <rrggbb>     -> OK          los 6 LEDs de ese color, en hex (F11.1,
- *                                   notificador); 000000 los apaga; ERR
+ *   LED <rrggbb>     -> OK          los 6 LEDs de ese color, en hex
+ *                                   (notificador); 000000 los apaga; ERR
  *                                   badcolor
  *   CAMPEON          -> OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N>
  *                       penales=<ganados>/<jugados> atajadas=<n> racha=<n>
- *                       pantalla=<0|1>   estampa de campeón (F11.2,
- *                       services/champion): toma la foto y deja el gafete
+ *                       pantalla=<0|1>   estampa de campeón
+ *                       (services/champion): toma la foto y deja el gafete
  *                       en la e-paper antes de responder (~2 s); pantalla=0
  *                       si no se pudo dibujar; ERR flash
  *   TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta>
  *          [<nombre>]
  *                    -> OK          tokens de IA de hoy (día local de la PC)
  *                                   y de 7 días para la vista Tokens del modo
- *                                   Escritorio (F11.10, D-24); enteros
+ *                                   Escritorio; enteros
  *                                   decimales u64, un espacio entre ellos;
  *                                   meta = presupuesto diario (0 = sin meta).
  *                                   `nombre` (herramienta o modelo, hasta
@@ -89,7 +89,7 @@
  * responden "OK slow=<ms>" (como el keychain) si el último refresco de la
  * e-paper pasó de cfg::bringup::EPD_REFRESH_MAX_MS: BUSY o RES# fallan.
  *
- * CARD: los bytes 0..47 de la estampa v1 (card::Card, §3.2). Se toman
+ * CARD: los bytes 0..47 de la estampa v1 (card::Card). Se toman
  * nickname (no vacío), team, position (índice o 0xFF = ninguna), stats (cada
  * una <= cfg::card::STAT_MAX, suma <= STAT_BUDGET) y handle (puede ir vacío);
  * version debe ser 1 y type, badge_no, rarity y flags se ignoran (los pone el
@@ -122,7 +122,7 @@
  * (salud del panel, epaper::Stats); ir = transmisiones IR de
  * cualquier protocolo; apps = ms con cada app de APPS[] arriba (en ese orden;
  * incluye el light sleep, no el deep sleep). Con la corriente medida de cada
- * estado, refresco y app (F1.3) da el consumo (F4.5, F4.8).
+ * estado, refresco y app da el consumo.
  *
  * Las líneas cuya primera palabra va toda en MAYÚSCULAS son del protocolo (las
  * que no existen responden ERR badcmd); las demás van a la consola de
@@ -145,11 +145,11 @@ void setConsole(LineHandler handler);
 
 /**
  * Hay un host con el puerto abierto (pide datos), no solo cable. El estado USB
- * de power (F4.6) también cuenta el bus vivo con el puerto cerrado.
+ * de power también cuenta el bus vivo con el puerto cerrado.
  */
 bool hostConnected();
 
-/** Una página de `TOKENS` (F11.10): lo último que llegó con ese nombre, para
+/** Una página de `TOKENS`: lo último que llegó con ese nombre, para
  * la vista Tokens de apps/desk. El análisis de la línea vive en
  * services/token_store.h (lógica sin Arduino, probada en la PC). */
 using Tokens = token_store::Page;

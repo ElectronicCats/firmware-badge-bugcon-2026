@@ -1,6 +1,6 @@
 /**
  * @file secrets.h
- * @brief Secretos de N2, "curiosos" (F9.3): cada uno pega su estampa
+ * @brief Secretos de N2, "curiosos": cada uno pega su estampa
  * especial con specials::award() (aviso "¡Estampa especial!" en apps/album).
  *
  * 1. Código Konami: ↑↑↓↓←→←→BA en cualquier pantalla (specials::Id::Konami).
@@ -15,8 +15,8 @@
  *    otra vez hay que voltearlo de nuevo (no se repite solo: un badge que
  *    queda de cabeza no gasta las pilas).
  *
- * El código es público (GPL-3.0, D-22): N2 es para curiosos, leer el fuente
- * también es descubrirlo. Las estampas se firman con mi K_dev (F5.5), así
+ * El código es público (GPL-3.0): N2 es para curiosos, leer el fuente
+ * también es descubrirlo. Las estampas se firman con mi K_dev, así
  * que solo valen en mi álbum.
  */
 #pragma once

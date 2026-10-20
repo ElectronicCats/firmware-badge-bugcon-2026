@@ -42,7 +42,7 @@ State current = State::Active;
 uint8_t holdMask = 0;
 uint32_t lastInputAt = 0;
 uint32_t enteredAt = 0;
-// F4.7: en la memoria RTC, como los de abajo (desde el encendido, no desde el
+// En la memoria RTC, como los de abajo (desde el encendido, no desde el
 // último deep sleep); el deep sleep cuenta como SUEÑO.
 RTC_DATA_ATTR uint32_t timeIn[static_cast<size_t>(State::Count)] = {};
 RTC_DATA_ATTR int64_t deepSleptAtUs = 0;
@@ -65,7 +65,7 @@ int8_t testPin = -1;
 bool testForced = false;
 uint32_t testWokeAt = 0;
 
-// Deep sleep (F4.3). En la memoria RTC: sobreviven al deep sleep, no a un
+// Deep sleep. En la memoria RTC: sobreviven al deep sleep, no a un
 // encendido ni a un reset.
 RTC_DATA_ATTR uint32_t deepSleeps = 0;
 RTC_DATA_ATTR int64_t plannedWakeUs = 0; // Despertar programado; 0 = ninguno
@@ -85,7 +85,7 @@ bool isButton(int8_t pin) {
 }
 
 // Hora del RTC: sigue corriendo en deep sleep. No es la del sistema, que
-// salta al fijar el reloj (`TIME`, F11.1).
+// salta al fijar el reloj (`TIME`).
 int64_t rtcNowUs() { return static_cast<int64_t>(esp_rtc_get_time_us()); }
 
 // `pwr wake <botón>` en deep sleep: el ULP sigue corriendo dormido; espera
@@ -216,9 +216,9 @@ bool usbPlugged(uint32_t now) {
   return now - lastPluggedAt < cfg::power::USB_UNPLUG_MS;
 }
 
-// USB (F4.6): el puerto abierto siempre (el host espera respuesta); el bus
+// USB: el puerto abierto siempre (el host espera respuesta); el bus
 // vivo salvo `pwr usb 1`. Lo alimenta el host, no las pilas, y el S3 no
-// despierta por USB (R-13): sin sueño.
+// despierta por USB: sin sueño.
 State decide(uint32_t now) {
   if (usb_protocol::hostConnected() || (usbPlugged(now) && !sleepOnUsb)) {
     return State::Usb;
@@ -241,7 +241,7 @@ bool init() {
   // en manos del PHY USB.
   gpio_input_enable(static_cast<gpio_num_t>(cfg::pins::USB_DP));
   // Arranca a 240 MHz (los init() y el despertar del deep sleep, más
-  // rápidos) y sigue a CPU_MHZ (F4.4).
+  // rápidos) y sigue a CPU_MHZ.
   if (!setCpuFrequencyMhz(cfg::power::CPU_MHZ)) {
     LOG_E(TAG, "no se pudo poner la CPU a %lu MHz",
           static_cast<unsigned long>(cfg::power::CPU_MHZ));
@@ -338,7 +338,7 @@ bool lightSleep() {
   }
   // Un host que llega mientras duerme reinicia el bus (SE0: D+ en bajo); si
   // nadie contesta en unos ms, deja de enumerarlo hasta que se reconecte el
-  // cable (F4.6). Sin SOF, D+ reposa en alto (pull-up del PHY). Con
+  // cable. Sin SOF, D+ reposa en alto (pull-up del PHY). Con
   // `pwr usb 1` no: los SOF lo despertarían cada ms.
   const uint32_t savedDp = GPIO.pin[cfg::pins::USB_DP].val;
   if (!sleepOnUsb) {

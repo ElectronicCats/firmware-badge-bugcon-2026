@@ -74,7 +74,7 @@ bool loadVestidor() {
   return true;
 }
 
-// El tiro está en la tabla del vestidor (F9.5): sin esto, tiros inventados
+// El tiro está en la tabla del vestidor: sin esto, tiros inventados
 // por IR llenarían chal.bin u ocuparían la x de un badge real.
 bool legitimate(const uint8_t *share) {
   const uint16_t x = xOf(share);

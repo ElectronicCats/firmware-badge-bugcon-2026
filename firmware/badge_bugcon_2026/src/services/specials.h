@@ -1,22 +1,22 @@
 /**
  * @file specials.h
- * @brief Estampas especiales (F5.5): las genera el propio badge (no hay
+ * @brief Estampas especiales: las genera el propio badge (no hay
  * roles ni estaciones) y las pega en su álbum (services/album).
  *
  * - Catálogo: DEFS[] en specials.cpp, una línea por estampa con su tipo
  *   (card::SPECIAL = logro, hito o secreto; card::CHALLENGE = reto), su
  *   número, rareza, nombre (campo nickname) y descripción (campo handle).
  *   (tipo, número) identifica la estampa en el álbum, en ALBM, en la web y
- *   en el backend: una vez repartidos los badges no se renumera.
+ *   en tools/verify_album.py: una vez repartidos los badges no se renumera.
  * - Quién las da: los hitos de colección los revisa este servicio al
  *   arrancar y con cada cambio del álbum (AlbumChanged); Debut, con el primer
- *   botón (N1, F9). Las demás las da quien detecta el logro con award():
- *   Guante de Oro (penales, F7.2), los secretos de N2 (F9.3) y los retos de
- *   N3 (services/challenge_engine, F9.1).
+ *   botón (N1). Las demás las da quien detecta el logro con award():
+ *   Guante de Oro (penales), los secretos de N2 y los retos de
+ *   N3 (services/challenge_engine).
  * - Firma: con mi clave, como mi estampa (identity::signCard). Una especial
  *   no tiene a quién pedirle token: la firma con K_dev es la prueba de que la
  *   generó mi badge, y como la clave es por badge, no sirve en el álbum de
- *   otro. tools/verify_album.py y el backend la verifican con la clave del
+ *   otro. tools/verify_album.py la verifica con la clave del
  *   que exporta. Si cambia mi clave (provisión, `card no` en desarrollo) se
  *   vuelven a firmar las especiales del álbum (al arrancar y con
  *   CardChanged).
@@ -43,11 +43,11 @@ enum class Id : uint8_t {
   Collect10,     // 10/400 en el álbum
   Collect50,
   Collect100,
-  GoldenGlove, // Penales (F7.2)
-  Konami,      // Secretos de N2 (F9.3)
+  GoldenGlove, // Penales
+  Konami,      // Secretos de N2
   HiddenCommand,
   Morse,
-  Stage1, // Cadena de retos N3 (F9.4)
+  Stage1, // Cadena de retos N3
   Stage2,
   Stage3,
   Count

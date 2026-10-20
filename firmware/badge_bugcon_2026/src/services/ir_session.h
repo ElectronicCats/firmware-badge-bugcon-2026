@@ -1,6 +1,6 @@
 /**
  * @file ir_session.h
- * @brief Sesión de intercambio de estampas BugBeam (§3.4, F3.4): HELLO →
+ * @brief Sesión de intercambio de estampas BugBeam: HELLO →
  * CARD ↔ CARD → ACK, half-duplex, con reintentos, timeout y cancelación.
  *
  *   A (busca)                              B (puerto activo)
@@ -31,15 +31,15 @@
  *   ACK    sid u16, rid u16                                          (4 B)
  *   NACK   sid u16, rid u16, motivo u8                               (5 B)
  *
- * Token (§3.3): la CARD de cada uno lleva tok = HMAC(K_mío, "XCHG" || mi no
+ * Token: la CARD de cada uno lleva tok = HMAC(K_mío, "XCHG" || mi no
  * || su no || su nonce)[0..7], calculado por la función Token que recibe
  * begin() (services/identity; nullptr = en ceros). Peer::localNonce es mi
  * nonce de la sesión, el que cubre el token que me llegó: el álbum lo guarda
- * para que el backend lo verifique. Un badge no puede verificar la firma ni
- * el token del otro (no tiene su clave): aquí solo se revisan la versión y el
- * dorsal.
+ * para que tools/verify_album.py lo verifique. Un badge no puede verificar la
+ * firma ni el token del otro (no tiene su clave): aquí solo se revisan la
+ * versión y el dorsal.
  *
- * Tiro (F9.4): el share Shamir del reto N3 (services/challenge_engine) viaja
+ * Tiro: el share Shamir del reto N3 (services/challenge_engine) viaja
  * al final de la CARD; una CARD de 76 B (sin tiro) sigue siendo válida.
  *
  * Lógica pura: no transmite ni lee el reloj. services/ir_link le entrega las

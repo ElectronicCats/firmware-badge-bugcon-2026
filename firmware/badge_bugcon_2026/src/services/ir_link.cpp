@@ -40,7 +40,7 @@ const uint8_t ECHO_SHARE[ir_session::SHARE_BYTES] = {
     0xEC,           0xEC,         0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC};
 bool echoActive = false;
 
-// Copa por IR (F7.5): mi sesión y, con el lazo, un segundo par virtual.
+// Copa por IR: mi sesión y, con el lazo, un segundo par virtual.
 cup_link::Session cup_;
 cup_link::Session cupEcho_;
 cup::Squad cupEchoSquad_ = {};
@@ -154,7 +154,7 @@ void notify(bool force) {
                      static_cast<int32_t>(result));
 }
 
-// Igual que notify(), para la sesión de la Copa (F7.5): su propio evento.
+// Igual que notify(), para la sesión de la Copa: su propio evento.
 void notifyCup(bool force) {
   const bool changed = cup_.takeChanged();
   const bool finished = cup_.takeFinished();
@@ -293,7 +293,7 @@ bool init() {
   identity::cardSig(echoKey, &echoCard, echoCard.sig);
   echo.begin(&echoCard, randomWord, echoToken);
   echo.setShare(ECHO_SHARE);
-  // Eco Copa (F7.5): plantilla pareja, sin editar (como la de un asistente
+  // Eco Copa: plantilla pareja, sin editar (como la de un asistente
   // que no tocó sus estadísticas), con nombres genéricos.
   for (uint8_t i = 0; i < cup::SQUAD; ++i) {
     cupEchoSquad_.players[i].position = i;
@@ -423,7 +423,7 @@ bool echoSearch() { return echoActive && echo.search(millis()); }
 
 const ir_session::Peer &echoPeer() { return echo.peer(); }
 
-// --- Copa por IR (F7.5) ------------------------------------------------------
+// --- Copa por IR ------------------------------------------------------
 void cupBegin(uint16_t myBadgeNo, const cup::Squad &mine_squad,
               const cup_link::Session::Names &names) {
   cup_.begin(myBadgeNo, mine_squad, names, randomWord);

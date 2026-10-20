@@ -26,10 +26,10 @@
 #include "secrets.h"
 #include "slots.h"
 
-// D-06 / F2.10: el protocolo y hostConnected() suponen el Hardware CDC con
+// El protocolo y hostConnected() suponen el Hardware CDC con
 // Serial en el USB nativo (perfil `badge` de sketch.yaml).
 #if !ARDUINO_USB_MODE || !ARDUINO_USB_CDC_ON_BOOT
-#error "El badge usa USBMode=hwcdc y CDCOnBoot=cdc (D-06); ver sketch.yaml"
+#error "El badge usa USBMode=hwcdc y CDCOnBoot=cdc; ver sketch.yaml"
 #endif
 
 namespace usb_protocol {
@@ -214,7 +214,7 @@ void runAvatar(const char *) {
   expectPayload("AVTR", cfg::card::AVATAR_BYTES, avatarDone);
 }
 
-// Álbum con tokens para el backend y tools/verify_album.py (§3.3): mi
+// Álbum con tokens para tools/verify_album.py: mi
 // estampa y mi MAC en la cabecera y luego las entradas tal como están en
 // album.bin. Bloquea mientras el host lee (~40 ms con el álbum lleno), así
 // ningún log se mete entre los bytes.
@@ -241,7 +241,7 @@ void runAlbum(const char *) {
   }
 }
 
-// Instrumentación de energía (F4.7). Una sola línea, ~300 B con 11 apps: cabe
+// Instrumentación de energía. Una sola línea, ~300 B con 11 apps: cabe
 // en la cola TX (cfg::sys::SERIAL_TX_BUFFER).
 void runPower(const char *) {
   Serial.printf("OK estado=%s", power::stateName(power::state()));
@@ -275,7 +275,7 @@ void runPower(const char *) {
   Serial.print("\r\n");
 }
 
-// App qa (F12.3): `QA` abre la prueba guiada y `QA GOLD` el badge dorado; si
+// App qa: `QA` abre la prueba guiada y `QA GOLD` el badge dorado; si
 // ya está arriba, la reinicia. Los resultados llegan después en líneas
 // `RESULT qa_<bloque> …` y `RESULT qa …`.
 void runQa(const char *arg) {
@@ -296,7 +296,7 @@ void runQa(const char *arg) {
   }
 }
 
-// Retos de N3 (F9.1): la flag se verifica por su hash en el badge. OK trae
+// Retos de N3: la flag se verifica por su hash en el badge. OK trae
 // la etapa superada (también si ya la tenía).
 void runFlag(const char *arg) {
   size_t stage = 0;
@@ -316,7 +316,7 @@ void runFlag(const char *arg) {
   }
 }
 
-// Tiros de N3 (F9.4): el mío primero, como x:y en hex. Solo con la etapa 3
+// Tiros de N3: el mío primero, como x:y en hex. Solo con la etapa 3
 // abierta.
 void runShares(const char *) {
   if (challenge_engine::state(challenge_engine::count() - 1) ==
@@ -347,7 +347,7 @@ void runGolazo(const char *) {
   }
 }
 
-// Reloj del modo Escritorio (F11.1): segundos desde 1970 en hora local
+// Reloj del modo Escritorio: segundos desde 1970 en hora local
 // (tools/badge_usb.py time los calcula con la zona de la PC).
 void runTime(const char *arg) {
   char *end = nullptr;
@@ -360,7 +360,7 @@ void runTime(const char *arg) {
   replyOk();
 }
 
-// Notificador del modo Escritorio (F11.1): un script de la PC pinta los LEDs
+// Notificador del modo Escritorio: un script de la PC pinta los LEDs
 // (p. ej. rojo si falló la compilación); 000000 los apaga. Con los límites
 // de brillo y corriente de led_fx. update() los apaga al quitar el USB: el
 // efecto fijo no deja dormir y se comería las pilas.
@@ -382,7 +382,7 @@ void runLed(const char *arg) {
   replyOk();
 }
 
-// Tokens de IA del modo Escritorio (F11.10): seis enteros decimales separados
+// Tokens de IA del modo Escritorio: seis enteros decimales separados
 // por un espacio y, opcional, el nombre de la página. Solo RAM: tras un
 // reset, "Sin datos". El análisis de la línea está en services/token_store.h
 // (sin Arduino, probado en la PC).
@@ -401,7 +401,7 @@ void runTokens(const char *arg) {
   }
 }
 
-// Estampa de campeón (F11.2, mesa de soporte): toma la foto y deja el gafete
+// Estampa de campeón (mesa de soporte): toma la foto y deja el gafete
 // con refresco completo antes del OK, así ya se puede desconectar.
 void runChampion(const char *) {
   if (!champion::generate()) {

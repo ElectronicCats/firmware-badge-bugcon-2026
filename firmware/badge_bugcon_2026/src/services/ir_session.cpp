@@ -348,7 +348,7 @@ void Session::onCard(const uint8_t *p, size_t length, uint32_t now) {
   card::Card received;
   memcpy(&received, p + IDS_BYTES, sizeof(received));
   // La firma y el token no se pueden verificar aquí (son de su clave): los
-  // verifica el backend con lo que guarda el álbum.
+  // verifica tools/verify_album.py con lo que guarda el álbum.
   if (received.version != card::VERSION || received.badgeNo != peer_.badgeNo) {
     queueShort(Type::Nack, BAD_CARD, now);
     finishAfterTx_ = Result::Rejected;

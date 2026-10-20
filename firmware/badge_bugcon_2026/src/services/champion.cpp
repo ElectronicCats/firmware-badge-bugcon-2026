@@ -1,6 +1,6 @@
 /**
  * @file champion.cpp
- * @brief Foto de las estadísticas al cierre del evento (F11.2).
+ * @brief Foto de las estadísticas al cierre del evento.
  */
 #include "champion.h"
 

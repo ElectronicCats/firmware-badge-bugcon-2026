@@ -1,13 +1,13 @@
 /**
  * @file slots.h
- * @brief Slots de imagen del gafete/marco (F2.9, patrón del keychain).
+ * @brief Slots de imagen del gafete/marco (patrón del keychain).
  *
  * cfg::slots::COUNT imágenes de cfg::slots::BYTES en el formato del keychain
  * y de la e-paper: 1 bpp, filas completas, MSB primero, 1 = blanco, del tamaño
  * de la pantalla tal como la ve la UI. Se guardan tal como llegaron
  * ("slotN.bin", registro atómico de services/storage): la rotación al panel
  * solo se aplica al dibujar. Las suben y leen los comandos USB UPLD y READ, y
- * apps/frame las muestra; F11 las usa para el marco post-evento.
+ * apps/frame las muestra; el modo Escritorio las usa en su vista Marco.
  */
 #pragma once
 

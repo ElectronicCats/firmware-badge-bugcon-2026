@@ -1,13 +1,13 @@
 /**
  * @file album.h
- * @brief Álbum de estampas (F5.2): las estampas recibidas, deduplicadas, con
+ * @brief Álbum de estampas: las estampas recibidas, deduplicadas, con
  * su token de intercambio, en el registro "album.bin" de LittleFS.
  *
  * - Alta: add() valida la estampa y la guarda. Una estampa se identifica por
  *   (tipo, número): el dorsal en las de asistente y el id en las especiales y
- *   de reto (F5.5). Si ya estaba, se actualizan sus datos (el otro pudo
+ *   de reto. Si ya estaba, se actualizan sus datos (el otro pudo
  *   cambiar su nickname) pero se conserva el primer token que llegó: con uno
- *   por par basta para el ranking (§3.3).
+ *   por par basta para contar el intercambio.
  * - Intercambio IR: init() se suscribe a IrLinkChanged y guarda la estampa de
  *   ir_link::peer() cuando un intercambio termina en Ok (solo de asistente:
  *   las especiales las genera cada badge, services/specials). Va en MODULES[]
@@ -22,10 +22,10 @@
  *   selección por dorsal). Las consultas no tocan el flash: el álbum lleno se
  *   recorre en microsegundos.
  *
- * Firma y token (§3.3, services/identity): se guardan tal como llegan, con
+ * Firma y token (services/identity): se guardan tal como llegan, con
  * el nonce que cubre el token. El badge no los puede verificar (son de la
- * clave del otro): los verifica el backend al sincronizar (ALBM, F5.7) y una
- * estampa con firma inválida no cuenta allá.
+ * clave del otro): los verifica tools/verify_album.py con la exportación
+ * ALBM y una estampa con firma inválida no cuenta.
  *
  * Mi propia estampa no se guarda (cambia cuando edito la mía): collected()
  * la cuenta como "ya pegada" si tengo dorsal.
@@ -40,7 +40,7 @@
 
 namespace album {
 
-constexpr size_t TOKEN_BYTES = 8; // §3.3, igual que ir_session::TOKEN_BYTES
+constexpr size_t TOKEN_BYTES = 8; // Igual que ir_session::TOKEN_BYTES
 
 /** Una estampa del álbum (80 B, igual en RAM y en album.bin). */
 struct Entry {
@@ -48,7 +48,7 @@ struct Entry {
   uint8_t token[TOKEN_BYTES]; // Token del intercambio (ceros: sin token)
   uint16_t order;             // Orden de llegada: 1 = la primera
   // Mi nonce del intercambio (u32 little endian): el que cubre el token. En
-  // ceros en las guardadas antes de F5.1 (eran 6 B reservados).
+  // ceros en las de versiones anteriores del firmware (eran 6 B reservados).
   uint8_t nonce[4];
   uint8_t reserved[2]; // En ceros (p. ej. la hora, cuando exista)
 };
@@ -118,7 +118,7 @@ uint16_t collected();
 void bitmap(uint8_t *out);
 
 /**
- * Texto del QR del álbum (F5.6, §3.6): la vista rápida web en un teléfono.
+ * Texto del QR del álbum: la vista rápida web en un teléfono.
  * cfg::album::QR_URL + "<dorsal>/<bitmap>/<tag>": el dorsal en decimal, el
  * bitmap (80 caracteres) y el tag de identity::albumTag() (13) en base32 de
  * RFC 4648 sin relleno, todo en el alfabeto alfanumérico del QR. Las

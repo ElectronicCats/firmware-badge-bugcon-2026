@@ -18,9 +18,9 @@ namespace {
 
 constexpr const char *TAG = "specials";
 
-// PROVISIONAL hasta el catálogo de F0.8: nombres y textos se pueden cambiar
+// PROVISIONAL hasta confirmar el catálogo: nombres y textos se pueden cambiar
 // (las ya pegadas se quedan como llegaron); tipo y número, no. En el orden de
-// Id. web/album (F6.3) muestra el nombre y el texto de la estampa.
+// Id. web/album muestra el nombre y el texto de la estampa.
 const Def DEFS[] = {
     {card::SPECIAL, 1, card::COMMON, "Debut", "Primer botón", nullptr},
     {card::SPECIAL, 2, card::COMMON, "Primer pase", "Primer intercambio",
@@ -90,7 +90,7 @@ void checkMilestones() {
   }
 }
 
-// Los botones de la QA de fábrica (F12.3) no son el primer botón del
+// Los botones de la QA de fábrica no son el primer botón del
 // asistente; además el aviso de la especial taparía la QA.
 void onButton(const Event &, void *) {
   const uint8_t qa = 1u << static_cast<uint8_t>(power::Hold::Qa);
@@ -110,7 +110,7 @@ bool init() {
       event_bus::subscribe(EventType::AlbumChanged, onAlbumChanged) &&
       event_bus::subscribe(EventType::CardChanged, onCardChanged);
   resign();
-  checkMilestones(); // Álbumes de antes de F5.5
+  checkMilestones(); // Álbumes de versiones anteriores del firmware
   return subscribed;
 }
 

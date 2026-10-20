@@ -1,8 +1,8 @@
 /**
  * @file power.h
- * @brief Máquina de estados de energía (F4.1, §F4 del plan).
+ * @brief Máquina de estados de energía.
  *
- *   USB    (F4.6) no hay VBUS en un GPIO (H-3): host CDC con el puerto abierto
+ *   USB    no hay VBUS en un GPIO: host CDC con el puerto abierto
  *          (usb_protocol::hostConnected()) o el bus vivo aunque esté cerrado
  *          (SOF, Serial.isPlugged(), con cfg::power::USB_UNPLUG_MS de
  *          tolerancia). Lo alimenta el host: sin sueño y su tiempo no gasta
@@ -16,16 +16,16 @@
  * IR. REPOSO ACTIVE_MS sin entrada. Cualquier entrada → ACTIVO. SUEÑO
  * IDLE_TO_SLEEP_MS en REPOSO. Cualquier entrada → ACTIVO.
  *
- * Lo que hace el badge en cada estado: en REPOSO, light sleep (F4.2,
- * lightSleep()); en SUEÑO, deep sleep (F4.3, deepSleep()).
+ * Lo que hace el badge en cada estado: en REPOSO, light sleep
+ * (lightSleep()); en SUEÑO, deep sleep (deepSleep()).
  *
- * Periféricos (F4.4): CPU a cfg::power::CPU_MHZ desde init(); radio apagado
+ * Periféricos: CPU a cfg::power::CPU_MHZ desde init(); radio apagado
  * salvo con el AP de wifi_config, que lo apaga y libera al terminar; el
  * acelerómetro siempre en low-power con INT1 de movimiento; la e-paper en
  * deep sleep tras cada refresco; LEDs con el brillo y la corriente limitados
  * por led_fx y en (0,0,0) al terminar cada efecto y antes del deep sleep.
  *
- * Deep sleep (F4.3): con el gafete en la e-paper, LEDs en (0,0,0) y el panel
+ * Deep sleep: con el gafete en la e-paper, LEDs en (0,0,0) y el panel
  * en su sueño profundo. Despierta por ext1 (cualquier botón en bajo, con los
  * pull-ups del dominio RTC: los botones no tienen externos) o ext0 (INT1 en
  * alto, solo si hay acelerómetro); el TSOP no despierta. Al despertar el
@@ -34,12 +34,12 @@
  * que ya muestra y no refresca (epaper::show()). Si deepSleep() no puede
  * (botón presionado, INT1 activo, gafete no dibujado), SUEÑO hace light sleep.
  *
- * Light sleep (F4.2): el core Arduino viene sin CONFIG_PM_ENABLE (ni tickless
+ * Light sleep: el core Arduino viene sin CONFIG_PM_ENABLE (ni tickless
  * idle), así que esp_pm_configure() no sirve y loop() llama a lightSleep()
  * cuando no hay nada en curso. Despierta cuando cambia el nivel de un botón,
  * de la salida del TSOP o de INT1 (si hay acelerómetro), o tras
  * cfg::power::LIGHT_SLEEP_MAX_MS. Millis() sigue contando dormido. No duerme
- * en USB (R-13, F4.6): el S3 no despierta por USB y el primer comando del
+ * en USB: el S3 no despierta por USB y el primer comando del
  * host esperaría al timer.
  *
  * holdAwake(): un servicio ocupado (AP de Wi-Fi, intercambio IR) mantiene
@@ -55,10 +55,10 @@ namespace power {
 enum class State : uint8_t { Active, Idle, Sleep, Usb, Count };
 
 enum class Hold : uint8_t {
-  Wifi, // SoftAP de configuración encendido (F6.11)
-  Ir,   // Búsqueda o intercambio IR en curso (F3)
-  Qa,   // App qa o badge dorado (F12.3)
-  Game, // Partido de futbolito sin pausa: inclinar no genera eventos (F7.10)
+  Wifi, // SoftAP de configuración encendido
+  Ir,   // Búsqueda o intercambio IR en curso
+  Qa,   // App qa o badge dorado
+  Game, // Partido de futbolito sin pausa: inclinar no genera eventos
   Count
 };
 
@@ -82,7 +82,7 @@ uint8_t holds();
 uint32_t idleMs();
 
 /**
- * ms acumulados en cada estado desde el encendido o un reset (F4.5/F4.7):
+ * ms acumulados en cada estado desde el encendido o un reset:
  * sobreviven al deep sleep, que cuenta como SUEÑO.
  */
 uint32_t timeInMs(State state);
@@ -140,11 +140,11 @@ SleepStats sleepStats();
 void allowSleepOnUsb(bool allow);
 
 /**
- * Prueba de F4.2 sin nadie que presione (consola `pwr wake`): en el próximo
- * light sleep, ya armado el despertar, lleva `pin` a su nivel de despertar y
- * lo suelta cfg::power::TEST_WAKE_HOLD_MS después. Un botón: salida en bajo
- * (como presionarlo). IR_RX: IO18 deja de ser salida y el pull-up de IO17
- * sube la línea (solo con el puente IO18 → IO17 del DevKit). En deep sleep
+ * Prueba del light sleep sin nadie que presione (consola `pwr wake`): en el
+ * próximo light sleep, ya armado el despertar, lleva `pin` a su nivel de
+ * despertar y lo suelta cfg::power::TEST_WAKE_HOLD_MS después. Un botón: salida
+ * en bajo (como presionarlo). IR_RX: IO18 deja de ser salida y el pull-up de
+ * IO17 sube la línea (solo con el puente IO18 → IO17 del DevKit). En deep sleep
  * (deepSleepNow()), un botón lo baja el ULP; IR_RX e INT1 no aplican.
  * @return false si `pin` no despierta al badge.
  */

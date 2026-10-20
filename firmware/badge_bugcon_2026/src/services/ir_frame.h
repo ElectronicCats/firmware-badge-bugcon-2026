@@ -1,6 +1,6 @@
 /**
  * @file ir_frame.h
- * @brief Tramas BugBeam (§3.4 del plan, F3.3): codificación a tiempos IR,
+ * @brief Tramas BugBeam: codificación a tiempos IR,
  * decodificación y CRC-16.
  *
  * Capa física: portadora de 36 kHz (la pone ir_transmitter), distancia de
@@ -34,7 +34,7 @@ constexpr size_t MAX_DURATIONS = 2 + 16 * MAX_BYTES + 1;
 static_assert(MAX_DURATIONS <= cfg::ir::MAX_PULSES,
               "el receptor no guarda una trama BugBeam completa");
 
-/** Tipo de mensaje (4 bits). Los reservados son de F7 y F9. */
+/** Tipo de mensaje (4 bits). Los reservados no se usan. */
 enum class Type : uint8_t {
   Ping = 0,      // Pruebas y diagnóstico (consola); payload libre
   Hello = 1,     // Inicio de sesión
@@ -42,12 +42,12 @@ enum class Type : uint8_t {
   Card = 3,      // Estampa + token
   Ack = 4,
   Nack = 5,
-  GameCommit = 6, // Reservado (F7.3, penales por IR)
-  GameReveal = 7, // Reservado (F7.3, penales por IR)
+  GameCommit = 6, // Reservado (penales por IR)
+  GameReveal = 7, // Reservado (penales por IR)
   Share = 8,      // Reservado (los tiros de N3 van en la CARD)
-  CupHello = 9,   // F7.5: sesión de la Copa por IR (services/cup_link)
-  CupData = 10,   // F7.5: plantilla, semilla o táctica de una jugada
-  CupAck = 11,    // F7.5
+  CupHello = 9,   // Sesión de la Copa por IR (services/cup_link)
+  CupData = 10,   // Plantilla, semilla o táctica de una jugada
+  CupAck = 11,    // Confirmación de la Copa por IR
 };
 
 struct Frame {
@@ -57,7 +57,7 @@ struct Frame {
   uint8_t payload[MAX_PAYLOAD];
 };
 
-/** Tiempos de los símbolos en µs (cfg::ir::BEAM_*; F3.2 los ajusta). */
+/** Tiempos de los símbolos en µs (cfg::ir::BEAM_*; `ir timing` los ajusta). */
 struct Timing {
   uint16_t leaderMark;
   uint16_t leaderSpace;

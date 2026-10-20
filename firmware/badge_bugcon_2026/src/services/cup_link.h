@@ -1,6 +1,6 @@
 /**
  * @file cup_link.h
- * @brief Copa BugCon por IR (F7.5, §5.2 sesión 63): intercambia las dos
+ * @brief Copa BugCon por IR: intercambia las dos
  * plantillas de 5 estampas y acuerda una semilla común por commit-reveal
  * entre dos badges, para que games/cup.h simule el mismo partido en ambos.
  *

@@ -183,7 +183,7 @@ esp_err_t postCard(httpd_req_t *req) {
   return sendText(req, "400 Bad Request", reply);
 }
 
-// Portal cautivo (D-17): con el DNS de abajo, las sondas de conectividad del
+// Portal cautivo: con el DNS de abajo, las sondas de conectividad del
 // teléfono llegan aquí con rutas que no existen (/generate_204,
 // /hotspot-detect.html…); la redirección le dice que hay que "iniciar
 // sesión" y abre la página sola. No cuenta como actividad: el teléfono sondea

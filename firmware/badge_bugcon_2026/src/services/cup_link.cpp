@@ -1,6 +1,6 @@
 /**
  * @file cup_link.cpp
- * @brief Implementación de la sesión de la Copa por IR (F7.5).
+ * @brief Implementación de la sesión de la Copa por IR.
  */
 #include "cup_link.h"
 

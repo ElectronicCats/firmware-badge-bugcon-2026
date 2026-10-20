@@ -1,9 +1,9 @@
 /**
  * @file challenge_engine.h
- * @brief Retos de N3, "La Gran Final" (F9): etapas, estados, pistas,
+ * @brief Retos de N3, "La Gran Final": etapas, estados, pistas,
  * verificación local de la flag y tiros (shares Shamir) recolectados.
  *
- * - Datos: el código es público (GPL-3.0, D-22), así que nada de N3 vive
+ * - Datos: el código es público (GPL-3.0), así que nada de N3 vive
  *   aquí. La partición `vestidor` (64 KB, la graba la provisión con lo que
  *   genera tools/challenges/, privado) empieza con la cabecera Vestidor y
  *   en 0x2000 trae la tabla de tiros; el blob de la etapa 2 (0x1000) el
@@ -14,7 +14,7 @@
  *   una da su estampa de reto (specials::Id::Stage1..3).
  * - Verificación: el vestidor solo trae
  *   SHA-256("BB26FLAG" || etapa (u8, desde 1) || flag en UTF-8) por etapa
- *   (tools/identity.py flag). El flash se puede leer (D-10), así que el hash
+ *   (tools/identity.py flag). El flash se puede leer, así que el hash
  *   se puede atacar fuera de línea: cada flag lleva ≥ 64 bits al azar.
  * - Estados: Locked (falta la etapa anterior), Open o Solved. Solved = tengo
  *   la estampa de la etapa en el álbum, así que el progreso no necesita
@@ -25,7 +25,7 @@
  * - Tiros (etapa 3): mi tiro viene del vestidor y viaja en mi CARD en cada
  *   intercambio IR (ir_session); los de otros badges se guardan en chal.bin
  *   (hasta cfg::challenges::MAX_SHARES, uno por x, sin el mío) solo si
- *   coinciden con su compromiso en la tabla del vestidor (F9.5: un tiro
+ *   coinciden con su compromiso en la tabla del vestidor (un tiro
  *   inventado por IR no ocupa lugar). El badge no los combina: se leen con
  *   `SHARES` por USB.
  *

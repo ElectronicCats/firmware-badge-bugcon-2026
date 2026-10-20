@@ -13,7 +13,8 @@
 namespace ir_remote {
 namespace {
 
-constexpr uint16_t BUTTON_VERSION = 1; // El de remote<n>.bin (sesión 82)
+constexpr uint16_t BUTTON_VERSION =
+    1; // Mismo formato que el antiguo remote<n>.bin
 constexpr uint16_t BRANDS_VERSION = 1;
 constexpr const char *BRANDS_FILE = "remote.bin";
 constexpr uint8_t USER = cfg::remote::USER_BRANDS;

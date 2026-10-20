@@ -1,18 +1,17 @@
 /**
  * @file champion.h
- * @brief Estampa de campeón (F11.2): al cerrar el evento el badge congela
+ * @brief Estampa de campeón: al cerrar el evento el badge congela
  * sus estadísticas personales en "campeon.bin" y el gafete (apps/home) pasa
  * a mostrarlas. Es la raíz, así que es lo que queda en la e-paper al dormir
  * o al quitar la energía.
  *
- * Dispara: el comando USB `CAMPEON` (mesa de soporte, F13.5; vuelve a tomar
+ * Dispara: el comando USB `CAMPEON` (mesa de soporte; vuelve a tomar
  * la foto) o el reloj al pasar cfg::champion::CLOSE_LOCAL, solo si está
  * fijado (`TIME`) y aún no hay foto. Con SW1 apagado el reloj se pierde, así
  * que la vía segura es el USB.
  *
  * La foto no cambia sola: es "final". Ajustes > Borrar progreso la borra.
- * Lo que dice lo escribe el propio badge: no sirve como prueba de premios
- * (D-21).
+ * Lo que dice lo escribe el propio badge: no sirve como prueba de premios.
  */
 #pragma once
 

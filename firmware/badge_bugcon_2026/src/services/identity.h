@@ -1,35 +1,34 @@
 /**
  * @file identity.h
- * @brief Identidad del badge (F5.1, §3.3 del plan): dorsal y clave K_dev,
+ * @brief Identidad del badge: dorsal y clave K_dev,
  * firma de la estampa y tokens de intercambio.
  *
- * - Provisión (F12.4): la herramienta calcula
+ * - Provisión: la herramienta calcula
  *   K_dev = HMAC-SHA256(K_master, MAC || badge_no) y la escribe en NVS (clave
  *   cfg::identity::NVS_KEY, registro Record de abajo) junto con el dorsal.
- *   K_master nunca entra al firmware. NVS solo se escribe en la provisión
- *   (D-15).
+ *   K_master nunca entra al firmware. NVS solo se escribe en la provisión.
  * - Sin provisionar (desarrollo): la clave se deriva igual, pero con la clave
  *   maestra pública DEV_MASTER y el dorsal que fije la consola (`card no`).
  *   Todo funciona (firmas, tokens, álbum) y una herramienta con DEV_MASTER
- *   verifica lo que sale de un DevKit; el backend, con K_master, lo rechaza.
+ *   verifica lo que sale de un DevKit; con K_master se rechaza.
  * - Firma de la estampa: sig = HMAC-SHA256(K_dev, bytes 0..47)[0..15].
  * - Token de intercambio (A envía a B):
  *   tok = HMAC-SHA256(K_A, "XCHG" || A.no || B.no || nonce_B)[0..7], con los
  *   números en u16 y el nonce en u32 little endian (como la estampa). nonce_B
  *   es el del HELLO de B: B lo guarda junto al token (album::Entry).
- * - Tag del QR del álbum (F5.6):
+ * - Tag del QR del álbum:
  *   tag = HMAC-SHA256(K_dev, "ALBQ" || badge_no || bitmap)[0..7], con el
  *   bitmap de album::bitmap() (cfg::album::BITMAP_BYTES). Solo dice que el
- *   bitmap salió de ese badge: no es un token, no cuenta para el ranking.
+ *   bitmap salió de ese badge: no es un token, no cuenta como intercambio.
  *
  * Verificación: las claves son simétricas y por badge, así que un badge NO
- * puede verificar la firma ni el token de otro (no tiene K_A). Eso lo hace el
- * backend (o tools/identity.py), que re-deriva K_A con K_master. Un badge
- * solo verifica lo hecho con una clave que conoce: la suya o la de un par de
- * prueba derivada de DEV_MASTER (el "Eco" del lazo IR).
+ * puede verificar la firma ni el token de otro (no tiene K_A). Eso lo hacen
+ * tools/verify_album.py y tools/identity.py, que re-derivan K_A con K_master.
+ * Un badge solo verifica lo hecho con una clave que conoce: la suya o la de un
+ * par de prueba derivada de DEV_MASTER (el "Eco" del lazo IR).
  *
- * Las mismas funciones están en tools/identity.py (referencia del backend,
- * de provision.py y de verify_album.py).
+ * Las mismas funciones están en tools/identity.py (referencia de
+ * provision.py y de verify_album.py).
  */
 #pragma once
 
@@ -54,7 +53,7 @@ struct Record {
 };
 static_assert(sizeof(Record) == 36, "el registro de identidad mide 36 B");
 
-/** Clave maestra de desarrollo: pública, no sirve para el ranking. */
+/** Clave maestra de desarrollo: pública, no sirve para premios. */
 extern const char DEV_MASTER[];
 
 /**

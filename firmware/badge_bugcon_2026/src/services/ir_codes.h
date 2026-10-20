@@ -1,12 +1,12 @@
 /**
  * @file ir_codes.h
- * @brief Base de códigos de apagado de TV para TV-Gone (F8.1).
+ * @brief Base de códigos de apagado de TV para TV-Gone.
  *
  * Los datos los genera tools/ir_codes.py en ir_codes.cpp: cada código ya
  * viene como tiempos en µs (marca, espacio, …, empezando y terminando con
  * marca; las repeticiones de su protocolo incluidas) con su portadora. Se
  * envía con ir_link::sendCode(), que pone la portadora solo para ese código.
- * El orden de CODES es el de envío. La base es propia (D-12): para agregar
+ * El orden de CODES es el de envío. La base es propia: para agregar
  * una marca se edita la lista del script, no el .cpp.
  */
 #pragma once
@@ -16,7 +16,7 @@
 
 namespace ir_codes {
 
-// Bits de Code::regions: dónde se venden esas TVs (la app tvgone, F8.2).
+// Bits de Code::regions: dónde se venden esas TVs (la app tvgone).
 constexpr uint8_t AMERICA = 1;
 constexpr uint8_t EUROPE = 2;
 

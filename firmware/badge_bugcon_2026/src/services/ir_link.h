@@ -1,10 +1,10 @@
 /**
  * @file ir_link.h
- * @brief Enlace infrarrojo BugBeam (F3.3): une el transmisor, el receptor,
+ * @brief Enlace infrarrojo BugBeam: une el transmisor, el receptor,
  * las tramas (ir_frame) y la sesión de intercambio (ir_session).
  *
  * - Único dueño del IR: todo lo que se transmite pasa por aquí (también las
- *   pruebas de la consola y, en F8, los códigos de TV).
+ *   pruebas de la consola y los códigos de TV).
  * - Sin eco propio: el RX se apaga mientras se transmite y vuelve con
  *   IrTxDone.
  * - Escucha antes de hablar: no transmite mientras llega una trama
@@ -24,7 +24,7 @@
  * de ECHO_NO en este badge (identity::devKey), así la consola puede
  * verificarlos. Su tiro de N3 es falso (x = ECHO_NO, y en 0xEC).
  *
- * Energía (F4): el TSOP siempre está alimentado (sin gating, H-4); escuchar
+ * Energía: el TSOP siempre está alimentado (la PCB no tiene gating); escuchar
  * no cuesta más. Una búsqueda o un intercambio en curso impiden el sueño
  * (power::holdAwake(Hold::Ir)).
  */
@@ -67,7 +67,7 @@ uint32_t lastExchangeMs();
 /** Tiro de N3 que va en mi CARD (services/challenge_engine; debe vivir). */
 void setShare(const uint8_t *share);
 
-// --- Copa por IR (F7.5) ------------------------------------------------------
+// --- Copa por IR ------------------------------------------------------
 /**
  * Prepara la sesión de la Copa con mi plantilla y la de los otros 4; debe
  * vivir mientras dure la búsqueda o el intercambio (se copia al resolver el
@@ -94,7 +94,7 @@ cup_link::Session &cupEchoSession();
 // --- Diagnóstico (consola) --------------------------------------------------
 /**
  * Recibe cada trama cruda con el resultado de decodificarla como BugBeam
- * (`frame` solo es válida con Status::Ok). Base del sniffer (F3.7).
+ * (`frame` solo es válida con Status::Ok). Base del sniffer.
  */
 using Observer = void (*)(const uint16_t *durations, size_t length,
                           ir_frame::Status status,
@@ -108,8 +108,8 @@ bool sendFrame(const ir_frame::Frame &frame);
 /** Transmite tiempos crudos (marca, espacio...); false si está ocupado. */
 bool sendRaw(const uint16_t *durationsUs, size_t length);
 /**
- * Transmite un código de TV (F8, services/ir_codes) con su portadora al
- * ciclo de trabajo cfg::ir::TV_CARRIER_DUTY (F8.3) y, al terminar, regresa a
+ * Transmite un código de TV (services/ir_codes) con su portadora al
+ * ciclo de trabajo cfg::ir::TV_CARRIER_DUTY y, al terminar, regresa a
  * la del enlace. Si la del enlace es 0 (puente del
  * DevKit), el código también sale sin portadora. false si está ocupado.
  */
@@ -129,7 +129,7 @@ const ir_session::Peer &echoPeer();
 bool setCarrier(uint32_t hz);
 uint32_t carrier();
 
-/** Tiempos de los símbolos (F3.2); false si no son coherentes. */
+/** Tiempos de los símbolos; false si no son coherentes. */
 bool setTiming(const ir_frame::Timing &timing);
 const ir_frame::Timing &timing();
 

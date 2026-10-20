@@ -1,6 +1,6 @@
 /**
  * @file identity.cpp
- * @brief Identidad en NVS y HMAC-SHA256 con el mbedTLS del core (§3.3).
+ * @brief Identidad en NVS y HMAC-SHA256 con el mbedTLS del core.
  */
 #include "identity.h"
 

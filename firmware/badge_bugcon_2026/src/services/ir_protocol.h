@@ -1,7 +1,7 @@
 /**
  * @file ir_protocol.h
  * @brief Reconoce el protocolo de un código IR capturado (control remoto
- * universal, F8.4) por su primera marca y su primer espacio.
+ * universal) por su primera marca y su primer espacio.
  *
  * El sniffer entrega la envolvente que deja el TSOP, sin la portadora: para
  * repetir el código hay que adivinarla. Cada protocolo conocido tiene un
@@ -10,7 +10,7 @@
  * parece, OTHER: se repite en crudo a 38 kHz, la portadora más común.
  *
  * Sin Arduino: tools/test_ir_codes.py lo compila en la PC contra cada código
- * de services/ir_codes. No hizo falta IRremoteESP8266 (D-07): solo se
+ * de services/ir_codes. No hizo falta IRremoteESP8266: solo se
  * necesita la portadora, no los datos.
  */
 #pragma once

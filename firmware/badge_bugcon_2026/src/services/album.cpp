@@ -151,7 +151,7 @@ void setToken(Entry &e, const uint8_t *token, uint32_t nonce) {
 Result addEntry(const card::Card &c, const uint8_t *token, uint32_t nonce,
                 bool persist) {
   // La firma y el token no se verifican aquí (son de la clave del otro): se
-  // guardan para el backend.
+  // guardan para tools/verify_album.py.
   if (!valid(c)) {
     return Result::Invalid;
   }
@@ -159,8 +159,8 @@ Result addEntry(const card::Card &c, const uint8_t *token, uint32_t nonce,
   if (existing != nullptr) {
     Entry next = *existing;
     next.card = c;
-    // Se conserva el primer token (con su nonce); uno en ceros (antes de
-    // F5.1) se completa.
+    // Se conserva el primer token (con su nonce); uno en ceros (de una versión
+    // anterior del firmware) se completa.
     if (token != nullptr && isZero(next.token, TOKEN_BYTES)) {
       setToken(next, token, nonce);
     }
@@ -203,7 +203,7 @@ void onLinkChanged(const Event &event, void *) {
   }
   const ir_session::Peer &peer = ir_link::peer();
   // Por IR solo viajan estampas de asistente: las especiales las genera
-  // cada badge para sí (services/specials, F5.5).
+  // cada badge para sí (services/specials).
   const Result result = peer.card.type == card::ATTENDEE
                             ? add(peer.card, peer.token, peer.localNonce)
                             : (last = Result::Invalid);

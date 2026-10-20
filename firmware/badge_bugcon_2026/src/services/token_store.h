@@ -1,6 +1,6 @@
 /**
  * @file token_store.h
- * @brief Páginas de tokens de IA del modo Escritorio (F11.10): el análisis de
+ * @brief Páginas de tokens de IA del modo Escritorio: el análisis de
  * la línea `TOKENS` y el almacén de las páginas.
  *
  * La línea es `TOKENS <entrada> <salida> <caché_lect> <caché_escr>

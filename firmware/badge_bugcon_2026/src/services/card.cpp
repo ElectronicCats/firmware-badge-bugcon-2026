@@ -23,9 +23,9 @@ constexpr uint16_t FILE_VERSION = 1; // Formato del registro en storage
 constexpr const char *AVATAR_FILE = "avatar.bin";
 constexpr uint16_t AVATAR_VERSION = 1;
 
-// PROVISIONAL hasta que los organizadores definan el catálogo (F0.8). El
+// PROVISIONAL hasta que los organizadores definan el catálogo. El
 // índice viaja en la estampa: una vez repartidos los badges no se reordena,
-// solo se agrega al final. La web (F6.1) usa la misma tabla.
+// solo se agrega al final. La web usa la misma tabla.
 const char *const TEAMS[] = {"Red Team", "Blue Team", "Purple Team", "Hardware",
                              "AppSec",   "OSINT",     "Forense",     "Cripto"};
 const char *const POSITIONS[] = {"Portero", "Defensa", "Medio", "Delantero",
