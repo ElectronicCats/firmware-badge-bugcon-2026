@@ -3,7 +3,7 @@
 # El core de Arduino usa este archivo en lugar de PartitionScheme porque está
 # en la raíz del sketch (recipe.hooks.prebuild.3 de platform.txt).
 #
-# Restricciones que fijan el diseño (§3.2 del plan):
+# Restricciones que fijan el diseño :
 #   - otadata debe quedar en 0xE000: arduino-cli upload graba boot_app0.bin ahí.
 #     Por eso nvs mide 20 KB (0x9000-0xE000) y no 24 KB.
 #   - app0/app1 miden lo mismo que en default_8MB (sketch.yaml): el core revisa
@@ -12,8 +12,8 @@
 #     arrancar (CHECK_BOOT). Sirve para leer fallas de campo con esptool.
 #   - littlefs usa el subtipo 0x83 (littlefs). Las etiquetas "littlefs" y
 #     "vestidor" se repiten en cfg::storage (badge_config.h).
-#   - vestidor (reto N3, F9): datos con subtipo propio 0x40; nada del firmware
-#     la monta. Se llena en la provisión (F12).
+#   - vestidor (reto N3): datos con subtipo propio 0x40; nada del firmware
+#     la monta. Se llena en la provisión.
 #
 # Name,   Type, SubType,  Offset,   Size,     Flags
 nvs,      data, nvs,      0x9000,   0x5000,

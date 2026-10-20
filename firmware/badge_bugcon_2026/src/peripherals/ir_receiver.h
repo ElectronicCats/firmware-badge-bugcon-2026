@@ -10,12 +10,12 @@
  * tiempos entre flancos, la polaridad no importa: con el puente IO18 -> IO17
  * del DevKit (activo en alto) se lee igual.
  *
- * Por qué una ISR de GPIO y no RMT RX (F3.1): un canal RX del S3 guarda 48
+ * Por qué una ISR de GPIO y no RMT RX: un canal RX del S3 guarda 48
  * símbolos (192 con los 4 bloques) y una trama con estampa lleva ~650; el
  * HAL de Arduino no expone la recepción parcial del IDF. La ISR cuesta poco:
  * el TSOP no pasa de ~1400 ráfagas/s (~2800 flancos/s).
  *
- * Filtro de glitches (H-7): un pulso o hueco de menos de
+ * Filtro de glitches: un pulso o hueco de menos de
  * cfg::ir::GLITCH_MAX_US se funde con los intervalos vecinos, como si no
  * hubiera existido.
  *
@@ -61,7 +61,7 @@ size_t readFrame(uint16_t *durationsUs, size_t maxLength);
 /**
  * micros() del último flanco de la trama que entregó readFrame(): el
  * silencio entre dos tramas no depende de cuándo las atendió el loop
- * (control remoto universal, F8.4).
+ * (control remoto universal).
  */
 uint32_t lastFrameEndUs();
 

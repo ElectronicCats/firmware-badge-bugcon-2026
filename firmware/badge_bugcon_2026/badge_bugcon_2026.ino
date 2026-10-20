@@ -13,54 +13,54 @@
  *      curso, deja dormir a services/power.
  *
  * Aplicaciones:
- *  - La UI (ui/app_manager, F2.5; tema ui/theme, F2.6): pila de apps de
+ *  - La UI (ui/app_manager; tema ui/theme): pila de apps de
  *    APPS[] en la e-paper de 200×200. Arranca con la pantalla de bienvenida
  *    encima de la raíz. Agregar una app = agregar una línea.
- *  - El enlace IR BugBeam (services/ir_link, F3) corre en segundo plano; las
+ *  - El enlace IR BugBeam (services/ir_link) corre en segundo plano; las
  *    apps de apps/ir_share muestran el intercambio de estampas y
- *    services/album (F5.2) guarda las recibidas. La app apps/album (F5.3) es
- *    el álbum y apps/card (F5.4), Mi Estampa: verla y editarla en el badge.
- *    services/specials (F5.5) pega las estampas especiales que gana el badge
+ *    services/album guarda las recibidas. La app apps/album es
+ *    el álbum y apps/card, Mi Estampa: verla y editarla en el badge.
+ *    services/specials pega las estampas especiales que gana el badge
  *    y apps/album las anuncia.
- *  - Retos de N3 (F9.1): services/challenge_engine verifica por hash la flag
+ *  - Retos de N3: services/challenge_engine verifica por hash la flag
  *    de `FLAG` (USB) y pega la estampa de la etapa; apps/challenges ("Retos"
  *    en el menú) muestra las etapas y sus pistas. Sus datos (hashes, pistas,
- *    texto cifrado, mi tiro) vienen de la partición vestidor (F9.4) y los
+ *    texto cifrado, mi tiro) vienen de la partición vestidor y los
  *    tiros de otros badges llegan en la CARD de cada intercambio IR.
- *  - N1 (F9.2): apps/lights, "Presiona cualquier botón" en el primer arranque
+ *  - N1: apps/lights, "Presiona cualquier botón" en el primer arranque
  *    y con el D-pad desde el gafete: colores, ola, apagar y porra.
- *  - Secretos de N2 (F9.3): services/secrets pega su estampa especial con el
+ *  - Secretos de N2: services/secrets pega su estampa especial con el
  *    código Konami, el comando oculto de la consola o el Morse de cabeza.
- *  - Juegos (F7): apps/games es la lista; apps/penalty, penales contra la CPU
- *    (F7.2), y apps/cup, Copa BugCon con la plantilla del álbum (F7.4), sobre
+ *  - Juegos: apps/games es la lista; apps/penalty, penales contra la CPU,
+ *    y apps/cup, Copa BugCon con la plantilla del álbum, sobre
  *    el motor y las reglas de src/games/.
- *  - TV-Gone (apps/tvgone, F8.2): Infrarrojo > TV-Gone manda los códigos de
+ *  - TV-Gone (apps/tvgone): Infrarrojo > TV-Gone manda los códigos de
  *    apagado de services/ir_codes de la región elegida, con aviso de uso
  *    responsable la primera vez.
- *  - Control remoto universal (apps/remote, F8.4): Infrarrojo > Control
+ *  - Control remoto universal (apps/remote): Infrarrojo > Control
  *    remoto aprende hasta 8 botones de otros controles y los repite.
- *  - Modo Escritorio (apps/desk, F11.1): Herramientas abre el reloj, el
+ *  - Modo Escritorio (apps/desk): Herramientas abre el reloj, el
  *    marco con los slots y el temporizador; con USB no regresa al gafete.
- *  - Estampa de campeón (services/champion, F11.2): al cierre (`CAMPEON` por
+ *  - Estampa de campeón (services/champion): al cierre (`CAMPEON` por
  *    USB o la fecha con el reloj fijado) el gafete pasa a mostrar las
  *    estadísticas congeladas, lo que queda en la e-paper sin energía.
  *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
  *    los datos (además, mi estampa), con confirmación.
- *  - QA de producción (apps/qa, F12.3): A+B presionados al encender o el
+ *  - QA de producción (apps/qa): A+B presionados al encender o el
  *    comando USB `QA`; `QA GOLD` abre el badge dorado que devuelve los PING.
- *  - El puerto USB (services/usb_protocol, F2.9; Hardware CDC, D-06) atiende
+ *  - El puerto USB (services/usb_protocol; Hardware CDC) atiende
  *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...);
  *    las imágenes que llegan las muestra apps/frame. Las demás líneas van a
- *    la consola de bring-up por bloques (apps/bringup, F1.1): escribir
+ *    la consola de bring-up por bloques (apps/bringup): escribir
  *    `help`. La consola pausa la UI mientras corre una prueba.
- *  - El Wi-Fi de configuración (services/wifi_config, F6.11, D-16): AP propio
+ *  - El Wi-Fi de configuración (services/wifi_config): AP propio
  *    y servidor HTTP para editar la estampa desde el teléfono, solo bajo
- *    demanda: lo abre apps/wifi_setup (F6.13, Mi Estampa > Editar > "Desde
+ *    demanda: lo abre apps/wifi_setup (Mi Estampa > Editar > "Desde
  *    el teléfono") o `wifi on` en la consola.
- *  - Energía (services/power, F4.1): estado ACTIVO/REPOSO/SUEÑO/USB según
+ *  - Energía (services/power): estado ACTIVO/REPOSO/SUEÑO/USB según
  *    la entrada, el host USB y los holdAwake() del Wi-Fi y del IR. En
- *    REPOSO, loop() hace light sleep entre vueltas (F4.2); en SUEÑO, deep
- *    sleep con el gafete en pantalla (F4.3), del que se despierta con un
+ *    REPOSO, loop() hace light sleep entre vueltas; en SUEÑO, deep
+ *    sleep con el gafete en pantalla, del que se despierta con un
  *    reinicio sin pantalla de bienvenida ni refresco de la e-paper.
  */
 #include "src/apps/about.h"
@@ -133,19 +133,19 @@ const Module MODULES[] = {
     {"ir_link", ir_link::init}, // BugBeam; necesita card
     // Guarda lo que llega por IR; antes de que ir_share se suscriba.
     {"album", album::init},
-    // Retos de N3 (F9.4): vestidor, mi tiro en la CARD y los tiros que llegan.
+    // Retos de N3: vestidor, mi tiro en la CARD y los tiros que llegan.
     {"challenge_engine", challenge_engine::init},
-    // Especiales (F5.5): hitos con el álbum ya cargado.
+    // Especiales: hitos con el álbum ya cargado.
     {"specials", specials::init},
-    // Secretos de N2 (F9.3): Konami, comando oculto y Morse de cabeza.
+    // Secretos de N2: Konami, comando oculto y Morse de cabeza.
     {"secrets", secrets::init},
-    // Estampa de campeón (F11.2): la foto del cierre, si ya se tomó.
+    // Estampa de campeón: la foto del cierre, si ya se tomó.
     {"champion", champion::init},
-    // AP + HTTP de configuración (F6.11): solo bajo demanda; el radio sigue
+    // AP + HTTP de configuración: solo bajo demanda; el radio sigue
     // apagado.
     {"wifi_config", wifi_config::init},
-    // Estados de energía (F4.1): se suscribe a la entrada; tras un deep sleep
-    // (F4.3), destello en los LEDs.
+    // Estados de energía: se suscribe a la entrada; tras un deep sleep,
+    // destello en los LEDs.
     {"power", power::init},
 };
 
@@ -159,7 +159,7 @@ const app_manager::App *const APPS[] = {
     &remote::APP,    &desk::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
-              "subir cfg::ui::MAX_APPS (tiempo por app, F4.7)");
+              "subir cfg::ui::MAX_APPS (tiempo por app)");
 
 } // namespace
 
@@ -214,8 +214,8 @@ void setup() {
   }
   remote::init(); // Después de qa: se encadena a su observador IR
   // Se cierra sola y deja la raíz. Tras un deep sleep, el gafete ya está en
-  // la e-paper (F4.3). A+B al encender: QA de producción (F12.3). Hasta el
-  // primer botón (Debut), debajo queda "Presiona cualquier botón" (N1, F9.2).
+  // la e-paper. A+B al encender: QA de producción. Hasta el
+  // primer botón (Debut), debajo queda "Presiona cualquier botón" (N1).
   if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
     if (qa::bootCombo()) {
       app_manager::open("qa");
@@ -250,13 +250,13 @@ void setup() {
 void loop() {
   scheduler::run();
   const bool dispatched = event_bus::dispatch(cfg::sys::EVENTS_PER_LOOP) > 0;
-  // Light sleep en REPOSO (F4.2) solo si el sueño no corta nada: eventos por
+  // Light sleep en REPOSO solo si el sueño no corta nada: eventos por
   // atender, un cuadro o refresco de la e-paper, una animación de LEDs (el
   // RMT se detiene) o una trama IR en camino.
   const bool quiet = !dispatched && app_manager::idle() && !epaper::busy() &&
                      led_fx::current() == led_fx::Effect::None &&
                      !ir_transmitter::busy() && !ir_receiver::busy();
-  // SUEÑO (F4.3): deep sleep con el gafete en pantalla. Si duerme no regresa;
+  // SUEÑO: deep sleep con el gafete en pantalla. Si duerme no regresa;
   // si no puede, light sleep.
   if (quiet && app_manager::depth() == 1) {
     power::deepSleep();

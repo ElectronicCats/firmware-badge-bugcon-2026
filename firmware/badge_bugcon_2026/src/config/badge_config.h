@@ -69,7 +69,7 @@ constexpr int8_t IR_RX = 17; // TSOP34436, salida activa en bajo
 constexpr int8_t IR_TX = 18; // Gate de Q3, activo en alto
 
 // USB nativo (Hardware CDC): D+ solo se lee, para despertar del light sleep
-// cuando llega un host (F4.6)
+// cuando llega un host
 constexpr int8_t USB_DP = 20;
 } // namespace pins
 
@@ -94,7 +94,7 @@ constexpr uint16_t MOTION_THRESHOLD_MG = 250; // Umbral de la interrupción INT1
 } // namespace accel
 
 // ---------------------------------------------------------------------------
-// Pantalla e-paper: 1.54" de 200×200, controlador SSD1681 (D-03). En el
+// Pantalla e-paper: 1.54" de 200×200, controlador SSD1681. En el
 // DevKit, módulo WeAct con los mismos pines.
 // ---------------------------------------------------------------------------
 namespace epaper {
@@ -114,18 +114,18 @@ constexpr uint8_t PARTIALS_PER_FULL = 20;
 } // namespace epaper
 
 // ---------------------------------------------------------------------------
-// UI: ui/app_manager (F2.5) y ui/theme (F2.6)
+// UI: ui/app_manager y ui/theme
 // ---------------------------------------------------------------------------
 namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6; // Pantallas apiladas como máximo
-constexpr size_t MAX_APPS = 22;   // APPS[] del .ino (tiempo por app, F4.7)
+constexpr size_t MAX_APPS = 22;   // APPS[] del .ino (tiempo por app)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
 // Pantalla de arranque: dos pasadas de la ola de LEDs (o hasta un botón).
 constexpr uint32_t BOOT_MS = 2400;
-// Sin botones durante este tiempo, la UI regresa al gafete (F2.11): si el
+// Sin botones durante este tiempo, la UI regresa al gafete: si el
 // badge se apaga con SW1, la e-paper se queda con él y no con un menú.
 constexpr uint32_t IDLE_ROOT_MS = 60000;
 } // namespace ui
@@ -147,14 +147,14 @@ constexpr size_t COUNT = 6;
 constexpr uint8_t DEFAULT_BRIGHTNESS = 32; // 0-255; limita consumo del LDO
 constexpr uint32_t RMT_RESOLUTION_HZ = 10000000; // 1 tick = 100 ns
 
-// Límites de ui/led_fx (F2.7). La consola de bring-up (`led R G B br`) los
+// Límites de ui/led_fx. La consola de bring-up (`led R G B br`) los
 // ignora a propósito para poder medir el consumo máximo.
 constexpr uint8_t MAX_BRIGHTNESS = 64; // Tope del brillo que elige el usuario
-// Corriente de un canal (R, G o B) a 255. VERIFICAR en F1.3 con
+// Corriente de un canal (R, G o B) a 255. VERIFICAR midiendo con
 // `led 255 0 0 255` en la PCB: (I medida - I con `led off`) / 6.
 constexpr uint16_t CHANNEL_MA = 12;
-// Presupuesto de los LEDs encendidos (+5–15 mA de la tabla de F4): led_fx baja
-// el brillo del cuadro si la estimación lo rebasa.
+// Presupuesto de los LEDs encendidos (+5–15 mA sobre el consumo base): led_fx
+// baja el brillo del cuadro si la estimación lo rebasa.
 constexpr uint16_t MAX_CURRENT_MA = 15;
 constexpr uint32_t FX_FRAME_MS = 20;    // 50 cuadros/s
 constexpr uint32_t MORSE_UNIT_MS = 150; // Un punto de led_fx::morse()
@@ -166,34 +166,34 @@ constexpr uint32_t MORSE_UNIT_MS = 150; // Un punto de led_fx::morse()
 namespace ir {
 // TX (peripherals/ir_transmitter): RMT con portadora por hardware. La
 // portadora sale del reloj del grupo RMT (80 MHz), no de la resolución del
-// canal, así que 36/38/40/56 kHz salen con < 0.1 % de error (F8).
+// canal, así que 36/38/40/56 kHz salen con < 0.1 % de error.
 constexpr uint32_t CARRIER_HZ = 36000; // Igual que el TSOP34436
 constexpr float CARRIER_DUTY = 0.33f; // Fracción del ciclo con el LED encendido
-// Códigos de TV (F8.3): el receptor filtra la fundamental de la portadora,
-// que con la corriente fija por R12 (~6 mA, D-04) crece con sin(π·ciclo) y es
+// Códigos de TV: el receptor filtra la fundamental de la portadora,
+// que con la corriente fija por R12 (~6 mA) crece con sin(π·ciclo) y es
 // máxima en 50 % (+15 % de amplitud contra 33 %), igual en todo protocolo. El
-// enlace se queda en 33 %: su alcance corto es a propósito (H-6). VERIFICAR
-// en F8.5 con TVs reales.
+// enlace se queda en 33 %: su alcance corto es a propósito. VERIFICAR
+// con TVs reales.
 constexpr float TV_CARRIER_DUTY = 0.50f;
 constexpr uint32_t RMT_RESOLUTION_HZ = 1000000; // 1 tick = 1 µs
 // RX (peripherals/ir_receiver): duraciones guardadas por trama. Cabe la trama
 // BugBeam más larga (ir_frame::MAX_DURATIONS = 1619) y sobra para los
-// controles comerciales del sniffer (F3.7, F8.4).
+// controles comerciales del sniffer.
 constexpr size_t MAX_PULSES = 1632;
 constexpr uint32_t FRAME_GAP_US = 10000; // Silencio que cierra una trama
 // Silencio propio tras cada transmisión antes de la siguiente (services/
 // ir_link): sin él, dos tramas seguidas del mismo badge (p. ej. el CUPACK y
-// luego el CUPDATA de la Copa por IR, F7.5) llegan al otro como una sola.
+// luego el CUPDATA de la Copa por IR) llegan al otro como una sola.
 constexpr uint32_t TX_GAP_MS = FRAME_GAP_US / 1000 + 10;
 constexpr uint32_t POLL_PERIOD_MS = 5;
 // El TSOP necesita ráfagas de >= 10 ciclos (~280 µs a 36 kHz): un pulso o
 // hueco más corto es ruido y el receptor lo funde con lo que lo rodea (filtro
-// de glitches, H-7: falta C24 en el TSOP).
+// de glitches: la PCB no tiene C24 en el TSOP).
 constexpr uint16_t GLITCH_MAX_US = 150;
 
-// Símbolos BugBeam (§3.4 del plan), distancia de pulso: el bit se decide por
+// Símbolos BugBeam, distancia de pulso: el bit se decide por
 // el periodo marca + espacio, que el TSOP respeta aunque alargue o acorte la
-// marca. Valores iniciales: F3.2 los fija tras caracterizar el TSOP en placa
+// marca. Valores iniciales: se fijan tras caracterizar el TSOP en la PCB
 // (la consola permite cambiarlos sin reflashear: `ir timing`). VERIFICAR.
 constexpr uint16_t BEAM_LEADER_MARK_US = 2400;
 constexpr uint16_t BEAM_LEADER_SPACE_US = 1200;
@@ -202,12 +202,12 @@ constexpr uint16_t BEAM_ZERO_SPACE_US = 400;
 constexpr uint16_t BEAM_ONE_SPACE_US = 1100;
 constexpr size_t BEAM_MAX_PAYLOAD = 96; // Bytes de datos por trama
 
-// Sesión de intercambio (services/ir_session, §3.4).
+// Sesión de intercambio (services/ir_session).
 constexpr uint32_t PORT_ACTIVE_MS = 10 * 60 * 1000; // "Puerto IR activo"
 constexpr uint32_t SEARCH_MS = 20000; // "Buscando…" antes de rendirse
-// De la respuesta al HELLO al final. El borrador de §3.4 decía 5 s y 3
-// reintentos; en la simulación de la sesión 13 (canal con 20 % de tramas
-// perdidas) 8 s y 5 reintentos suben el éxito de 98 % a 100 %. Un intercambio
+// De la respuesta al HELLO al final. En una simulación con 20 % de tramas
+// perdidas, 8 s y 5 reintentos suben el éxito de 98 % (5 s y 3 reintentos)
+// a 100 %. Un intercambio
 // sin pérdidas dura ~1.45 s.
 constexpr uint32_t SESSION_MS = 8000;
 // Espera a que EMPIECE la respuesta tras transmitir; mientras llega una
@@ -230,7 +230,7 @@ constexpr uint32_t ANSWER_JITTER_MS = 40;
 namespace storage {
 // Etiquetas de partitions.csv: si cambian allá, cambiarlas aquí.
 constexpr const char *FS_LABEL = "littlefs";
-constexpr const char *VESTIDOR_LABEL = "vestidor"; // Reto N3 (F9), no se monta
+constexpr const char *VESTIDOR_LABEL = "vestidor"; // Reto N3, no se monta
 constexpr uint8_t VESTIDOR_SUBTYPE = 0x40;
 constexpr const char *FS_BASE_PATH = "/fs";
 constexpr size_t MAX_PATH = 48; // FS_BASE_PATH + "/" + nombre + ".tmp"
@@ -239,25 +239,25 @@ constexpr const char *NVS_NAMESPACE = "badge";
 } // namespace storage
 
 // ---------------------------------------------------------------------------
-// Identidad (services/identity, F5.1)
+// Identidad (services/identity)
 // ---------------------------------------------------------------------------
 namespace identity {
 // Clave de NVS (namespace storage::NVS_NAMESPACE) con identity::Record: la
-// escribe la provisión (F12.4). Si cambia, cambiarla en tools/identity.py.
+// escribe la provisión. Si cambia, cambiarla en tools/identity.py.
 constexpr const char *NVS_KEY = "identity";
 } // namespace identity
 
 // ---------------------------------------------------------------------------
-// Mi estampa (services/card; F5.4 y comandos USB CARD/AVTR, F5.7)
+// Mi estampa (services/card, app Mi Estampa y comandos USB CARD/AVTR)
 // ---------------------------------------------------------------------------
 namespace card {
 // Estadísticas (ATK, DEF, HAX, SUERTE): cada una 0..STAT_MAX y entre todas
-// a lo más STAT_BUDGET. PROVISIONAL hasta definir el reparto con F5.4/F7; la
-// web (F6.1) usa los mismos valores.
+// a lo más STAT_BUDGET. PROVISIONAL hasta definir el reparto final; la
+// web usa los mismos valores.
 constexpr uint8_t STAT_MAX = 99;
 constexpr uint16_t STAT_BUDGET = 200;
 // Avatar 1 bpp en el formato de los slots (filas completas, MSB primero,
-// 1 = blanco). Cabe en el panel acostado o de pie (D-03).
+// 1 = blanco). Cabe en el panel acostado o de pie.
 constexpr uint16_t AVATAR_WIDTH = 96;
 constexpr uint16_t AVATAR_HEIGHT = 96;
 constexpr size_t AVATAR_BYTES =
@@ -265,26 +265,27 @@ constexpr size_t AVATAR_BYTES =
 } // namespace card
 
 // ---------------------------------------------------------------------------
-// Álbum de estampas (services/album, F5.2)
+// Álbum de estampas (services/album)
 // ---------------------------------------------------------------------------
 namespace album {
-// Badges del evento (D-13): el álbum tiene un hueco por dorsal, 1..ATTENDEES,
+// Badges del evento: el álbum tiene un hueco por dorsal, 1..ATTENDEES,
 // y el contador muestra "x/ATTENDEES".
 constexpr uint16_t ATTENDEES = 400;
-// Estampas guardadas como máximo: las 400 de asistentes, las especiales (F5.5)
+// Estampas guardadas como máximo: las 400 de asistentes, las especiales
 // y margen para dorsales de repuesto. 80 B cada una en RAM y en album.bin.
 constexpr size_t CAPACITY = 480;
-// QR de la vista rápida web (F5.6, §3.6): QR_URL + "<dorsal>/<bitmap>/<tag>".
+// QR de la vista rápida web: QR_URL + "<dorsal>/<bitmap>/<tag>".
 // Todo en mayúsculas para que el QR use el modo alfanumérico (5.5 bits por
 // carácter): ~120 caracteres = versión 5 con corrección M. VERIFICAR el
-// dominio con F6.9; web/album (F6.3) debe aceptar la ruta en mayúsculas.
+// dominio (aún sin hosting); web/album debe aceptar la ruta en mayúsculas.
 constexpr char QR_URL[] = "HTTPS://BUGCON.MX/A/";
 // Huecos 1..ATTENDEES, un bit por dorsal.
 constexpr size_t BITMAP_BYTES = (ATTENDEES + 7) / 8;
 } // namespace album
 
 // ---------------------------------------------------------------------------
-// Slots de imagen del gafete/marco (services/slots, F2.9; F11 post-evento)
+// Slots de imagen del gafete/marco (services/slots; también el Marco del modo
+// Escritorio)
 // ---------------------------------------------------------------------------
 namespace slots {
 constexpr uint8_t COUNT = 4; // Igual que el keychain
@@ -296,14 +297,14 @@ constexpr size_t BYTES = static_cast<size_t>((WIDTH + 7) / 8) * HEIGHT;
 } // namespace slots
 
 // ---------------------------------------------------------------------------
-// USB (services/usb_protocol, F2.9 y F2.10)
+// USB (services/usb_protocol)
 // ---------------------------------------------------------------------------
 namespace usb {
-// D-06: Hardware CDC del ESP32-S3 (USB Serial/JTAG, VID:PID 303A:1001) para
+// Hardware CDC del ESP32-S3 (USB Serial/JTAG, VID:PID 303A:1001) para
 // el evento; TinyUSB CDC + MSC con la unidad BUGCON26 queda para después.
 constexpr uint32_t POLL_PERIOD_MS = 10;
 // Longitud máxima de una línea (protocolo o consola): `qr` necesita hasta
-// 271 B de texto para llegar a la versión 10 con corrección L (F2.4).
+// 271 B de texto para llegar a la versión 10 con corrección L.
 constexpr size_t MAX_LINE = 320;
 // Al conectarse el host, Linux devuelve en eco lo que el badge tenía
 // pendiente (log de arranque) hasta que pone la terminal en modo crudo: se
@@ -320,8 +321,8 @@ constexpr uint32_t SEND_STALL_MS = 250;
 } // namespace usb
 
 // ---------------------------------------------------------------------------
-// Wi-Fi de configuración (services/wifi_config, F6.11, D-16): SoftAP propio
-// solo bajo demanda; nunca estación. Valores de D-19 (propuesta, sesión 32).
+// Wi-Fi de configuración (services/wifi_config): SoftAP propio
+// solo bajo demanda; nunca estación.
 // ---------------------------------------------------------------------------
 namespace wifi {
 // SSID = prefijo + dorsal de 4 cifras (sin dorsal: fin de la MAC en hex), para
@@ -329,14 +330,14 @@ namespace wifi {
 constexpr const char *SSID_PREFIX = "BUGCON26-";
 constexpr uint8_t CHANNEL = 6;
 // WPA2 con contraseña al azar por sesión, mostrada solo en la pantalla del
-// badge (F6.13): solo quien la ve se une. 8 caracteres de un alfabeto sin
+// badge: solo quien la ve se une. 8 caracteres de un alfabeto sin
 // letras ni cifras que se confundan (31^8 ≈ 8.5e11).
 constexpr size_t PASSWORD_LENGTH = 8;
 constexpr const char *PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 constexpr uint8_t MAX_CLIENTS = 1; // El teléfono del dueño
 // Potencia máxima de TX en pasos de 0.25 dBm (8..84): el teléfono está a
-// centímetros y con 3 × AAA cada pico cuenta (R-18). VERIFICAR alcance y
-// consumo en F4.9.
+// centímetros y con 3 × AAA cada pico cuenta. VERIFICAR alcance y
+// consumo en la PCB con baterías.
 constexpr int8_t TX_POWER_QDBM = 34; // 8.5 dBm
 // Sin peticiones HTTP en este lapso, el radio se apaga.
 constexpr uint32_t IDLE_TIMEOUT_MS = 180000;
@@ -347,18 +348,18 @@ constexpr uint32_t SAVED_LINGER_MS = 3000;
 // thread-safe); después responde 503.
 constexpr uint32_t JOB_TIMEOUT_MS = 2000;
 constexpr uint8_t HTTP_MAX_SOCKETS = 3; // Los teléfonos abren varias
-// Búferes del driver (RNF-08): por omisión el AP toma ~110 KB de heap. Una
+// Búferes del driver: por omisión el AP toma ~110 KB de heap. Una
 // página de ~5 KB y 64 B de estampa no necesitan caudal: menos búferes
 // estáticos y sin AMPDU. Con un Galaxy S24+ y un iPhone la página carga y
-// guarda sin reintentos (F6.14); si otro teléfono pierde paquetes, subir los
+// guarda sin reintentos; si otro teléfono pierde paquetes, subir los
 // búferes primero.
 constexpr int STATIC_RX_BUFFERS = 4;  // 2..25 (core: 8)
 constexpr int STATIC_TX_BUFFERS = 4;  // 1..64 (core: 8)
 constexpr int MGMT_SHORT_BUFFERS = 8; // 6..32 (core: 32)
 constexpr bool AMPDU = false;         // core: RX y TX
 constexpr uint32_t POLL_PERIOD_MS = 10;
-// IP del AP (red /24), en el texto y el QR de la página (apps/wifi_setup,
-// F6.13). Pública a propósito, no la 192.168.4.1 de omisión: Android (11+)
+// IP del AP (red /24), en el texto y el QR de la página (apps/wifi_setup).
+// Pública a propósito, no la 192.168.4.1 de omisión: Android (11+)
 // marca "sin Internet" sin mandar su sonda HTTP si el DNS le da una IP
 // privada, y entonces no abre el portal cautivo (visto en un Galaxy S24+). El
 // teléfono no sale a esa red: la ve como su subred local.
@@ -369,21 +370,21 @@ constexpr uint32_t COUNTDOWN_STEP_MS = 10000;
 } // namespace wifi
 
 // ---------------------------------------------------------------------------
-// Energía: estados ACTIVO/REPOSO/SUEÑO/USB (F4.1, services/power)
+// Energía: estados ACTIVO/REPOSO/SUEÑO/USB (services/power)
 // ---------------------------------------------------------------------------
 namespace power {
-// CPU en todos los estados (F4.4); el Wi-Fi y el USB funcionan a 80 MHz. Por
+// CPU en todos los estados; el Wi-Fi y el USB funcionan a 80 MHz. Por
 // debajo, el USB nativo deja de responder. Los periféricos (RMT, SPI, I²C,
 // LEDC) van con el APB, que se queda en 80 MHz.
 constexpr uint32_t CPU_MHZ = 80;
 constexpr uint32_t ACTIVE_MS = 30000; // Sin entrada → REPOSO
-// En REPOSO → SUEÑO (deep sleep desde F4.3).
+// En REPOSO → SUEÑO (deep sleep).
 constexpr uint32_t IDLE_TO_SLEEP_MS = 20 * 60 * 1000;
 constexpr uint32_t POLL_PERIOD_MS = 100;
-// USB (F4.6): sin SOF del host este lapso = cable fuera (o cargador sin
+// USB: sin SOF del host este lapso = cable fuera (o cargador sin
 // datos). Cubre los parpadeos de Serial.isPlugged() con el enlace sano.
 constexpr uint32_t USB_UNPLUG_MS = 500;
-// Light sleep en REPOSO (F4.2): tope de cada sueño. Al vencer, el loop da una
+// Light sleep en REPOSO: tope de cada sueño. Al vencer, el loop da una
 // vuelta (regreso al gafete, REPOSO → SUEÑO, fin del puerto IR) y vuelve a
 // dormir. Cada vuelta cuesta ~1–2 ms despierto.
 constexpr uint32_t LIGHT_SLEEP_MAX_MS = 1000;
@@ -400,24 +401,24 @@ constexpr uint32_t TEST_WAKE_HOLD_MS = 100;
 } // namespace power
 
 // ---------------------------------------------------------------------------
-// Juegos: motor de F7.1 (games/engine.h)
+// Juegos: motor común (games/engine.h)
 // ---------------------------------------------------------------------------
 namespace game {
 // Mínimo entre cuadros de una animación de pantalla (game::Frames). El
-// parcial de la e-paper tarda ~670 ms (F2.1: 641 ms + despertar), así que en
+// parcial de la e-paper tarda ~670 ms (641 ms + despertar), así que en
 // la práctica manda la pantalla: Frames espera a app_manager::idle().
 constexpr uint32_t FRAME_MS = 300;
-// Penales (F7.2, apps/penalty). Las reglas están en games/penalty.h.
+// Penales (apps/penalty). Las reglas están en games/penalty.h.
 // Vaivén del medidor: de 0 a lleno en la mitad del periodo.
 constexpr uint32_t METER_PERIOD_MS = 1200;
 constexpr uint32_t RESULT_MS = 1500; // Resultado del tiro antes del siguiente
 // Guante de Oro: penalty::GOLDEN_GLOVE_SAVES (games/penalty.h, con su prueba).
-// Copa BugCon (F7.4, apps/cup). Las reglas están en games/cup.h. Narración
+// Copa BugCon (apps/cup). Las reglas están en games/cup.h. Narración
 // de cada jugada antes de pasar a la siguiente (A la salta).
 constexpr uint32_t CUP_RESULT_MS = 3000;
 } // namespace game
 
-// Copa por IR (F7.5, services/cup_link): intercambio de plantillas, semilla
+// Copa por IR (services/cup_link): intercambio de plantillas, semilla
 // por commit-reveal y táctica de cada jugada entre dos badges.
 namespace cup_link {
 // "Buscando…" o "Esperando…" antes de rendirse: los dos jugadores eligen
@@ -436,10 +437,10 @@ constexpr uint32_t SESSION_MS = 20000;
 constexpr uint32_t PLAY_TIMEOUT_MS = ui::IDLE_ROOT_MS + 15000;
 } // namespace cup_link
 
-// Futbolito de mesa (F7.9-F7.12). Las reglas están en games/futbolito.h.
+// Futbolito de mesa. Las reglas están en games/futbolito.h.
 namespace futbolito {
-// Golpe = click simple en Z del acelerómetro en modo juego (F7.10). Provisional
-// con el LIS3DH del DevKit; ajustar en la PCB con pilas (F7.12): la masa
+// Golpe = click simple en Z del acelerómetro en modo juego. Provisional
+// con el LIS3DH del DevKit; ajustar en la PCB con pilas: la masa
 // cambia el golpe y la mesa de al lado no debe patear. `acc game` lo prueba
 // con otro umbral sin regrabar.
 constexpr uint16_t CLICK_THS_MG = 400;     // 16 mg por paso
@@ -448,15 +449,15 @@ constexpr uint32_t CLICK_LATENCY_MS = 100; // Sin otro golpe (rebote de la mesa)
 // `acc tap st`: 2 muestras a 100 Hz arriba del umbral (con 10 ms no siempre
 // cae una; con 60 ms ya es más largo que CLICK_LIMIT_MS).
 constexpr uint32_t SELF_TEST_TAP_MS = 20;
-// App (F7.11, apps/futbolito). Inclinar = levantar un borde: la gravedad en
+// App (apps/futbolito). Inclinar = levantar un borde: la gravedad en
 // el eje TILT_AXIS (0 = X, 1 = Y) por TILT_SIGN, menos el cero tomado en la
-// mesa; positivo = barras a la derecha (el borde derecho abajo). VERIFICAR en
-// F7.12 con `acc` en la PCB acostada: el eje que cambia al bajar el borde
+// mesa; positivo = barras a la derecha (el borde derecho abajo). VERIFICAR
+// con `acc` en la PCB acostada: el eje que cambia al bajar el borde
 // derecho, con su signo.
 constexpr uint8_t TILT_AXIS = 0;
 constexpr int8_t TILT_SIGN = 1;
 // Shift ±1 a TILT_DEADBAND_MG (~5°) y ±2 a + TILT_STEP_MG (~12°); se suelta
-// TILT_HYST_MG abajo (futbolito::tiltShift()). Provisionales (F7.12).
+// TILT_HYST_MG abajo (futbolito::tiltShift()). Provisionales.
 constexpr int16_t TILT_DEADBAND_MG = 80;
 constexpr int16_t TILT_STEP_MG = 120;
 constexpr int16_t TILT_HYST_MG = 30;
@@ -470,12 +471,12 @@ constexpr uint32_t TAP_BLANK_MS = 150;
 constexpr uint32_t POLL_MS = 20; // X/Y/Z + golpe; los LEDs siguen al instante
 // Mínimo entre ticks: la e-paper marca el ritmo (app_manager::idle(), ~0.7 s
 // por parcial) y esto deja cada cuadro un momento quieto antes del siguiente.
-// Primera perilla si el playtest (F7.7) lo siente lento o rápido.
+// Primera perilla si el playtest lo siente lento o rápido.
 constexpr uint32_t TICK_MS = 800;
 } // namespace futbolito
 
 // ---------------------------------------------------------------------------
-// Consola de bring-up por bloques (F1.1, base de la app qa de F12.3)
+// Consola de bring-up por bloques (base de la app qa)
 // ---------------------------------------------------------------------------
 namespace bringup {
 constexpr uint32_t POLL_PERIOD_MS = 10;
@@ -489,7 +490,7 @@ constexpr uint32_t MOTION_TEST_MS = 5000;
 // |g| esperado con el badge en reposo (± 20 %).
 constexpr int32_t GRAVITY_MIN_MG = 800;
 constexpr int32_t GRAVITY_MAX_MG = 1200;
-// Criterio de F1: 10 000 transacciones alternadas I²C/SPI sin glitches.
+// Criterio: 10 000 transacciones alternadas I²C/SPI sin glitches.
 constexpr uint32_t BUS_STRESS_CYCLES = 10000;
 constexpr uint32_t BUS_SLICE_MS = 20; // Tiempo máximo por vuelta del scheduler
 // Refresco completo aceptable. Muy rápido = BUSY no funciona; muy lento =
@@ -507,17 +508,17 @@ constexpr size_t IR_PING_BYTES = 16;      // Payload de las tramas de prueba
 constexpr uint32_t IR_LOOP_FRAMES = 50;
 constexpr uint32_t IR_LOOP_TIMEOUT_MS = 2000; // Por trama
 constexpr uint16_t IR_TIMING_TOL_US = 40;
-// `irtv`: cada código de TV (F8.1) por el mismo lazo. Espera tras el fin de
+// `irtv`: cada código de TV por el mismo lazo. Espera tras el fin de
 // la transmisión a que el RX cierre la última trama (FRAME_GAP_US + sondeo).
 constexpr uint32_t IR_TV_SETTLE_MS = 100;
-// `irx`: intercambios completos contra el par virtual del lazo. Criterio de
-// F3: < 3 s por intercambio en ambos sentidos.
+// `irx`: intercambios completos contra el par virtual del lazo. Criterio:
+// < 3 s por intercambio en ambos sentidos.
 constexpr uint32_t IR_XCHG_RUNS = 10;
 constexpr uint32_t IR_XCHG_MAX_MS = 3000;
 // `ircar`: marca continua contada con el PCNT en el pin del LED.
 constexpr uint32_t IR_CARRIER_MARK_US = 30000;
 // `ircar` e `ir tv <i>` también leen el pin del LED en un ciclo dentro de la
-// marca (F8.3) y dan la fracción en alto = ciclo de trabajo de la portadora.
+// marca y dan la fracción en alto = ciclo de trabajo de la portadora.
 constexpr uint32_t IR_DUTY_SAMPLE_US = 5000;
 constexpr uint8_t IR_DUTY_TOL_PCT = 3;         // ±3 puntos contra el pedido
 constexpr uint32_t IR_CARRIER_TOL_PERMIL = 10; // ±1 %
@@ -530,23 +531,23 @@ constexpr uint32_t FS_TEST_CYCLES = 100;
 } // namespace bringup
 
 // ---------------------------------------------------------------------------
-// Retos de N3 (F9.4, services/challenge_engine)
+// Retos de N3 (services/challenge_engine)
 // ---------------------------------------------------------------------------
 namespace challenges {
 // Tiros de otros badges que guarda chal.bin (18 B c/u). Solo entran los que
-// pasan la tabla del vestidor (F9.5), así que con k ≤ MAX_SHARES + 1 la
+// pasan la tabla del vestidor, así que con k ≤ MAX_SHARES + 1 la
 // etapa 3 siempre se puede completar (tools/challenges/ lo revisa).
 constexpr size_t MAX_SHARES = 16;
 } // namespace challenges
 
 // ---------------------------------------------------------------------------
-// Secretos de N2 (F9.3, services/secrets)
+// Secretos de N2 (services/secrets)
 // ---------------------------------------------------------------------------
 namespace secrets {
 constexpr uint32_t POLL_PERIOD_MS = 200; // Lectura del acelerómetro (10 Hz)
 // "De cabeza" = la gravedad en el eje UPSIDE_AXIS (0 = X, 1 = Y, 2 = Z) por
 // UPSIDE_SIGN baja de -UPSIDE_MG; se endereza al subir de -UPSIDE_MG / 2.
-// VERIFICAR en F1.2 con `acc` en la PCB colgada del lanyard: el eje que lee
+// VERIFICAR con `acc` en la PCB colgada del lanyard: el eje que lee
 // ~+1000 mg con la pantalla derecha, con su signo.
 constexpr uint8_t UPSIDE_AXIS = 1;
 constexpr int8_t UPSIDE_SIGN = 1;
@@ -555,7 +556,7 @@ constexpr uint32_t UPSIDE_CONFIRM_MS = 1000; // Sostenido antes del Morse
 } // namespace secrets
 
 // ---------------------------------------------------------------------------
-// N1, app de luces (F9.2, apps/lights)
+// N1, app de luces (apps/lights)
 // ---------------------------------------------------------------------------
 namespace lights {
 constexpr uint32_t SHAKE_POLL_MS = 100; // Lectura del acelerómetro
@@ -563,7 +564,7 @@ constexpr uint32_t SHAKE_POLL_MS = 100; // Lectura del acelerómetro
 // SHAKE_GAP_MS una de otra (en reposo ~1000 mg; a ±2 g, el máximo es ~3460).
 // Con el LIS3DH del DevKit: una sacudida suave da 3-5 lecturas de 1.6-1.9 g
 // en ~1 s, una fuerte hasta 2.9 g; levantar el badge, un solo pico de ~2 g, y
-// dejarlo en la mesa ~1.3 g. VERIFICAR en F1.2 con la PCB: caminar con el
+// dejarlo en la mesa ~1.3 g. VERIFICAR con la PCB: caminar con el
 // badge colgado no debe llegar, una sacudida de la mano sí.
 constexpr int16_t SHAKE_MG = 1500;
 constexpr uint8_t SHAKE_HITS = 3;
@@ -571,17 +572,17 @@ constexpr uint32_t SHAKE_GAP_MS = 500; // Más tiempo sin lectura: se rearma
 } // namespace lights
 
 // ---------------------------------------------------------------------------
-// TV-Gone (F8.2, apps/tvgone)
+// TV-Gone (apps/tvgone)
 // ---------------------------------------------------------------------------
 namespace tvgone {
 // Silencio entre el fin de un código y el siguiente, para que la TV cierre la
-// trama antes de ver otra (el TV-B-Gone original deja ~200 ms). VERIFICAR en
-// F8.5 con TVs reales: menos acorta la secuencia.
+// trama antes de ver otra (el TV-B-Gone original deja ~200 ms). VERIFICAR
+// con TVs reales: menos acorta la secuencia.
 constexpr uint32_t CODE_GAP_MS = 200;
 } // namespace tvgone
 
 // ---------------------------------------------------------------------------
-// Control remoto universal (F8.4, apps/remote)
+// Control remoto universal (apps/remote)
 // ---------------------------------------------------------------------------
 namespace remote {
 // Marcas que agrega el usuario además de las fijas (services/ir_remote);
@@ -605,18 +606,18 @@ constexpr size_t MIN_DURATIONS = 9;
 constexpr uint32_t LEARN_MS = 15000; // Esperando el control
 // El TSOP alarga las marcas (y acorta los espacios) unos ciclos de
 // portadora: se restan al capturar para repetir lo que mandó el control.
-// VERIFICAR en F1.2/F3.2 con el TSOP de la PCB; 0 = tal cual (DevKit).
+// VERIFICAR con el TSOP de la PCB; 0 = tal cual (DevKit).
 constexpr int16_t MARK_TRIM_US = 0;
 } // namespace remote
 
 // ---------------------------------------------------------------------------
-// Modo Escritorio (F11.1, apps/desk)
+// Modo Escritorio (apps/desk)
 // ---------------------------------------------------------------------------
 namespace desk {
 // Temporizador: minutos al abrirlo (un Pomodoro) y tope de Arriba/Abajo.
 constexpr uint8_t TIMER_MIN = 25;
 constexpr uint8_t TIMER_MAX_MIN = 99;
-// Tokens de IA (F11.10): sin un `TOKENS` nuevo en este tiempo (reloj del
+// Tokens de IA: sin un `TOKENS` nuevo en este tiempo (reloj del
 // badge) la página dice "Sin actualizar"; con números nuevos se redibuja
 // como mucho una vez en este intervalo (la e-paper no aguanta cada 5 s).
 constexpr uint8_t TOKENS_STALE_MIN = 10;
@@ -628,18 +629,18 @@ constexpr uint8_t TOKENS_NAME_MAX = 27;
 } // namespace desk
 
 // ---------------------------------------------------------------------------
-// Estampa de campeón (F11.2, services/champion)
+// Estampa de campeón (services/champion)
 // ---------------------------------------------------------------------------
 namespace champion {
 // Cierre del evento en hora local (como TIME): sáb 2026-11-21 18:00.
-// VERIFICAR la hora de la clausura con los organizadores (F13.5). Solo
+// VERIFICAR la hora de la clausura con los organizadores. Solo
 // dispara si el reloj está fijado; si no, `CAMPEON` por USB en la mesa.
 constexpr int64_t CLOSE_LOCAL = 1795284000;
 constexpr uint32_t POLL_PERIOD_MS = 1000;
 } // namespace champion
 
 // ---------------------------------------------------------------------------
-// App qa de producción (F12.3). Botones, LEDs y e-paper usan los tiempos y
+// App qa de producción. Botones, LEDs y e-paper usan los tiempos y
 // rangos de cfg::bringup.
 // ---------------------------------------------------------------------------
 namespace qa {

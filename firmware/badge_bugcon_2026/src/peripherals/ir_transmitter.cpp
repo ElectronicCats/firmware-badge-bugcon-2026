@@ -32,7 +32,7 @@ bool ready = false;
 bool sending = false;
 uint32_t carrierHz = cfg::ir::CARRIER_HZ;
 uint32_t startedAt = 0;
-RTC_DATA_ATTR uint32_t sent_ = 0; // F4.7: sobrevive al deep sleep
+RTC_DATA_ATTR uint32_t sent_ = 0; // Sobrevive al deep sleep (PWR)
 
 bool pushHalf(uint8_t level, uint16_t ticks) {
   if (halves / 2 >= MAX_SYMBOLS) {

@@ -1,6 +1,6 @@
 /**
  * @file epaper.cpp
- * @brief Driver SPI del SSD1681 (e-paper 1.54" de 200×200, D-03).
+ * @brief Driver SPI del SSD1681 (e-paper 1.54" de 200×200).
  */
 #include "epaper.h"
 
@@ -42,7 +42,7 @@ constexpr uint8_t RAM_Y_COUNTER = 0x4F;
 // analógico/reloj off. Modo 1 = completo; modo 2 = parcial (solo cambia lo
 // que difiere de la RAM 0x26). Las dos usan la LUT de OTP, como
 // GxEPD2_154_D67 (0xF7 y 0xFC); el parcial lleva además el apagado (0x03)
-// porque el panel duerme tras cada refresco (F4.4). GxEPD2 midió en este
+// porque el panel duerme tras cada refresco. GxEPD2 midió en este
 // panel 96 ms de encendido + 457 ms de parcial + 141 ms de apagado.
 constexpr uint8_t UPDATE_FULL = 0xF7;
 constexpr uint8_t UPDATE_PARTIAL = 0xFF;
@@ -69,17 +69,17 @@ bool refreshFull = false; // Tipo del refresco en curso (para las duraciones)
 uint32_t refreshStartMs = 0;
 bool ownFrame = false; // El refresco en curso es de show(): deja `onScreen`
 // Lo que muestra el panel: referencia del parcial (RAM 0x26). El panel duerme
-// tras cada refresco (F4.4) y show() la vuelve a cargar al despertarlo, así
+// tras cada refresco y show() la vuelve a cargar al despertarlo, así
 // que no depende de que el SSD1681 conserve su RAM durante el reset.
 uint8_t onScreen[FRAME_BYTES];
 
 // CRC del cuadro en pantalla (0 = no se sabe). En la memoria RTC: tras un deep
-// sleep del badge (F4.3) el panel sigue mostrándolo, así que el primer show()
+// sleep del badge el panel sigue mostrándolo, así que el primer show()
 // con el mismo cuadro no refresca.
 RTC_DATA_ATTR uint32_t panelCrc = 0;
 bool firstShow = true;
 
-RTC_DATA_ATTR Stats stats_ = {}; // F4.7: sobreviven al deep sleep
+RTC_DATA_ATTR Stats stats_ = {}; // Sobreviven al deep sleep (PWR)
 
 uint32_t crcOf(const uint8_t *frame) {
   return esp_rom_crc32_le(0, frame, FRAME_BYTES);
@@ -304,7 +304,7 @@ bool busy() { return refreshing; }
 
 Stats stats() { return stats_; }
 
-// Al terminar cada refresco el panel entra en deep sleep (F4.4). Despertarlo
+// Al terminar cada refresco el panel entra en deep sleep. Despertarlo
 // (reset y configuración) le suma ~26 ms al siguiente show(), medido en el
 // DevKit: un parcial pasa de ~20 a 46 ms antes de un refresco de ~640 ms.
 void update() {

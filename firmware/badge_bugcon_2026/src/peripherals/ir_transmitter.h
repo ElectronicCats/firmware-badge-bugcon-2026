@@ -1,18 +1,18 @@
 /**
  * @file ir_transmitter.h
- * @brief Transmisor IR (LED D5 conmutado por Q3) en IO18, sobre RMT (F3.1).
+ * @brief Transmisor IR (LED D5 conmutado por Q3) en IO18, sobre RMT.
  *
  * El RMT genera los tiempos y la portadora por hardware, así que send() no
  * bloquea: copia la secuencia, la entrega al RMT y regresa. update() publica
  * EventType::IrTxDone cuando la última marca sale del LED.
  *
  * La portadora es configurable (36 kHz para BugBeam y el TSOP34436; 38, 40 o
- * 56 kHz para los códigos de TV de F8). setCarrier(0) la quita y el pin sale
+ * 56 kHz para los códigos de TV). setCarrier(0) la quita y el pin sale
  * con la envolvente: sirve para el DevKit, donde un puente IO18 -> IO17 lleva
  * la señal al RX sin el TSOP que la demodula.
  *
  * Nota de hardware: R12 = 330 Ω limita el LED a ~6 mA, así que el alcance
- * será corto (§12, punto 11 del documento de conexiones; H-6 del plan).
+ * será corto (§12, punto 11 del documento de conexiones).
  */
 #pragma once
 
@@ -48,7 +48,7 @@ bool busy();
 
 /**
  * Transmisiones iniciadas desde el encendido o un reset, de cualquier
- * protocolo (sobreviven al deep sleep; F4.7).
+ * protocolo (sobreviven al deep sleep).
  */
 uint32_t sent();
 

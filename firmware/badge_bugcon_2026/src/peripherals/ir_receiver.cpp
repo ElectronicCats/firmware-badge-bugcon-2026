@@ -110,8 +110,9 @@ bool enabled() { return enabled_; }
 bool busy() {
   portENTER_CRITICAL(&lock);
   // Una trama capturada que aún no se lee también cuenta: el light sleep
-  // (F4.2) no debe dejarla sin evento y, hasta readFrame(), el búfer descarta
-  // los flancos de otra (F7.5: el par que transmitía justo entonces la perdía).
+  // no debe dejarla sin evento y, hasta readFrame(), el búfer descarta
+  // los flancos de otra (si no, el par que transmitía justo entonces la
+  // perdía).
   const bool open = phase == CAPTURE && count > 0;
   const bool recent = micros() - lastEdgeUs < cfg::ir::FRAME_GAP_US;
   portEXIT_CRITICAL(&lock);

@@ -1,6 +1,6 @@
 /**
  * @file epaper.h
- * @brief E-paper de 1.54" 200×200 con controlador SSD1681 (D-03), por SPI.
+ * @brief E-paper de 1.54" 200×200 con controlador SSD1681, por SPI.
  *
  * Es la pantalla de la UI: el panel de J4 en la PCB y el módulo WeAct en el
  * DevKit, con los mismos pines (cfg::pins::EPD_*, IO15/IO16 compartidos con
@@ -18,7 +18,7 @@
  * cada cfg::epaper::PARTIALS_PER_FULL); guarda una copia (5 KB), que es la
  * referencia (RAM 0x26) del siguiente parcial.
  *
- * Energía (F4.4): al terminar cada refresco el panel entra en deep sleep
+ * Energía: al terminar cada refresco el panel entra en deep sleep
  * (modo 1, < 1 µA); el siguiente show() lo despierta con un reset y lo
  * vuelve a configurar (~30 ms). Dormido, BUSY queda en alto.
  */
@@ -68,7 +68,7 @@ bool startRefresh();
  * Despierta el panel si estaba dormido. false si no hay panel, hay otro
  * refresco en curso o falló el SPI.
  *
- * Tras un deep sleep del badge (F4.3), si el primer cuadro es el que quedó en
+ * Tras un deep sleep del badge, si el primer cuadro es el que quedó en
  * pantalla (CRC guardado en la memoria RTC), no refresca: solo lo carga como
  * referencia del siguiente parcial y busy() queda en false.
  */
@@ -79,7 +79,7 @@ bool busy();
 
 /**
  * Refrescos iniciados desde el encendido o un reset (sobreviven al deep sleep
- * del badge; F4.7). Incluyen los de la consola. Las duraciones van del
+ * del badge). Incluyen los de la consola. Las duraciones van del
  * MASTER_ACTIVATION a que BUSY baja (métrica de salud: muy largas = BUSY o
  * RES# fallan); un timeout cuenta como cfg::epaper::BUSY_TIMEOUT_MS.
  */

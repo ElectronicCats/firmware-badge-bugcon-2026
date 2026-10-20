@@ -30,7 +30,7 @@ constexpr uint8_t INT1_CFG = 0x30;
 constexpr uint8_t INT1_THS = 0x32;
 constexpr uint8_t INT1_DUR = 0x33;
 // Click: 0x38-0x3D iguales en el LIS2DH12 y el LIS3DH del DevKit (VERIFICAR
-// con el datasheet del U10 de la PCB en F7.12).
+// con el datasheet del U10 de la PCB).
 constexpr uint8_t CLICK_CFG = 0x38;
 constexpr uint8_t CLICK_SRC = 0x39;
 constexpr uint8_t CLICK_THS = 0x3A;
@@ -41,8 +41,9 @@ constexpr uint8_t AUTO_INC =
     0x80; // Bit de autoincremento en lecturas múltiples
 } // namespace reg
 
-// Low-power a 10 Hz (F4.4): ~3 µA contra ~11 µA a 100 Hz en alta resolución
-// (VERIFICAR en F1.3); basta para el movimiento de INT1 y la gravedad de `acc`.
+// Low-power a 10 Hz: ~3 µA contra ~11 µA a 100 Hz en alta resolución
+// (VERIFICAR midiendo en la PCB); basta para el movimiento de INT1 y la
+// gravedad de `acc`.
 constexpr uint8_t CTRL1_10HZ_LP_XYZ = 0x2F; // ODR = 10 Hz, LPen, X/Y/Z on
 constexpr uint8_t CTRL4_BDU_2G = 0x80;      // BDU, ±2 g (sin alta resolución)
 constexpr uint8_t CTRL2_HP_IA1 = 0x01;      // Filtro pasa-altos hacia INT1
@@ -50,7 +51,7 @@ constexpr uint8_t CTRL3_I1_IA1 = 0x40;      // Evento IA1 enrutado a INT1
 constexpr uint8_t INT1_CFG_XYZ_HIGH = 0x2A; // OR de XH, YH, ZH
 constexpr uint16_t THS_MG_PER_LSB = 16;     // A ±2 g
 
-// Modo juego (F7.10): 100 Hz low-power (corriente: VERIFICAR en F7.12) y
+// Modo juego: 100 Hz low-power (corriente: VERIFICAR en la PCB) y
 // click simple en Z con el pasa-altos solo hacia el click.
 constexpr uint8_t CTRL1_100HZ_LP_XYZ = 0x5F; // ODR = 100 Hz, LPen, X/Y/Z on
 constexpr uint32_t GAME_ODR_HZ = 100;        // TIME_* cuentan en 1/ODR

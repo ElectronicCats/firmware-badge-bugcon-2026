@@ -23,8 +23,8 @@ enum class EventType : uint8_t {
   // Acelerómetro. Publicado desde la ISR de INT1; value = 0.
   // La lectura I²C se hace fuera de la ISR, en quien atienda el evento.
   MotionDetected,
-  // Golpe en la mesa o en el badge (click del acelerómetro en modo juego,
-  // F7.10). Lo publica accelerometer::readClick() fuera de la ISR; source =
+  // Golpe en la mesa o en el badge (click del acelerómetro en modo juego).
+  // Lo publica accelerometer::readClick() fuera de la ISR; source =
   // 0, value = CLICK_SRC. Cuenta como entrada (power, app_manager).
   Tap,
 
@@ -36,7 +36,7 @@ enum class EventType : uint8_t {
   // source = ir_session::State nuevo; value = ir_session::Result si con este
   // cambio terminó un intercambio, 0 (Result::None) si no.
   IrLinkChanged,
-  // services/cup_link cambió de estado o resolvió una jugada (F7.5). source
+  // services/cup_link cambió de estado o resolvió una jugada. source
   // = cup_link::State nuevo; value = cup_link::Result si con este cambio
   // terminó el intercambio, 0 (Result::None) si no. apps/cup pide la
   // táctica resuelta con cup_link::Session::takePlay().
@@ -51,7 +51,7 @@ enum class EventType : uint8_t {
   ImageShowRequested,
 
   // services/card guardó un cambio de mi estampa (consola, USB NICK/CARD/
-  // AVTR, F5.4). source = 0, value = 0. La UI la redibuja (gafete).
+  // AVTR). source = 0, value = 0. La UI la redibuja (gafete).
   CardChanged,
 
   // services/album guardó album.bin (alta, actualización o carga en lote).
@@ -59,7 +59,7 @@ enum class EventType : uint8_t {
   // hitos de colección.
   AlbumChanged,
 
-  // services/specials pegó una estampa especial nueva (F5.5). source = tipo
+  // services/specials pegó una estampa especial nueva. source = tipo
   // (card::SPECIAL o card::CHALLENGE), value = número. La UI la anuncia.
   SpecialAwarded,
 
