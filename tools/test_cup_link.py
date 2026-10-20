@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-test_cup_link.py — Prueba en la PC de la Copa por IR (F7.5,
-firmware/badge_bugcon_2026/src/services/cup_link.{h,cpp}): compila el
+test_cup_link.py — Prueba en la PC de la Copa por IR
+(firmware/badge_bugcon_2026/src/services/cup_link.{h,cpp}): compila el
 protocolo (cup_link.cpp + ir_frame.cpp, sin Arduino) con un simulador de dos
 badges que se mandan sus cup_link::Session::outbox() en un canal half-duplex
-con pérdidas al azar (como la simulación de ir_session en la sesión 13), y
+con pérdidas al azar (como la simulación de ir_session), y
 compara en la PC lo que cada "badge" entiende: plantillas, semilla y, con
 games/cup.h, el partido jugada por jugada.
 
-Esto es lo que pide F7.5 ("intercambio de plantillas y simulación
+Cubre el criterio de la Copa por IR ("intercambio de plantillas y simulación
 determinista verificada: mismo resultado en ambos badges en 1000 semillas")
 sin necesitar un segundo badge real: ambos lados corren el mismo código,
 tal cual compila para el firmware, exchanging tramas ir_frame::Frame.
@@ -232,7 +232,7 @@ void listenTimeout() {
 }
 
 int main() {
-  // 1000 semillas sin pérdidas (F7.5: "mismo resultado en ambos badges en
+  // 1000 semillas sin pérdidas ("mismo resultado en ambos badges en
   // 1000 semillas") + un lote más chico con un canal ruidoso, para probar
   // los reintentos y el ACK adelantado (cada quien insiste con lo suyo
   // hasta que le llega el ACK del otro).

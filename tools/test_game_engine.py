@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-test_game_engine.py — Pruebas en la PC del motor de juego del badge (F7.1,
-firmware/badge_bugcon_2026/src/games/engine.h), de las reglas de los penales
-(F7.2, games/penalty.h) y de la Copa BugCon (F7.4, games/cup.h): compila los
+test_game_engine.py — Pruebas en la PC del motor de juego del badge
+(firmware/badge_bugcon_2026/src/games/engine.h), de las reglas de los penales
+(games/penalty.h) y de la Copa BugCon (games/cup.h): compila los
 headers con el
 compilador de C++ de la PC, revisa estados, temporizadores (con el desborde
 de millis()), el ritmo de los cuadros y el medidor, y compara el RNG con el
 vector de pcg32-demo y con pcg32() de aquí. La consola del badge
 (`game rng <semilla> <stream> <n>`) da la misma secuencia: así se comprueba
-que la semilla da el mismo resultado en el badge y en la PC (F7.5).
+que la semilla da el mismo resultado en el badge y en la PC.
 Penales: tabla de resultados, fin de la tanda (5 tiros y muerte súbita), el
 portero que aprende y 1000 tandas simuladas.
 Copa: ciclo de tácticas, portero, partido determinista, estadísticas
@@ -164,7 +164,7 @@ static int failures = 0;
 using penalty::Result;
 using penalty::resolve;
 
-// Jugadores simulados (F7.7). spreadMs = error al soltar A (0 = suelta al
+// Jugadores simulados. spreadMs = error al soltar A (0 = suelta al
 // azar, no entendió el medidor); apunta a 150 o, arriba en una esquina, a
 // la escuadra. smart = tira a la columna que menos le ha visto el portero y
 // se lanza a la que más ha usado el tirador de la CPU.
@@ -504,7 +504,7 @@ int main() {
   // Esperado: ADAPT_PERCENT + un cuarto del resto (al azar).
   CHECK(counters * 100 > total * (ADAPT_PERCENT + (100 - ADAPT_PERCENT) / 8));
 
-  // Balance (F7.7, jugadores simulados): la plantilla y la táctica pesan;
+  // Balance (jugadores simulados): la plantilla y la táctica pesan;
   // goles por partido razonables.
   const Tally zero = series(flat(0), TACTIC_COUNT, TACTIC_COUNT);
   const Tally mid = series(flat(30), TACTIC_COUNT, TACTIC_COUNT);
@@ -563,7 +563,7 @@ static int8_t predict(Ball b, int8_t row) {
   return b.col;
 }
 
-// Jugadores simulados (F7.7). lag = ticks que ve tarde el balón (la e-paper
+// Jugadores simulados. lag = ticks que ve tarde el balón (la e-paper
 // va un tick atrás); aim = pone el muñeco donde va a llegar el balón (si no,
 // donde lo ve); eager = patea en todos los ticks (si no, cuando ve el balón
 // en una barra suya).
@@ -620,7 +620,7 @@ int main() {
   CHECK(rodAt(0) == nullptr && rodAt(3) == nullptr &&
         rodAt(5) == &ROD[PLAYER_KEEPER]);
 
-  // Inclinación (F7.11): zona muerta 80, paso 120, histéresis 30 mg.
+  // Inclinación: zona muerta 80, paso 120, histéresis 30 mg.
   CHECK(tiltShift(0, 0, 80, 120, 30) == 0 && tiltShift(79, 0, 80, 120, 30) == 0);
   CHECK(tiltShift(80, 0, 80, 120, 30) == 1 && tiltShift(-80, 0, 80, 120, 30) == -1);
   CHECK(tiltShift(200, 0, 80, 120, 30) == 2 && tiltShift(900, 0, 80, 120, 30) == 2);

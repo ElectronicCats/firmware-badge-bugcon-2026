@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-fontgen.py — Convierte fuentes bitmap en gfx::Font del firmware (F2.3).
+fontgen.py — Convierte fuentes bitmap en gfx::Font del firmware.
 
 Genera un .cpp con los glifos Latin-1 (U+0020–U+007E y U+00A0–U+00FF: acentos,
 ñ, ¿ y ¡) en el formato de src/gfx/font.h: filas alineadas a byte, MSB primero,

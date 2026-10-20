@@ -1,6 +1,6 @@
 /**
  * @file ir_codes.cpp
- * @brief Base de códigos de apagado de TV (F8.1).
+ * @brief Base de códigos de apagado de TV.
  *
  * GENERADO por tools/ir_codes.py: no editar a mano. Se cambia la
  * lista CODES del script y se corre `./tools/ir_codes.py --all`.

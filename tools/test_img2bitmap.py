@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-test_img2bitmap.py — Pruebas en la PC de tools/img2bitmap.py (F7.6): que
+test_img2bitmap.py — Pruebas en la PC de tools/img2bitmap.py: que
 src/ui/icons.cpp esté al día con firmware/art/, el lector de PNG (gris de
 ui_shot.py y RGBA con transparencia), el empaquetado y el giro.
 

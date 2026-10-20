@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-img2bitmap.py — Convierte el arte de 1 bpp del badge en código C++ (F7.6).
+img2bitmap.py — Convierte el arte de 1 bpp del badge en código C++.
 
 Las fuentes están en firmware/art/ y se pueden dibujar de dos formas:
   - Texto (.txt), una fila por línea: '#' = tinta, '+' = papel (blanco opaco,
@@ -183,7 +183,7 @@ def generate():
     parts = [
         "/**\n"
         " * @file icons.cpp\n"
-        " * @brief Arte del tema: iconos de 16×16 y sprites de 1 bpp (F7.6).\n"
+        " * @brief Arte del tema: iconos de 16×16 y sprites de 1 bpp.\n"
         " *\n"
         " * GENERADO por tools/img2bitmap.py desde firmware/art/: no editar a\n"
         " * mano. Se cambia el dibujo de la fuente y se corre\n"

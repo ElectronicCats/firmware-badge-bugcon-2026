@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 test_token_store.py — Prueba en la PC del análisis de la línea `TOKENS`
-(firmware/badge_bugcon_2026/src/services/token_store.h, F11.10).
+(firmware/badge_bugcon_2026/src/services/token_store.h).
 
 El módulo es lógica sin Arduino (como services/ir_protocol.h): lo compila
 tal cual, con el Arduino.h de pc_stubs (badge_config.h lo incluye de verdad)

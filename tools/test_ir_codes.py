@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-test_ir_codes.py — Pruebas en la PC de tools/ir_codes.py (F8.1): que
+test_ir_codes.py — Pruebas en la PC de tools/ir_codes.py: que
 src/services/ir_codes.cpp esté al día y que cada código, decodificado con un
 lector independiente de los codificadores, devuelva sus datos. También
-compila src/services/ir_protocol.h (control remoto universal, F8.4) y revisa
+compila src/services/ir_protocol.h (control remoto universal) y revisa
 que reconozca cada código con la portadora de la base.
 
 Uso (biblioteca estándar; un compilador de C++ en el PATH para ir_protocol):
@@ -86,7 +86,7 @@ class IrCodesTest(unittest.TestCase):
         for frame, silence in zip(frames, silences):  # Periodo recortado
             self.assertEqual(silence, min(period - sum(frame) if period
                                           else gap, m.MAX_SILENCE_US))
-        # Pulsación y repeticiones (F8.3): NEC con su código de repetición,
+        # Pulsación y repeticiones: NEC con su código de repetición,
         # Sony con una trama más, los demás con la pulsación completa.
         press = {"sirc12": 3, "sharp": 2}.get(protocol, 1)
         unit = 1 if protocol == "sirc12" else press

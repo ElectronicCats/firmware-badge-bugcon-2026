@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-ir_codes.py — Base de códigos de apagado de TV del badge (TV-Gone, F8.1).
+ir_codes.py — Base de códigos de apagado de TV del badge (TV-Gone).
 
-La base es propia (D-12): una lista de (marca, protocolo, datos) con los
+La base es propia: una lista de (marca, protocolo, datos) con los
 valores públicos de cada fabricante, sin copiar tablas de otros proyectos. Los
 protocolos se codifican aquí, en la PC, y el firmware recibe solo los tiempos
 listos para el RMT de ir_transmitter (marca, espacio, …, en µs, empezando y
 terminando con marca) y la portadora de cada código. Así el badge no lleva
-codificadores ni bibliotecas (IRremoteESP8266 no hizo falta, D-07).
+codificadores ni bibliotecas (IRremoteESP8266 no hizo falta).
 
 Formato de CODES:
   - marca: texto corto para la pantalla (ASCII).
@@ -19,16 +19,16 @@ Formato de CODES:
     modo 0, toggle 0), sharp = la primera trama de 15 bits (la segunda,
     invertida, la arma el script).
   - regiones: dónde se venden esas TVs, A = América, E = Europa (la app
-    tvgone envía solo los de la región elegida, F8.2). Es lo que se sabe de
-    cada marca, sin medir: F8.5 lo corrige.
-  El orden de la lista es el de envío, por probabilidad de éxito (F8.3): lo
+    tvgone envía solo los de la región elegida). Es lo que se sabe de
+    cada marca, sin medir: se corrige al probar con TVs reales.
+  El orden de la lista es el de envío, por probabilidad de éxito: lo
   que más se vende en México primero (el evento es ahí y el usuario apunta
   mejor al principio); a venta parecida, los códigos ya probados antes que los
-  VERIFICAR; al final los de una sola región. F8.5 lo reordena con lo medido.
+  VERIFICAR; al final los de una sola región. Se reordena con lo medido.
   Se usan los códigos de encendido/apagado (toggle) más conocidos de cada
-  marca; los marcados VERIFICAR no se han probado con una TV (F8.5).
+  marca; los marcados VERIFICAR no se han probado con una TV.
 
-Repeticiones (F8.3): cada código sale como una pulsación corta del control,
+Repeticiones: cada código sale como una pulsación corta del control,
 la trama y REPEATS repeticiones de su protocolo con su periodo: la TV las toma
 como el mismo botón sostenido (el toggle de RC5/RC6 no cambia, NEC manda su
 código de repetición), así una trama perdida a distancia no deja la TV
@@ -64,8 +64,8 @@ CODES = [
     ("Philips RC5", "rc5", 0x00C, "E"),  # Modelos viejos, sobre todo Europa
 ]
 REGIONS = {"A": 1, "E": 2}  # ir_codes::AMERICA, ir_codes::EUROPE
-# Repeticiones tras la trama de cada código (F8.3): 2 = una pulsación de
-# ~0.3 s. VERIFICAR en F8.5: más alarga la secuencia (≤ 70 s, F8).
+# Repeticiones tras la trama de cada código: 2 = una pulsación de
+# ~0.3 s. VERIFICAR con TVs reales: más alarga la secuencia (≤ 70 s).
 REPEATS = 2
 MAX_SILENCE_US = 0xFFFF  # Los tiempos son uint16_t: el periodo se recorta
 
@@ -181,7 +181,7 @@ def encode(protocol, data):
         if out:
             # ponytail: silencio recortado a 65.5 ms (uint16_t); NEC, RC5,
             # RC6 y Kaseikyo repiten un poco antes que su periodo, que la TV
-            # toma igual como botón sostenido. Si F8.5 ve que no: partir el
+            # toma igual como botón sostenido. Si con TVs reales no: partir el
             # silencio con una marca de 0 µs (ir_transmitter no la emite;
             # irtv y test_ir_codes tendrían que saltarla).
             out.append(min(period - sum(previous) if period else gap,
@@ -203,7 +203,7 @@ def generate():
     lines = [
         "/**\n"
         " * @file ir_codes.cpp\n"
-        " * @brief Base de códigos de apagado de TV (F8.1).\n"
+        " * @brief Base de códigos de apagado de TV.\n"
         " *\n"
         " * GENERADO por tools/ir_codes.py: no editar a mano. Se cambia la\n"
         " * lista CODES del script y se corre `./tools/ir_codes.py --all`.\n"

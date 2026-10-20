@@ -1,6 +1,6 @@
 /**
  * @file icons.cpp
- * @brief Arte del tema: iconos de 16×16 y sprites de 1 bpp (F7.6).
+ * @brief Arte del tema: iconos de 16×16 y sprites de 1 bpp.
  *
  * GENERADO por tools/img2bitmap.py desde firmware/art/: no editar a
  * mano. Se cambia el dibujo de la fuente y se corre
