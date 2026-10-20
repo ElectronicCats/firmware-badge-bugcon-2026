@@ -69,7 +69,7 @@ int32_t shownMinute = -1; // Minuto dibujado; -1 = "--:--"
 
 Stats counters = {};
 
-// F4.7: ms con cada app de la tabla arriba, desde el encendido o un reset (la
+// Ms con cada app de la tabla arriba, desde el encendido o un reset (la
 // memoria RTC sobrevive al deep sleep).
 RTC_DATA_ATTR uint32_t appMs[cfg::ui::MAX_APPS] = {};
 uint32_t countedAt = 0;

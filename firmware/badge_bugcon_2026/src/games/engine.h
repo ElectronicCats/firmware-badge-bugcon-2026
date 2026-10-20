@@ -1,23 +1,24 @@
 /**
  * @file engine.h
- * @brief Motor de juego mínimo (F7.1): estados, RNG con semilla,
+ * @brief Motor de juego mínimo: estados, RNG con semilla,
  * temporizadores sin bloqueo y el ritmo de las animaciones de pantalla.
  *
- * Base de los juegos de F7 (penales, Copa). Un juego es una app de
+ * Base de los juegos (penales, Copa, futbolito). Un juego es una app de
  * ui/app_manager: su tick() avanza los estados y los tiempos, su onEvent()
  * atiende los botones y su draw() dibuja el estado actual.
  *
  *  - Nada lee millis(): todo recibe `now` (ms). La app pasa millis(); la
- *    simulación de la Copa (F7.5) y las pruebas en la PC
+ *    simulación de la Copa y las pruebas en la PC
  *    (tools/test_game_engine.py) pasan su propio reloj. No depende de Arduino.
  *  - Determinista: Rng es PCG32 (pcg-random.org, pcg32_srandom_r), con
  *    aritmética de enteros fija, así que la misma semilla da la misma
- *    secuencia en cualquier badge y en la PC (base de F7.3/F7.5).
+ *    secuencia en cualquier badge y en la PC (base de los juegos por IR).
  *  - Pantalla: cada cuadro de una animación es un refresco parcial de la
  *    e-paper (cientos de ms). Frames avanza solo cuando el cuadro anterior ya
  *    llegó a la pantalla (app_manager::idle()) y pasó cfg::game::FRAME_MS:
- *    los cuadros nunca se encolan y la animación dura lo mismo en la OLED y
- *    en el panel. Pocos cuadros (2-3 por jugada) y poca tinta que cambie.
+ *    los cuadros nunca se encolan y la animación dura lo mismo sin importar
+ *    lo que tarde el panel. Pocos cuadros (2-3 por jugada) y poca tinta que
+ * cambie.
  *  - Lo rápido va en los LEDs (< 30 ms): led_fx::meter() para el medidor de
  *    potencia (con pingPong()) y los efectos de led_fx para celebrar.
  *  - Si una jugada deja al usuario sin tocar botones más de

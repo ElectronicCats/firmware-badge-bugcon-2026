@@ -1,6 +1,6 @@
 /**
  * @file cup.h
- * @brief Reglas de la Copa BugCon (F7.4): plantillas de 5 estampas, tácticas,
+ * @brief Reglas de la Copa BugCon: plantillas de 5 estampas, tácticas,
  * la simulación de cada jugada y las estadísticas del partido.
  *
  * Solo cabecera y sin Arduino, como games/penalty.h: la app (apps/cup) arma
@@ -18,9 +18,9 @@
  *
  * Determinista: la jugada n usa Rng(semilla, STREAM_PLAY + n) y la CPU
  * Rng(semilla, STREAM_CPU + n). Misma semilla, plantillas y tácticas = mismo
- * partido en cualquier badge y en la PC (base de F7.5, Copa por IR).
+ * partido en cualquier badge y en la PC (base de la Copa por IR).
  *
- * Pesos y umbrales ajustados con jugadores simulados (F7.7, CupTest en
+ * Pesos y umbrales ajustados con jugadores simulados (CupTest en
  * tools/test_game_engine.py): con la plantilla sin editar y tácticas al azar
  * se pierde < 50 %, leer a la CPU sube ~10 puntos y la plantilla completa
  * gana ~80 %. El playtest con personas puede moverlos.
@@ -217,7 +217,7 @@ struct Stats {
   uint8_t scored[2][SQUAD];
 };
 
-/** El partido. Lado 0 = yo, 1 = el rival (la CPU o, con F7.5, otro badge). */
+/** El partido. Lado 0 = yo, 1 = el rival (la CPU o, por IR, otro badge). */
 class Match {
 public:
   Squad squad[2] = {};

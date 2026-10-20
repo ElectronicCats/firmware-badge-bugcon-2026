@@ -1,27 +1,26 @@
 /**
  * @file app_manager.h
- * @brief Pila de pantallas, tabla de apps, ruteo de botones y barra de estado
- * (F2.5).
+ * @brief Pila de pantallas, tabla de apps, ruteo de botones y barra de estado.
  *
  * Una app es una tabla de funciones (App), igual que MODULES[]: agregar una
  * app es agregar una línea a APPS[] en el .ino. APPS[0] es la raíz (home) y
  * nunca sale de la pila. Las apps se abren por nombre con open(), así que no
  * se incluyen entre sí.
  *
- * Eventos: los botones, el movimiento y los golpes del modo juego (Tap,
- * F7.10) llegan solo a la app de arriba; el movimiento no cuenta como
+ * Eventos: los botones, el movimiento y los golpes del modo juego (Tap)
+ * llegan solo a la app de arriba; el movimiento no cuenta como
  * actividad para IDLE_ROOT_MS. Si su
  * onEvent() regresa false, se aplica lo de siempre: B = atrás y B sostenido =
  * regresar a la raíz. CardChanged (mi estampa cambió por USB o la consola)
  * redibuja la pantalla.
  *
  * Reposo: tras cfg::ui::IDLE_ROOT_MS sin botones se regresa a la raíz (el
- * gafete, F2.11), y showRoot() la deja en pantalla antes de un sueño de la
+ * gafete), y showRoot() la deja en pantalla antes de un sueño de la
  * consola. Así la e-paper siempre se queda con el gafete, aunque se apague
- * con SW1. El deep sleep de services/power (F4.3) solo entra con la raíz en
+ * con SW1. El deep sleep de services/power solo entra con la raíz en
  * pantalla; una app ocupada (holdAwake) lo impide.
  *
- * Respuesta inmediata (§3.1, < 50 ms): al presionar un botón se enciende su
+ * Respuesta inmediata (< 50 ms): al presionar un botón se enciende su
  * LED con led_fx::tap() antes de pasar el evento a la app y de dibujar. No
  * interrumpe un efecto que ya esté corriendo (el radar de una búsqueda IR, un
  * gol): la app que lo puso ya da su propia respuesta.
@@ -100,14 +99,14 @@ const App *at(size_t index);
 
 /**
  * Pide redibujar la pantalla. full = ese cuadro con refresco completo (limpia
- * los fantasmas; ~1.5 s): el futbolito lo pide en cada gol (F7.11).
+ * los fantasmas; ~1.5 s): el futbolito lo pide en cada gol.
  */
 void invalidate(bool full = false);
 
 /**
  * Lo último que pidió la app ya está en la pantalla (o no hay pantalla): no
  * hay cuadro pendiente ni en camino, ni la UI está en pausa. Marca el ritmo
- * de las animaciones de los juegos (game::Frames, F7.1): en la e-paper cada
+ * de las animaciones de los juegos (game::Frames): en la e-paper cada
  * cuadro es un refresco parcial y no deben encolarse.
  */
 bool idle();
@@ -115,13 +114,13 @@ bool idle();
 /**
  * Cuenta como actividad: la app de arriba lo llama en su tick() para no
  * regresar a la raíz por IDLE_ROOT_MS mientras el usuario está en otro lado
- * (p. ej. en el teléfono con el Wi-Fi de F6.13).
+ * (p. ej. en el teléfono con el Wi-Fi de apps/wifi_setup).
  */
 void holdOpen();
 
 /**
  * El botón está presionado según los eventos (también los que simula la
- * consola con `key`). Para combinaciones como A+B (modo rápido IR, F3.5).
+ * consola con `key`). Para combinaciones como A+B (modo rápido IR).
  */
 bool isHeld(buttons::Id id);
 
@@ -133,14 +132,14 @@ bool isHeld(buttons::Id id);
 void setPaused(bool paused);
 bool paused();
 
-// Barra de estado. Hasta que existan services/power (F4.5) e ir_link (F3),
+// Barra de estado. Hasta que existan services/power e ir_link,
 // los fija la consola (`ui bat|ir`).
 /** Batería estimada 0-100; -1 = desconocida (sin icono). */
 void setBattery(int8_t percent);
 /** Puerto IR activo (icono "IR"). */
 void setIrActive(bool active);
 
-// Reloj (F11.1): la hora del sistema del ESP32-S3, que sigue contando en
+// Reloj: la hora del sistema del ESP32-S3, que sigue contando en
 // light y deep sleep y tras un reset, no tras quitar la energía. No hay zona
 // horaria: se guarda ya en hora local (`TIME` por USB). Hasta fijarla, la
 // barra muestra "--:--". Sin USB, el sueño cuenta con el oscilador RC del RTC
@@ -168,11 +167,11 @@ struct Stats {
 Stats stats();
 
 /**
- * Tiempo con cada app de la tabla de init() arriba (F4.7), desde el encendido
+ * Tiempo con cada app de la tabla de init() arriba, desde el encendido
  * o un reset: sobrevive al deep sleep (cuyo tiempo no es de ninguna app) e
  * incluye el light sleep. Los diálogos que no están en la tabla (push())
  * cuentan como la app que los abrió. Con el consumo de cada app medido con un
- * perfilador (F1.3) da su perfil de energía.
+ * perfilador da su perfil de energía.
  */
 struct AppTime {
   const char *name;

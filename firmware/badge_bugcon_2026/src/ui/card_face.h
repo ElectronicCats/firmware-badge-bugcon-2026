@@ -1,7 +1,7 @@
 /**
  * @file card_face.h
- * @brief Cara de una estampa: lo que comparten el detalle del álbum (F5.3) y
- * la app Mi Estampa (F5.4).
+ * @brief Cara de una estampa: lo que comparten el detalle del álbum y
+ * la app Mi Estampa.
  *
  * De arriba abajo: el nickname con la fuente más grande que quepa (con el
  * avatar a su izquierda si se da), la posición con la rareza y al pie las

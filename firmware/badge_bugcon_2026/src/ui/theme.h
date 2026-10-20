@@ -1,6 +1,6 @@
 /**
  * @file theme.h
- * @brief Tema "SE-retro" (F2.6): fuente, iconos de 1 bpp y las barras de
+ * @brief Tema "SE-retro": fuente, iconos de 1 bpp y las barras de
  * título y de teclas que comparten todas las apps.
  *
  * Diseñado para la e-paper:
@@ -11,7 +11,7 @@
  *    el refresco parcial): la selección es una celda en negativo, no una
  *    pantalla invertida.
  *  - Los tamaños salen del área que recibe cada app, no de la pantalla: el
- *    mismo código sirve en el panel de 200×200 (D-03) y en otros tamaños.
+ *    mismo código sirve en el panel de 200×200 y en otros tamaños.
  *
  * Es estilo, no lógica: las apps deciden qué dibujar y dónde.
  */
@@ -24,7 +24,7 @@
 
 namespace theme {
 
-/** Fuente del texto y de las barras: FONT_6X12 (12 px, F2.3). */
+/** Fuente del texto y de las barras: FONT_6X12 (12 px). */
 extern const gfx::Font &FONT;
 
 /**
@@ -72,7 +72,7 @@ extern const Icon ICON_ENVELOPE; // Estampa recibida por IR
 void drawIcon(gfx::Framebuffer &fb, int16_t x, int16_t y, const Icon &icon,
               int16_t scale, gfx::Color color);
 
-// --- Sprites (F7.6) ----------------------------------------------------------
+// --- Sprites ----------------------------------------------------------
 /**
  * Dibujo de 1 bpp en el formato de Framebuffer::drawBitmap: `ink` se pinta de
  * negro y `paper` (o nada si es nullptr) de blanco, así el sprite tapa lo que

@@ -1,6 +1,6 @@
 /**
  * @file led_fx.h
- * @brief Animaciones no bloqueantes de los 6 WS2812 (F2.7).
+ * @brief Animaciones no bloqueantes de los 6 WS2812.
  *
  * Las apps piden un efecto con play() y siguen; update() (registrado en el
  * scheduler) dibuja un cuadro cada cfg::leds::FX_FRAME_MS a partir del
@@ -13,8 +13,8 @@
  *
  * Los efectos en bucle siguen hasta stop() o hasta otro play(); los de una
  * vez (Goal, Error, Tap) terminan solos y apagan los LEDs: fuera de uso
- * quedan en (0,0,0), que es lo único que reduce su consumo (no hay gating,
- * H-4).
+ * quedan en (0,0,0), que es lo único que reduce su consumo (la PCB no tiene
+ * gating).
  *
  * Las apps usan led_fx, no leds:: directamente. La consola de bring-up sí usa
  * leds:: (sin límites, para medir) y llama a stop() antes.
@@ -49,17 +49,17 @@ const char *name(Effect effect);
 void play(Effect effect);
 
 /**
- * Respuesta a un botón (§3.1, < 50 ms): enciende el LED `index` de `color` y
+ * Respuesta a un botón (< 50 ms): enciende el LED `index` de `color` y
  * lo desvanece. El primer cuadro sale antes de regresar. play(Tap) repite el
  * último LED y color de tap() (al arrancar, el LED 0 en blanco).
  */
 void tap(uint8_t index, leds::Color color);
 
 /**
- * Medidor de potencia (F7.1, penales): barra verde-amarillo-rojo de 1 LED
+ * Medidor de potencia (penales): barra verde-amarillo-rojo de 1 LED
  * (level 0) a los 6 (255), con el último LED parcial para que suba parejo.
  * El juego lo llama en cada tick() con el nivel nuevo y el cuadro sale antes
- * de regresar si cambió (< 30 ms, §F7). Queda hasta stop() u otro play();
+ * de regresar si cambió (< 30 ms). Queda hasta stop() u otro play();
  * play(Meter) repite el último nivel.
  */
 void meter(uint8_t level);
@@ -73,14 +73,14 @@ void meter(uint8_t level);
 uint32_t morse(const char *text);
 
 /**
- * Los 6 LEDs de `color` (N1, F9.2), con los límites de brillo y corriente.
+ * Los 6 LEDs de `color` (N1), con los límites de brillo y corriente.
  * Queda hasta stop() u otro play(); play(Fill) repite el último color (al
  * arrancar, blanco).
  */
 void fill(leds::Color color);
 
 /**
- * Barras del futbolito (F7.11): dos LEDs verdes adyacentes, del par de la
+ * Barras del futbolito: dos LEDs verdes adyacentes, del par de la
  * izquierda (position 0) al de la derecha (COUNT - 2); `kick` los pone en
  * blanco un instante. Como meter(): el juego lo llama en cada lectura y el
  * cuadro sale antes de regresar si cambió (< 30 ms). Queda hasta stop() u

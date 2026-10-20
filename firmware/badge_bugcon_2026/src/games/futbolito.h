@@ -1,10 +1,10 @@
 /**
  * @file futbolito.h
- * @brief Reglas del futbolito de mesa (F7.9): cancha, barras, balón, la CPU y
+ * @brief Reglas del futbolito de mesa: cancha, barras, balón, la CPU y
  * el marcador, un tick a la vez.
  *
  * Solo cabecera y sin Arduino, como games/penalty.h y games/cup.h: la app
- * (apps/futbolito, F7.11) lee la inclinación y los golpes y dibuja; esto es
+ * (apps/futbolito) lee la inclinación y los golpes y dibuja; esto es
  * todo lo que decide. La prueba en la PC (tools/test_game_engine.py) compila
  * este header.
  *
@@ -35,12 +35,12 @@
  *
  * Determinista: la CPU usa Rng(semilla, STREAM_CPU) y los saques
  * Rng(semilla, STREAM_KICKOFF). Misma semilla y mismas entradas = mismo
- * partido en el badge y en la PC (réplica desde el log en F7.11).
+ * partido en el badge y en la PC (se puede replicar desde el log).
  *
  * Constantes ajustadas con jugadores simulados (FutbolitoTest en
  * tools/test_game_engine.py): sin tocar nada se pierde ≥ 90 %, siguiendo el
  * balón con un tick de retraso se gana 40–60 % y jugando perfecto ≥ 80 %. El
- * playtest (F7.7/F7.12) puede moverlas; la prueba avisa si salen de las
+ * playtest puede moverlas; la prueba avisa si salen de las
  * bandas.
  */
 #pragma once
@@ -123,7 +123,7 @@ inline int8_t reach(const Rod &rod, int8_t col, int8_t from) {
 }
 
 /**
- * Inclinación → shift de tus barras (F7.11). `tiltMg` = gravedad en el eje de
+ * Inclinación → shift de tus barras. `tiltMg` = gravedad en el eje de
  * inclinar menos el cero tomado en la mesa, con signo. El nivel k
  * (1..MAX_SHIFT) se alcanza a `deadbandMg` + (k−1)·`stepMg` y, si ya se
  * tenía (`current`), se suelta hasta `hystMg` por debajo: el ruido del

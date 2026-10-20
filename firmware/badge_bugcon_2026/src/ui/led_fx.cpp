@@ -243,7 +243,7 @@ void play(Effect fx) {
   effect = fx;
   startedAt = millis();
   dirty = true;
-  update(); // Primer cuadro de inmediato: respuesta < 50 ms (§3.1)
+  update(); // Primer cuadro de inmediato: respuesta < 50 ms
 }
 
 void tap(uint8_t index, Color color) {

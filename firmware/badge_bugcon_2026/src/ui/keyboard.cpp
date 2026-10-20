@@ -133,7 +133,8 @@ void drawKey(gfx::Framebuffer &fb, const Area &cell, const char *label,
                       ink, font);
 }
 
-// El texto va en el título con "_" de cursor: así cabe el teclado en la OLED.
+// El texto va en el título con "_" de cursor: así queda más lugar para el
+// teclado.
 void draw(gfx::Framebuffer &fb, const Area &area) {
   char title[MAX_BYTES + 2];
   snprintf(title, sizeof(title), "%s_", text);

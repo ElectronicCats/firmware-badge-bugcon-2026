@@ -1,11 +1,11 @@
 /**
  * @file qr.h
- * @brief Códigos QR de versión <= 10 con corrección L o M (F2.4).
+ * @brief Códigos QR de versión <= 10 con corrección L o M.
  *
  * El codificador es qrcodegen de Project Nayuki (MIT), que el core
  * esp32:esp32 3.3.12 ya trae compilado y enlazado (componente
  * espressif__qrcode, API esp_qrcode): no hay código de terceros en el
- * repositorio (D-07). Elige solo el modo (numérico, alfanumérico o bytes), la
+ * repositorio. Elige solo el modo (numérico, alfanumérico o bytes), la
  * versión más chica donde cabe el texto y la máscara; si en esa versión cabe
  * una corrección mayor que la pedida, la sube (L -> M -> Q -> H).
  *

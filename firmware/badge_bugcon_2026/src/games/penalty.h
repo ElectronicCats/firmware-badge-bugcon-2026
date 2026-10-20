@@ -1,18 +1,18 @@
 /**
  * @file penalty.h
- * @brief Reglas de los penales (F7.2): zonas, potencia, quién gana la tanda
+ * @brief Reglas de los penales: zonas, potencia, quién gana la tanda
  * y la CPU (tirador y portero que aprende del jugador).
  *
  * Solo cabecera y sin Arduino, como games/engine.h: la app (apps/penalty) es
  * la pantalla y los botones; esto es todo lo que decide. La prueba en la PC
  * (tools/test_game_engine.py) compila este header, y los penales por IR
- * (F7.3) usarán las mismas reglas.
+ * usarán las mismas reglas.
  *
  * Portería vista desde el tirador: 3 columnas (izquierda, centro, derecha) ×
  * 2 filas (arriba, abajo); zona = fila * COLUMNS + columna. El portero se
  * lanza a una columna (centro = se queda).
  *
- * Umbrales y pesos ajustados con jugadores simulados (F7.7, PenaltyTest en
+ * Umbrales y pesos ajustados con jugadores simulados (PenaltyTest en
  * tools/test_game_engine.py): sin entender el medidor se gana ~28 %, con el
  * medidor ~50 % y variando la columna y leyendo al tirador ~78 %. El playtest
  * con personas puede moverlos; la prueba avisa si salen de esas bandas.
@@ -49,7 +49,7 @@ constexpr uint8_t CPU_POWER_SPAN = 150; // 90..239: ~6 % afuera
 
 // Guante de Oro (specials::Id::GoldenGlove): atajadas en una tanda. Una tanda
 // perfecta (3 goles y 3 atajadas) termina tras el 3er tiro de la CPU, así que
-// con más de 3 jugar perfecto no lo daría (F7.7; la prueba en la PC lo exige).
+// con más de 3 jugar perfecto no lo daría (la prueba en la PC lo exige).
 constexpr uint8_t GOLDEN_GLOVE_SAVES = 3;
 
 inline uint8_t column(uint8_t zone) { return zone % COLUMNS; }

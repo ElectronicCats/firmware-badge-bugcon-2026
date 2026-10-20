@@ -82,7 +82,7 @@ const gfx::Font &statsLine(const uint8_t *stats, int16_t maxW, char *out,
 
 void draw(gfx::Framebuffer &fb, const Area &area, const card::Card &c,
           const uint8_t *avatar) {
-  // Las especiales (F5.5) no tienen estadísticas: al pie va su descripción
+  // Las especiales no tienen estadísticas: al pie va su descripción
   // (campo handle).
   char stats[40];
   const gfx::Font *statsFont = &theme::FONT;

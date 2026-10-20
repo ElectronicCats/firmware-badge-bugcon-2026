@@ -1,7 +1,6 @@
 /**
  * @file framebuffer.h
- * @brief Framebuffer de 1 bit por píxel con rotación e inversión al dibujar
- * (F2.2).
+ * @brief Framebuffer de 1 bit por píxel con rotación e inversión al dibujar.
  *
  * El búfer usa el formato del keychain y de la RAM de la e-paper: filas
  * completas, MSB primero, 1 = blanco. Se guarda siempre en la orientación
