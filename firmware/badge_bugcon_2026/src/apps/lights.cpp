@@ -18,11 +18,11 @@ namespace {
 
 using buttons::Id;
 
-// Color de cada selección, en el orden de card::teamName(): Red Team, Blue
-// Team, Purple Team, Hardware, AppSec, OSINT, Forense, Cripto.
-constexpr leds::Color COLORS[] = {{255, 0, 0},   {0, 64, 255},   {160, 0, 255},
-                                  {0, 255, 0},   {255, 96, 0},   {255, 200, 0},
-                                  {0, 255, 200}, {255, 255, 255}};
+// Color de cada selección, en el orden de card::teamName(): Hardware, RF,
+// Rookie, OT, Payments, BugBounty, WoSec, APT, Chaviza.
+constexpr leds::Color COLORS[] = {{0, 255, 0},   {255, 200, 0},  {0, 255, 200},
+                                  {255, 96, 0},  {0, 64, 255},   {255, 0, 0},
+                                  {160, 0, 255}, {255, 255, 255}, {255, 0, 96}};
 constexpr size_t COUNT = sizeof(COLORS) / sizeof(COLORS[0]);
 
 constexpr const char *HELP[] = {"Flechas: selección", "Sacude: porra",

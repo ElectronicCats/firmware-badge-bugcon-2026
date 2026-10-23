@@ -826,7 +826,7 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
 
 | Entrada | LEDs |
 |---|---|
-| D-pad | Los 6 del color de una selección (→/↓ la siguiente, ←/↑ la anterior) y su nombre en la pantalla; el primer toque enciende la de mi estampa (o Red Team) |
+| D-pad | Los 6 del color de una selección (→/↓ la siguiente, ←/↑ la anterior) y su nombre en la pantalla; el primer toque enciende la de mi estampa (o Hardware) |
 | A | Ola de estadio (`Wave`) |
 | B | Apagar; B sostenido regresa al gafete, como en todas las apps |
 | Sacudir | Porra: el gol de `led_fx` (`Goal`) con `SHAKE_HITS` (3) lecturas seguidas de \|a\| > `cfg::lights::SHAKE_MG` (1500 mg, leído cada 100 ms), a ≤ `SHAKE_GAP_MS` (500 ms) una de otra; otra tras 500 ms sin lecturas sobre el umbral |
@@ -837,9 +837,9 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
   Debut). Después, el D-pad desde el gafete la abre.
 - **Pilas:** al salir apaga sus LEDs (`Fill`/`Wave`) y tras `IDLE_ROOT_MS`
   (60 s) sin botones la UI regresa al gafete, así que no quedan encendidos.
-- **Colores** (orden de `card::teamName()`): Red Team rojo, Blue Team azul,
-  Purple Team morado, Hardware verde, AppSec naranja, OSINT amarillo, Forense
-  cian, Cripto blanco.
+- **Colores** (orden de `card::teamName()`): Hardware verde, RF amarillo,
+  Rookie cian, OT naranja, Payments azul, BugBounty rojo, WoSec morado, APT
+  blanco, Chaviza rosa.
 - **Por qué 3 lecturas:** con el LIS3DH del DevKit, una sacudida suave da
   3-5 lecturas de 1.6-1.9 g en ~1 s (una fuerte, hasta 2.9 g), pero levantar
   el badge da un pico solo de ~2 g, que con una lectura bastaba para una
