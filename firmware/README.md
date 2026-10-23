@@ -12,6 +12,7 @@ La referencia de hardware es [Badge_Bugcon_2026_conexiones.md](Badge_Bugcon_2026
 ```
 firmware/
 ├── Badge_Bugcon_2026_conexiones.md   Conexiones del esquema (fuente de los pines)
+├── agenda.csv                        Programa del evento (../tools/agenda.py → src/services/agenda.cpp)
 ├── art/                              Iconos y sprites fuente (../tools/img2bitmap.py → src/ui/icons.cpp)
 ├── docs/
 │   ├── BRINGUP.md                    Procedimiento de bring-up en la PCB de producción
@@ -46,6 +47,7 @@ firmware/
         │   ├── tvgone.h/.cpp         TV-Gone: aviso de uso responsable, región y secuencia de códigos de apagado
         │   ├── remote.h/.cpp         Control remoto universal por marcas: aprende cada botón (Encender, Vol+…) de otros controles y lo repite
         │   ├── frame.h/.cpp          Marco: imagen de un slot a pantalla completa (UPLD/SHOW/CLR por USB)
+        │   ├── agenda.h/.cpp         Agenda: programa del evento, charla en curso o próxima según el reloj
         │   ├── desk.h/.cpp           Modo Escritorio (Herramientas): reloj, marco con los slots, temporizador y luz
         │   ├── wifi_setup.h/.cpp     Editar desde el teléfono: Wi-Fi del badge, QR de la red/página y tiempo restante
         │   └── about.h/.cpp          "Acerca de": nombre, versión, MAC, licencia y URL
@@ -81,6 +83,7 @@ firmware/
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
         │   ├── cup_link.h/.cpp       Copa por IR: plantillas, semilla por commit-reveal y tácticas (lógica pura)
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
+        │   ├── agenda.h/.cpp         Programa del evento, generado por ../tools/agenda.py (no editar el .cpp); next() sin Arduino
         │   ├── ir_codes.h/.cpp       Códigos de apagado de TV, generados por ../tools/ir_codes.py (no editar el .cpp)
         │   ├── ir_protocol.h         Protocolo y portadora de un código capturado (control remoto; lógica pura)
         │   ├── ir_remote.h/.cpp      Marcas (fijas y propias) y botones aprendidos del control remoto, un archivo por botón
@@ -1346,6 +1349,23 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   marca (fija y propia) con los códigos reales de TV-Gone, que cada botón
   repita su propio código con su portadora, marcas repetidas/vacías/llenas,
   la reserva, borrar una marca y "Borrar datos".
+
+- **`apps/agenda`** — *Agenda*, el programa del evento. Los
+  organizadores llenan `firmware/agenda.csv` (UTF-8, columnas `dia`
+  AAAA-MM-DD, `inicio` y `fin` HH:MM en hora local, `sala`, `ponente`,
+  `titulo`; vacío = por confirmar, salvo el ponente) y
+  `./tools/agenda.py --all` genera `services/agenda.cpp` con las charlas
+  ordenadas por día y hora y los textos ya cortados a 32 caracteres
+  (`--check` falla si no está al día; sin argumentos lista el programa).
+  El script rechaza un día u hora inválidos, `fin` antes de `inicio`,
+  caracteres fuera de Latin-1 (la fuente) y títulos que no caben en la
+  pantalla. La lista marca con `>` la charla en curso o la próxima según
+  `app_manager::localTime()` (el reloj de `TIME`; pie "> En curso",
+  "> Próxima", "Terminó el programa" o "Reloj sin fijar") y la deja elegida
+  al abrir; ↑/↓ recorren y A muestra día, hora, sala, ponente y título. La
+  barra de estado redibuja cada minuto, así que `>` avanza sola. Las charlas
+  sin día u hora van al final y nunca son la próxima.
+  `tools/test_agenda.py` revisa el generador y compila `agenda::next()`.
 
 - **`apps/desk`** — *Herramientas*, el modo Escritorio para el badge
   conectado por USB en la mesa de trabajo. ←/→ cambian de vista (con un
