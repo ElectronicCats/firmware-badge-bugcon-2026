@@ -41,6 +41,9 @@
  *    remoto aprende hasta 8 botones de otros controles y los repite.
  *  - Modo Escritorio (apps/desk): Herramientas abre el reloj, el
  *    marco con los slots y el temporizador; con USB no regresa al gafete.
+ *  - Agenda (apps/agenda): el programa del evento (services/agenda,
+ *    generado por tools/agenda.py desde firmware/agenda.csv) con la charla
+ *    en curso o la próxima según el reloj.
  *  - Estampa de campeón (services/champion): al cierre (`CAMPEON` por
  *    USB o la fecha con el reloj fijado) el gafete pasa a mostrar las
  *    estadísticas congeladas, lo que queda en la e-paper sin energía.
@@ -64,6 +67,7 @@
  *    reinicio sin pantalla de bienvenida ni refresco de la e-paper.
  */
 #include "src/apps/about.h"
+#include "src/apps/agenda.h"
 #include "src/apps/album.h"
 #include "src/apps/boot.h"
 #include "src/apps/bringup.h"
@@ -156,7 +160,7 @@ const app_manager::App *const APPS[] = {
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,   &qa::APP,
     &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
     &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
-    &remote::APP,    &desk::APP,
+    &remote::APP,    &desk::APP,       &agenda_app::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app)");
