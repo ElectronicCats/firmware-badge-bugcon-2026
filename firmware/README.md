@@ -38,7 +38,7 @@ firmware/
         │   ├── penalty.h/.cpp        Penales contra la CPU (tanda de 5 y muerte súbita, Guante de Oro)
         │   ├── cup.h/.cpp            Copa BugCon: partido por tácticas con la plantilla del álbum
         │   ├── futbolito.h/.cpp      Futbolito de mesa: el badge acostado, inclinar = barras, golpe = patear
-        │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por selección, ola, apagar y porra
+        │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por villa, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
         │   ├── settings.h/.cpp       Ajustes: borrar el progreso o todos los datos, con confirmación
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, nickname con el teclado, catálogo y reparto de stats
@@ -829,10 +829,13 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
 
 | Entrada | LEDs |
 |---|---|
-| D-pad | Los 6 del color de una selección (→/↓ la siguiente, ←/↑ la anterior) y su nombre en la pantalla; el primer toque enciende la de mi estampa (o Hardware) |
+| D-pad | Los 6 del color de una villa (→/↓ la siguiente, ←/↑ la anterior) y su nombre en la pantalla; el primer toque enciende la de mi estampa (o Hardware) |
 | A | Ola de estadio (`Wave`) |
 | B | Apagar; B sostenido regresa al gafete, como en todas las apps |
 | Sacudir | Porra: el gol de `led_fx` (`Goal`) con `SHAKE_HITS` (3) lecturas seguidas de \|a\| > `cfg::lights::SHAKE_MG` (1500 mg, leído cada 100 ms), a ≤ `SHAKE_GAP_MS` (500 ms) una de otra; otra tras 500 ms sin lecturas sobre el umbral |
+
+Un gol (la porra, o el aviso de "Debut" que sale con el primer botón) tapa el
+color o la ola; al terminar, Luces vuelve a encender lo que había.
 
 - **Dónde:** en el primer arranque queda debajo de la bienvenida mientras el
   badge no tenga "Debut" (el primer botón, `services/specials`), así que el
@@ -1036,7 +1039,7 @@ Todas las funciones son opcionales.
   (no muestra nada que caduque, como la hora). Franja negra con la selección
   (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
   (`theme::fitFont`, de 32 a 16 px; en dos renglones si así cabe una mayor) y
-  al pie la posición y el dorsal. Todo sale del área (probado en la PC también
+  al pie la posición, "A: menú" (siempre) y el dorsal. Todo sale del área (probado en la PC también
   a 250×122 y 122×250, por si cambia el panel). A abre el menú **al soltarlo**, para que A+B (en
   cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
   `app_manager::isHeld()` dice qué botones están presionados. El D-pad abre
