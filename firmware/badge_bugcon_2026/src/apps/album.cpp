@@ -13,9 +13,11 @@
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
 #include "../services/card.h"
+#include "../services/specials.h"
 #include "../ui/card_face.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
+#include "card.h"
 
 namespace album_app {
 namespace {
@@ -444,12 +446,18 @@ void drawNotice(gfx::Framebuffer &fb, const Area &area) {
   }
 }
 
+// A o B cierran. Tras Debut (el primer botón) sigue la invitación a
+// personalizar la estampa; B sostenido la salta (regresa al gafete).
 bool onNoticeEvent(const Event &event) {
-  if (isPress(event, Id::A)) {
-    app_manager::pop();
-    return true;
+  if (!isPress(event, Id::A) && !isPress(event, Id::B)) {
+    return false;
   }
-  return false; // B también cierra
+  app_manager::pop();
+  const specials::Def &debut = specials::def(specials::Id::Debut);
+  if (noticeType == debut.type && noticeNumber == debut.number) {
+    card_app::invite();
+  }
+  return true;
 }
 
 const app_manager::App NOTICE = {"special",     false,      nullptr, nullptr,

@@ -366,10 +366,43 @@ const app_manager::App PICKER = {"cardpick", false,         onPickerEnter,
 const app_manager::App STATS = {"cardstat",   false,     onStatsEnter, nullptr,
                                 onStatsEvent, drawStats, nullptr};
 
+// --- Invitación del primer uso ----------------------------------------------
+// Encima de Luces, tras el aviso de Debut. La estampa tal como la verán los
+// demás; A abre Editar con la vista debajo (B regresa a ver el nickname
+// nuevo), B regresa a Luces.
+void drawInvite(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "¿Personalizas tu estampa?");
+  body = theme::drawSoftkeys(fb, body, "Sí", "Después");
+  theme::drawCentered(fb, body, body.y + 1, "Así la verán los demás:");
+  const int16_t skip = theme::FONT.lineHeight + 2;
+  card_face::draw(fb, {body.x, static_cast<int16_t>(body.y + skip), body.w,
+                       static_cast<int16_t>(body.h - skip)},
+                  card::get());
+}
+
+bool onInviteEvent(const Event &event) {
+  if (!isPress(event, Id::A)) {
+    return false; // B: Después
+  }
+  app_manager::pop();
+  app_manager::push(APP);
+  app_manager::push(EDIT);
+  return true;
+}
+
+const app_manager::App INVITE = {"invite",      false,      nullptr, nullptr,
+                                 onInviteEvent, drawInvite, nullptr};
+
 } // namespace
 
 const app_manager::App APP = {"card",      false,    onViewEnter, nullptr,
                               onViewEvent, drawView, nullptr};
+
+void invite() {
+  if (card::defaultNickname()) {
+    app_manager::push(INVITE);
+  }
+}
 
 bool init() {
   return event_bus::subscribe(EventType::CardChanged, onCardChanged);

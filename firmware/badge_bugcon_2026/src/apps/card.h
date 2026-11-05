@@ -22,6 +22,11 @@
  *    Cada una va de 0 a cfg::card::STAT_MAX y entre todas a lo más
  *    STAT_BUDGET (el mismo presupuesto que valida CARD). A guarda.
  *
+ *  - Invitación (invite()): "¿Personalizas tu estampa?" con la estampa como
+ *    la verán los demás; A = "Sí" abre Editar, B = "Después". La abre el
+ *    aviso de Debut al cerrarse (apps/album): una vez por álbum, solo si el
+ *    nickname sigue siendo el de omisión.
+ *
  * En todas, B regresa sin guardar. Lo que no se puede (letra de más, sin
  * puntos, nickname vacío) lo dicen los LEDs (led_fx Error). Los cambios
  * pasan por services/card (setNickname, setTeam, setPosition, setFields), que
@@ -38,6 +43,9 @@
 namespace card_app {
 
 extern const app_manager::App APP;
+
+/** Invitación del primer uso, si el nickname es el de omisión. */
+void invite();
 
 /** Se suscribe a CardChanged: la vista vuelve a leer el avatar. */
 bool init();
