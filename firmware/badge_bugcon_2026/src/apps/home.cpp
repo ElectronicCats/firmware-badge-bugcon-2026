@@ -6,7 +6,8 @@
  *  - franja negra con la selección ("Copa BugCon 2026" si no hay);
  *  - el nickname con la fuente más grande que quepa (theme::fitFont), en dos
  *    renglones si así cabe una más grande (p. ej. con el panel de pie);
- *  - al pie, la posición a la izquierda y el dorsal a la derecha (si hay).
+ *  - al pie, la posición a la izquierda, "A: menú" al centro y el dorsal a
+ *    la derecha (posición y dorsal, si hay).
  * Tras el cierre del evento (services/champion) es la estampa de
  * campeón: la copa arriba y las estadísticas congeladas sobre el pie.
  *
@@ -33,6 +34,8 @@ using app_manager::Area;
 using gfx::Color;
 
 constexpr const char *EVENT = "Copa BugCon 2026";
+// Siempre al pie: sin la tarjeta, nada más dice que A abre el menú.
+constexpr const char *MENU_HINT = "A: menú";
 constexpr int16_t MARGIN = 2; // A los lados del texto
 
 // Estampa de campeón: copa y renglones de estadísticas pegados al
@@ -81,22 +84,20 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, area, area.y + 1, team != nullptr ? team : EVENT,
                       Color::White);
 
-  // Posición y dorsal al pie.
-  int16_t bottom = area.y + area.h;
+  // Pie: posición, cómo abrir el menú y dorsal.
+  int16_t bottom = area.y + area.h - bar;
+  fb.drawHLine(area.x, bottom + 1, area.w, Color::Black);
+  theme::drawCentered(fb, area, bottom + 2, MENU_HINT);
   const char *position = card::positionName(mine.position);
-  if (position != nullptr || mine.badgeNo != 0) {
-    bottom -= bar;
-    fb.drawHLine(area.x, bottom + 1, area.w, Color::Black);
-    if (position != nullptr) {
-      fb.drawText(area.x + MARGIN, bottom + 2, position, font, Color::Black);
-    }
-    if (mine.badgeNo != 0) {
-      char number[8];
-      snprintf(number, sizeof(number), "#%u", mine.badgeNo);
-      const int16_t width = gfx::Framebuffer::textWidth(number, font);
-      fb.drawText(area.x + area.w - MARGIN - width, bottom + 2, number, font,
-                  Color::Black);
-    }
+  if (position != nullptr) {
+    fb.drawText(area.x + MARGIN, bottom + 2, position, font, Color::Black);
+  }
+  if (mine.badgeNo != 0) {
+    char number[8];
+    snprintf(number, sizeof(number), "#%u", mine.badgeNo);
+    const int16_t width = gfx::Framebuffer::textWidth(number, font);
+    fb.drawText(area.x + area.w - MARGIN - width, bottom + 2, number, font,
+                Color::Black);
   }
 
   int16_t top = area.y + bar;
