@@ -32,7 +32,9 @@ constexpr int16_t MARGIN = 2;
 size_t selected = 0;
 bool chosen = false;  // Ya se eligió un color en esta visita
 bool touched = false; // Ya se presionó A o B: el titular ya no pide un botón
-uint8_t hits = 0;     // Lecturas seguidas sobre SHAKE_MG
+// Lo que pidió el último botón (Fill, Wave o None): vuelve tras un gol o un tap
+led_fx::Effect keep = led_fx::Effect::None;
+uint8_t hits = 0; // Lecturas seguidas sobre SHAKE_MG
 uint32_t lastHitAt = 0;
 uint32_t polledAt = 0;
 
@@ -41,6 +43,7 @@ void onEnter() {
   selected = team < COUNT ? team : 0; // Empieza por mi villa
   chosen = false;
   touched = false;
+  keep = led_fx::Effect::None;
 }
 
 // Al salir apaga lo suyo; un gol (porra o aviso) termina solo.
@@ -86,17 +89,20 @@ bool onEvent(const Event &event) {
   case Id::A:
     led_fx::play(led_fx::Effect::Wave);
     touched = true;
+    keep = led_fx::Effect::Wave;
     app_manager::invalidate();
     return true;
   case Id::B:
     led_fx::stop();
     touched = true;
+    keep = led_fx::Effect::None;
     app_manager::invalidate();
     return true;
   default:
     return false;
   }
   chosen = true; // El primer toque enciende mi villa
+  keep = led_fx::Effect::Fill;
   led_fx::fill(COLORS[selected]);
   app_manager::invalidate();
   return true;
@@ -105,7 +111,17 @@ bool onEvent(const Event &event) {
 // Porra a la SHAKE_HITS-ésima lectura sobre SHAKE_MG, cada una a no más de
 // SHAKE_GAP_MS de la anterior (un pico solo, como levantar el badge, no
 // cuenta); la siguiente, tras SHAKE_GAP_MS sin lecturas sobre el umbral.
+// El gol del Debut (primer botón) o la porra tapan la villa o la ola; al
+// terminar, vuelven.
 void tick() {
+  if (keep != led_fx::Effect::None &&
+      led_fx::current() == led_fx::Effect::None) {
+    if (keep == led_fx::Effect::Fill) {
+      led_fx::fill(COLORS[selected]);
+    } else {
+      led_fx::play(keep);
+    }
+  }
   const uint32_t now = millis();
   if (now - polledAt < cfg::lights::SHAKE_POLL_MS) {
     return;
