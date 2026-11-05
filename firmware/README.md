@@ -836,6 +836,8 @@ enciende los LEDs (meta: ≤ 30 s sin instrucciones).
 
 Un gol (la porra, o el aviso de "Debut" que sale con el primer botón) tapa el
 color o la ola; al terminar, Luces vuelve a encender lo que había.
+Al cerrar el aviso de "Debut" sale una vez la invitación a personalizar la
+estampa (Mi Estampa, abajo).
 
 - **Dónde:** en el primer arranque queda debajo de la bienvenida mientras el
   badge no tenga "Debut" (el primer botón, `services/specials`), así que el
@@ -1077,6 +1079,13 @@ Todas las funciones son opcionales.
     se lee de `avatar.bin` (≈ 9 ms en LittleFS) al abrir la vista y con cada
     `CardChanged` (`card_app::init()` se suscribe), así un `AVTR` con la
     vista abierta se ve de inmediato sin leer el flash en cada dibujo.
+  - *Invitación del primer uso:* al cerrar con A o B el aviso de "Debut"
+    (`apps/album`), "¿Personalizas tu estampa?" con la estampa como la verán
+    los demás; A = "Sí" abre Editar con la vista debajo, B = "Después"
+    regresa a Luces. Solo si el nickname sigue siendo "Jugador XXXX"
+    (`card::defaultNickname()`); B sostenido sobre el aviso la salta. Como
+    Debut se gana una vez por álbum, no necesita un archivo propio: borrar el
+    álbum la vuelve a ofrecer.
   - *Editar:* Nickname, Selección, Posición, Estadísticas y "Desde el
     teléfono" (abre `apps/wifi_setup`, abajo). En todas, B regresa sin
     guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error).
