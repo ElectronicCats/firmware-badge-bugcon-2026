@@ -26,6 +26,8 @@
 #include "../services/card.h"
 #include "../services/champion.h"
 #include "../ui/theme.h"
+#include "card.h"
+#include "ir_share.h"
 
 namespace home {
 namespace {
@@ -126,7 +128,7 @@ bool onEvent(const Event &event) {
   if (event.type == EventType::ButtonPressed && (isA || isB) &&
       app_manager::isHeld(isA ? Id::B : Id::A)) {
     menuArmed = false;
-    return app_manager::open("irxchg");
+    return card_app::exchange(ir_share::SEND);
   }
   if (event.type == EventType::ButtonPressed && isA) {
     menuArmed = true;

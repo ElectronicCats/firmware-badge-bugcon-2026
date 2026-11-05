@@ -20,6 +20,7 @@
 #include "../services/ir_link.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
+#include "card.h"
 
 namespace ir_share {
 namespace {
@@ -105,9 +106,9 @@ bool onMenuEvent(const Event &event) {
     app_manager::invalidate();
   } else if (isPress(event, Id::A)) {
     if (selected == ITEM_SEND) {
-      app_manager::push(SEND);
+      card_app::exchange(SEND);
     } else if (selected == ITEM_RECEIVE) {
-      app_manager::push(RECEIVE);
+      card_app::exchange(RECEIVE);
     } else if (selected == ITEM_TVGONE) {
       app_manager::open("tvgone"); // apps/tvgone
     } else if (selected == ITEM_REMOTE) {

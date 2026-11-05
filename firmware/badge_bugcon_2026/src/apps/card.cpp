@@ -366,32 +366,66 @@ const app_manager::App PICKER = {"cardpick", false,         onPickerEnter,
 const app_manager::App STATS = {"cardstat",   false,     onStatsEnter, nullptr,
                                 onStatsEvent, drawStats, nullptr};
 
-// --- Invitación del primer uso ----------------------------------------------
-// Encima de Luces, tras el aviso de Debut. La estampa tal como la verán los
-// demás; A abre Editar con la vista debajo (B regresa a ver el nickname
-// nuevo), B regresa a Luces.
-void drawInvite(gfx::Framebuffer &fb, const Area &area) {
-  Area body = theme::drawTitle(fb, area, "¿Personalizas tu estampa?");
-  body = theme::drawSoftkeys(fb, body, "Sí", "Después");
+// --- Invitación y recordatorio ----------------------------------------------
+// La estampa tal como la verán los demás; A abre Editar con la vista debajo
+// (B regresa a ver el nickname nuevo).
+void drawOffer(gfx::Framebuffer &fb, const Area &area, const char *title,
+               const char *yes, const char *no) {
+  Area body = theme::drawTitle(fb, area, title);
+  body = theme::drawSoftkeys(fb, body, yes, no);
   theme::drawCentered(fb, body, body.y + 1, "Así la verán los demás:");
   const int16_t skip = theme::FONT.lineHeight + 2;
-  card_face::draw(fb, {body.x, static_cast<int16_t>(body.y + skip), body.w,
-                       static_cast<int16_t>(body.h - skip)},
+  card_face::draw(fb,
+                  {body.x, static_cast<int16_t>(body.y + skip), body.w,
+                   static_cast<int16_t>(body.h - skip)},
                   card::get());
+}
+
+void openEdit() {
+  app_manager::pop();
+  app_manager::push(APP);
+  app_manager::push(EDIT);
+}
+
+// Invitación: encima de Luces, tras el aviso de Debut. B regresa a Luces.
+void drawInvite(gfx::Framebuffer &fb, const Area &area) {
+  drawOffer(fb, area, "¿Personalizas tu estampa?", "Sí", "Después");
 }
 
 bool onInviteEvent(const Event &event) {
   if (!isPress(event, Id::A)) {
     return false; // B: Después
   }
-  app_manager::pop();
-  app_manager::push(APP);
-  app_manager::push(EDIT);
+  openEdit();
   return true;
 }
 
 const app_manager::App INVITE = {"invite",      false,      nullptr, nullptr,
                                  onInviteEvent, drawInvite, nullptr};
+
+// Recordatorio: en lugar del intercambio; B ("Seguir") lo abre.
+const app_manager::App *exchangeApp = nullptr;
+// Una vez por encendido: sobrevive al deep sleep, no a apagar con SW1.
+RTC_DATA_ATTR bool reminded = false;
+
+void drawRemind(gfx::Framebuffer &fb, const Area &area) {
+  drawOffer(fb, area, "¿Ponerle tu nombre?", "Editar", "Seguir");
+}
+
+bool onRemindEvent(const Event &event) {
+  if (isPress(event, Id::A)) {
+    openEdit();
+  } else if (isPress(event, Id::B)) {
+    app_manager::pop();
+    app_manager::push(*exchangeApp);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+const app_manager::App REMIND = {"remind",      false,      nullptr, nullptr,
+                                 onRemindEvent, drawRemind, nullptr};
 
 } // namespace
 
@@ -402,6 +436,15 @@ void invite() {
   if (card::defaultNickname()) {
     app_manager::push(INVITE);
   }
+}
+
+bool exchange(const app_manager::App &app) {
+  if (reminded || !card::defaultNickname()) {
+    return app_manager::push(app);
+  }
+  reminded = true;
+  exchangeApp = &app;
+  return app_manager::push(REMIND);
 }
 
 bool init() {
