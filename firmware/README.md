@@ -1086,6 +1086,12 @@ Todas las funciones son opcionales.
     (`card::defaultNickname()`); B sostenido sobre el aviso la salta. Como
     Debut se gana una vez por álbum, no necesita un archivo propio: borrar el
     álbum la vuelve a ofrecer.
+  - *Recordatorio antes de intercambiar:* A+B en el gafete e Infrarrojo ›
+    Enviar o Recibir pasan por `card_app::exchange()`: con el nickname de
+    omisión, la primera vez de cada encendido sale "¿Ponerle tu nombre?" con
+    la misma estampa; A = "Editar" (como "Sí"), B = "Seguir" abre el
+    intercambio. La bandera vive en RTC (`RTC_DATA_ATTR`): sobrevive al deep
+    sleep y se borra al apagar con SW1.
   - *Editar:* Nickname, Selección, Posición, Estadísticas y "Desde el
     teléfono" (abre `apps/wifi_setup`, abajo). En todas, B regresa sin
     guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error).
