@@ -37,16 +37,21 @@ const char *const STATS[STAT_COUNT] = {"ATK", "DEF", "HAX", "SUE"};
 
 Card current = {};
 
+// "Jugador XXXX" con el fin de la MAC.
+void defaultNick(char (&out)[NICK_BYTES + 1]) {
+  uint8_t mac[6] = {};
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  snprintf(out, sizeof(out), "Jugador %02X%02X", mac[4], mac[5]);
+}
+
 void setDefaults() {
   current = {};
   current.version = VERSION;
   current.type = ATTENDEE;
   current.team = NONE;
   current.position = NONE;
-  uint8_t mac[6] = {};
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char nick[NICK_BYTES + 1];
-  snprintf(nick, sizeof(nick), "Jugador %02X%02X", mac[4], mac[5]);
+  defaultNick(nick);
   memcpy(current.nickname, nick, strlen(nick));
 }
 
@@ -139,6 +144,14 @@ bool init() {
 }
 
 const Card &get() { return current; }
+
+bool defaultNickname() {
+  char mine[NICK_BYTES + 1];
+  char stock[NICK_BYTES + 1];
+  nickname(mine, sizeof(mine));
+  defaultNick(stock);
+  return strcmp(mine, stock) == 0;
+}
 
 void nickname(char *out, size_t size) {
   if (size == 0) {

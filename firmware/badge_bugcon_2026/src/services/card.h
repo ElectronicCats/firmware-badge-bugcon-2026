@@ -67,6 +67,9 @@ bool init();
 
 const Card &get();
 
+/** El nickname sigue siendo el de omisión ("Jugador XXXX"). */
+bool defaultNickname();
+
 /** Nickname terminado en NUL; `size` >= NICK_BYTES + 1 para no recortarlo. */
 void nickname(char *out, size_t size);
 
