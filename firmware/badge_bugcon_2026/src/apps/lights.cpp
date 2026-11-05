@@ -1,6 +1,6 @@
 /**
  * @file lights.cpp
- * @brief App de luces de N1: colores por selección, ola, apagar y porra.
+ * @brief App de luces de N1: colores por villa, ola, apagar y porra.
  */
 #include "lights.h"
 
@@ -18,27 +18,29 @@ namespace {
 
 using buttons::Id;
 
-// Color de cada selección, en el orden de card::teamName(): Hardware, RF,
+// Color de cada villa, en el orden de card::teamName(): Hardware, RF,
 // Rookie, OT, Payments, BugBounty, WoSec, APT, Chaviza.
-constexpr leds::Color COLORS[] = {{0, 255, 0},   {255, 200, 0},  {0, 255, 200},
-                                  {255, 96, 0},  {0, 64, 255},   {255, 0, 0},
+constexpr leds::Color COLORS[] = {{0, 255, 0},   {255, 200, 0},   {0, 255, 200},
+                                  {255, 96, 0},  {0, 64, 255},    {255, 0, 0},
                                   {160, 0, 255}, {255, 255, 255}, {255, 0, 96}};
 constexpr size_t COUNT = sizeof(COLORS) / sizeof(COLORS[0]);
 
-constexpr const char *HELP[] = {"Flechas: selección", "Sacude: porra",
+constexpr const char *HELP[] = {"Flechas: villa", "Sacude: porra",
                                 "Mantén B: salir"};
 constexpr int16_t MARGIN = 2;
 
 size_t selected = 0;
-bool chosen = false; // Ya se eligió un color en esta visita
-uint8_t hits = 0;    // Lecturas seguidas sobre SHAKE_MG
+bool chosen = false;  // Ya se eligió un color en esta visita
+bool touched = false; // Ya se presionó A o B: el titular ya no pide un botón
+uint8_t hits = 0;     // Lecturas seguidas sobre SHAKE_MG
 uint32_t lastHitAt = 0;
 uint32_t polledAt = 0;
 
 void onEnter() {
   const uint8_t team = card::get().team;
-  selected = team < COUNT ? team : 0; // Empieza por mi selección
+  selected = team < COUNT ? team : 0; // Empieza por mi villa
   chosen = false;
+  touched = false;
 }
 
 // Al salir apaga lo suyo; un gol (porra o aviso) termina solo.
@@ -60,10 +62,12 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
     y += line;
   }
   const char *team = chosen ? card::teamName(selected) : nullptr;
+  const char *headline =
+      touched ? "Prueba las flechas" : "Presiona cualquier botón";
   theme::drawBigText(fb,
                      {static_cast<int16_t>(body.x + MARGIN), body.y,
                       static_cast<int16_t>(body.w - 2 * MARGIN), body.h},
-                     team != nullptr ? team : "Presiona cualquier botón");
+                     team != nullptr ? team : headline);
 }
 
 bool onEvent(const Event &event) {
@@ -81,14 +85,18 @@ bool onEvent(const Event &event) {
     break;
   case Id::A:
     led_fx::play(led_fx::Effect::Wave);
+    touched = true;
+    app_manager::invalidate();
     return true;
   case Id::B:
     led_fx::stop();
+    touched = true;
+    app_manager::invalidate();
     return true;
   default:
     return false;
   }
-  chosen = true; // El primer toque enciende mi selección
+  chosen = true; // El primer toque enciende mi villa
   led_fx::fill(COLORS[selected]);
   app_manager::invalidate();
   return true;

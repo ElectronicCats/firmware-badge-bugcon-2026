@@ -3,7 +3,7 @@
  * @brief N1, "trivial": luces para quien nunca ha visto el badge.
  *
  * "Presiona cualquier botón" y cada botón enciende los LEDs:
- *  - D-pad: los 6 LEDs del color de una selección (→/↓ la siguiente, ←/↑ la
+ *  - D-pad: los 6 LEDs del color de una villa (→/↓ la siguiente, ←/↑ la
  *    anterior; empieza por la de mi estampa) y su nombre en la pantalla;
  *  - A: ola de estadio;
  *  - B: apagar (B sostenido regresa al gafete, como en todas las apps);
