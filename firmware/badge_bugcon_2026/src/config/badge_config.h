@@ -452,11 +452,12 @@ constexpr uint32_t CLICK_LATENCY_MS = 100; // Sin otro golpe (rebote de la mesa)
 constexpr uint32_t SELF_TEST_TAP_MS = 20;
 // App (apps/futbolito). Inclinar = levantar un borde: la gravedad en
 // el eje TILT_AXIS (0 = X, 1 = Y) por TILT_SIGN, menos el cero tomado en la
-// mesa; positivo = barras a la derecha (el borde derecho abajo). VERIFICAR
-// con `acc` en la PCB acostada: el eje que cambia al bajar el borde
-// derecho, con su signo.
-constexpr uint8_t TILT_AXIS = 0;
-constexpr int8_t TILT_SIGN = 1;
+// mesa; positivo = barras a la derecha (el borde derecho abajo, como si
+// rodaran cuesta abajo). Probado en la PCB acostada (U10 en la cara de
+// atrás): bajar un borde lateral mueve Y, el de arriba mueve X, y con el
+// borde izquierdo abajo Y sube.
+constexpr uint8_t TILT_AXIS = 1;
+constexpr int8_t TILT_SIGN = -1;
 // Shift ±1 a TILT_DEADBAND_MG (~5°) y ±2 a + TILT_STEP_MG (~12°); se suelta
 // TILT_HYST_MG abajo (futbolito::tiltShift()). Provisionales.
 constexpr int16_t TILT_DEADBAND_MG = 80;
