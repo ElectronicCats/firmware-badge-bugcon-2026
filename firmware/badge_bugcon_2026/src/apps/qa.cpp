@@ -373,7 +373,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "QA de fábrica");
   if (step == DONE) {
     body = theme::drawSoftkeys(fb, body, "Repetir", "Salir");
-  } else if (step == LED || step == EPD) {
+  } else if (step == LED) { // La pregunta de la pantalla va en el tablero
     body = theme::drawSoftkeys(fb, body, "Sí", "No");
   }
   int16_t y = body.y + 2;
