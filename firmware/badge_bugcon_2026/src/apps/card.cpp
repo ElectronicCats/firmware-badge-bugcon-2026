@@ -141,8 +141,12 @@ enum Field : uint8_t {
   FIELD_STATS,
   FIELD_PHONE
 };
-const char *const FIELDS[] = {"Nickname", "Selección", "Posición",
-                              "Estadísticas", "Desde el teléfono"};
+const char *const FIELDS[] = {"Nickname", "Villa", "Posición", "Estadísticas",
+                              "Desde el teléfono"};
+// Palabras completas en la pantalla de reparto, donde caben; el gafete y la
+// estampa usan las siglas de card::statName() por el espacio.
+const char *const STAT_LABELS[card::STAT_COUNT] = {"Ataque", "Defensa", "Hack",
+                                                   "Suerte"};
 constexpr size_t FIELD_COUNT = sizeof(FIELDS) / sizeof(FIELDS[0]);
 
 // Se conserva al regresar, como en el menú.
@@ -204,7 +208,7 @@ bool onEditEvent(const Event &event) {
   return true;
 }
 
-// --- Selección / Posición ----------------------------------------------------
+// --- Villa / Posición ----------------------------------------------------
 // El catálogo y al final "Ninguna" (card::NONE).
 size_t choice = 0;
 size_t choiceTop = 0;
@@ -237,8 +241,7 @@ void onPickerEnter() {
 }
 
 void drawPicker(gfx::Framebuffer &fb, const Area &area) {
-  Area body =
-      theme::drawTitle(fb, area, pickingTeam ? "Selección" : "Posición");
+  Area body = theme::drawTitle(fb, area, pickingTeam ? "Villa" : "Posición");
   body = theme::drawSoftkeys(fb, body, "Guardar", "Atrás");
   drawList(fb, body, catalogCount() + 1, choice, choiceTop, choiceLabel,
            isCurrentChoice);
@@ -292,7 +295,7 @@ void drawStats(gfx::Framebuffer &fb, const Area &area) {
   const int16_t rowH =
       constrain(static_cast<int16_t>(body.h / card::STAT_COUNT), line,
                 static_cast<int16_t>(2 * line));
-  const int16_t labelW = gfx::Framebuffer::textWidth("ATK ", font);
+  const int16_t labelW = gfx::Framebuffer::textWidth("Defensa ", font);
   const int16_t valueW = gfx::Framebuffer::textWidth(" 99", font);
   const int16_t barX = body.x + 2 + labelW;
   const int16_t barW = body.w - 4 - labelW - valueW;
@@ -305,7 +308,7 @@ void drawStats(gfx::Framebuffer &fb, const Area &area) {
       fb.fillRect(body.x, y, body.w, rowH, Color::Black);
       ink = Color::White;
     }
-    fb.drawText(body.x + 2, textY, card::statName(s), font, ink);
+    fb.drawText(body.x + 2, textY, STAT_LABELS[s], font, ink);
     char value[4];
     snprintf(value, sizeof(value), "%u", draft[s]);
     fb.drawText(body.x + body.w - 2 - gfx::Framebuffer::textWidth(value, font),

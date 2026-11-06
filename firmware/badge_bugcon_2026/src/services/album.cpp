@@ -33,12 +33,12 @@ Result last = Result::None;
 
 // Índices (posiciones en entries[]), se rehacen al consultar tras un cambio.
 uint16_t byNumber[CAPACITY]; // Por (tipo, número): primero los asistentes
-uint16_t byTeam[CAPACITY];   // Asistentes por (selección, dorsal)
+uint16_t byTeam[CAPACITY];   // Asistentes por (villa, dorsal)
 size_t attendeeCount = 0;    // Los primeros attendeeCount de byNumber
 bool indexDirty = true;
 Stats counters = {};
 
-// Selecciones fuera del catálogo (firmware más nuevo) van con "sin selección".
+// Selecciones fuera del catálogo (firmware más nuevo) van con "sin villa".
 uint8_t teamKey(uint8_t team) {
   return team < card::teamCount() ? team : card::NONE;
 }
@@ -86,7 +86,7 @@ void rebuild() {
   std::sort(byTeam, byTeam + attendeeCount, teamLess);
 }
 
-// Rango [first, last) de byTeam con la selección `team`.
+// Rango [first, last) de byTeam con la villa `team`.
 void teamRange(uint8_t team, size_t &first, size_t &end) {
   rebuild();
   const uint8_t key = teamKey(team);
@@ -169,7 +169,7 @@ Result addEntry(const card::Card &c, const uint8_t *token, uint32_t nonce,
     }
     const Entry previous = *existing;
     *existing = next;
-    indexDirty = true; // Pudo cambiar de selección
+    indexDirty = true; // Pudo cambiar de villa
     if (persist && !save()) {
       *existing = previous;
       return Result::Failed;

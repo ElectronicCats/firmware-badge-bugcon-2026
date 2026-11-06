@@ -235,7 +235,7 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
               body.y + (theme::ICON_SIZE - font.lineHeight) / 2, title, font,
               Color::Black);
 
-  // Nickname grande en lo que queda; la selección abajo si cabe.
+  // Nickname grande en lo que queda; la villa abajo si cabe.
   const char *team = card::teamName(theirs.team);
   int16_t top = body.y + theme::ICON_SIZE + 1;
   int16_t height = body.y + body.h - top;

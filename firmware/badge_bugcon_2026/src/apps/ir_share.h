@@ -11,7 +11,7 @@
  *    puerto sigue activo en segundo plano (icono "IR" en la barra de estado).
  *  - Resultado: el sobre abierto con "¡Nueva! x/N" o "Repetida x/N" (según
  *    services/album; "Estampa recibida" si no se pudo pegar), el nickname y
- *    la selección del otro, y el gol en los LEDs. Aparece sobre cualquier
+ *    la villa del otro, y el gol en los LEDs. Aparece sobre cualquier
  *    pantalla si el intercambio llega con el puerto activo en segundo plano.
  *
  * La lógica del enlace vive en services/ir_link; aquí solo se dibuja y se

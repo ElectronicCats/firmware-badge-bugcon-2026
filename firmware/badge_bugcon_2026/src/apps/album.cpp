@@ -66,12 +66,12 @@ enum class Kind : uint8_t { All, Team, Special, Qr };
 
 struct Section {
   Kind kind;
-  uint8_t team; // Kind::Team; card::NONE = sin selección
+  uint8_t team; // Kind::Team; card::NONE = sin villa
 };
 
 bool hasNoTeam() { return album::teamCount(card::NONE) > 0; }
 
-// Portada: Todas, las selecciones del catálogo, "Sin selección" (solo si hay),
+// Portada: Todas, las villas del catálogo, "Sin villa" (solo si hay),
 // Especiales y al final el código QR (no es una sección de estampas).
 size_t sectionCount() { return card::teamCount() + 3 + (hasNoTeam() ? 1 : 0); }
 
@@ -103,7 +103,7 @@ const char *sectionName(const Section &s) {
     return "Código QR";
   }
   const char *team = card::teamName(s.team);
-  return team != nullptr ? team : "Sin selección";
+  return team != nullptr ? team : "Sin villa";
 }
 
 // Huecos de la sección: en Todas uno por dorsal; en las demás, las que tengo.
@@ -361,7 +361,7 @@ bool onPageEvent(const Event &event) {
 }
 
 // --- Estampa -----------------------------------------------------------------
-// Título con el número (y la selección) y la cara de la estampa (ui/card_face):
+// Título con el número (y la villa) y la cara de la estampa (ui/card_face):
 // nickname grande, posición con la rareza y estadísticas.
 void drawDetail(gfx::Framebuffer &fb, const Area &area) {
   const Item item = itemAt(section, cursor);

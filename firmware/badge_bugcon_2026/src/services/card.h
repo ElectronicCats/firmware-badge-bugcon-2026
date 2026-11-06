@@ -1,6 +1,6 @@
 /**
  * @file card.h
- * @brief Mi estampa: nickname, selección, posición y dorsal,
+ * @brief Mi estampa: nickname, villa, posición y dorsal,
  * guardada en el registro "card.bin" de LittleFS (lo que cambia durante el
  * evento no va en NVS).
  *
@@ -30,7 +30,7 @@ namespace card {
 constexpr uint8_t VERSION = 1;      // Versión de la estampa (campo version)
 constexpr size_t NICK_BYTES = 16;   // UTF-8, sin NUL obligatorio
 constexpr size_t HANDLE_BYTES = 20; // UTF-8, sin NUL obligatorio; opcional
-constexpr uint8_t NONE = 0xFF;      // Sin selección o sin posición
+constexpr uint8_t NONE = 0xFF;      // Sin villa o sin posición
 
 // Campo flags: los pone el badge según lo que tiene la estampa.
 constexpr uint8_t FLAG_AVATAR = 0x01; // Hay avatar (avatar.bin)
@@ -47,7 +47,7 @@ struct Card {
   uint8_t type;
   uint16_t badgeNo; // 0 = sin provisionar (sin dorsal)
   char nickname[NICK_BYTES];
-  uint8_t team;              // Índice de teamName(); NONE = sin selección
+  uint8_t team;              // Índice de teamName(); NONE = sin villa
   uint8_t position;          // Índice de positionName(); NONE = sin posición
   uint8_t stats[STAT_COUNT]; // ATK, DEF, HAX, SUERTE
   uint8_t rarity;
@@ -60,7 +60,7 @@ static_assert(offsetof(Card, sig) == 48, "la firma cubre los bytes 0..47");
 
 /**
  * Lee card.bin. Sin archivo (o inválido) queda la estampa por omisión:
- * "Jugador XXXX" (fin de la MAC), sin selección ni posición. Devuelve false
+ * "Jugador XXXX" (fin de la MAC), sin villa ni posición. Devuelve false
  * si LittleFS no está montado (la estampa por omisión sigue disponible).
  */
 bool init();

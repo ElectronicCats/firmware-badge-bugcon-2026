@@ -18,8 +18,8 @@
  *   antes o el de después; el cambio solo se aplica en RAM si se guardó.
  *   Cada guardado publica EventType::AlbumChanged.
  * - Índices en RAM (se rehacen tras cada alta): por número (asistentes por
- *   dorsal; luego retos y especiales) y por selección (asistentes de cada
- *   selección por dorsal). Las consultas no tocan el flash: el álbum lleno se
+ *   dorsal; luego retos y especiales) y por villa (asistentes de cada
+ *   villa por dorsal). Las consultas no tocan el flash: el álbum lleno se
  *   recorre en microsegundos.
  *
  * Firma y token (services/identity): se guardan tal como llegan, con
@@ -62,7 +62,7 @@ inline uint32_t nonceOf(const Entry &e) {
 enum class Result : uint8_t {
   None,      // Todavía no se ha agregado nada
   Added,     // Estampa nueva
-  Updated,   // Repetida, con datos nuevos (nickname, selección...)
+  Updated,   // Repetida, con datos nuevos (nickname, villa...)
   Duplicate, // Repetida, sin cambios (no se escribe el flash)
   Invalid,   // Versión, tipo, rareza, número o nickname no válidos, o la mía
   Full,      // No cabe (cfg::album::CAPACITY)
@@ -96,8 +96,8 @@ const Entry *find(uint8_t type, uint16_t number);
 size_t count();
 const Entry *at(size_t index);
 
-/** Asistentes de una selección por dorsal. `team` = card::NONE (o un índice
- * fuera del catálogo) da las que no tienen selección. */
+/** Asistentes de una villa por dorsal. `team` = card::NONE (o un índice
+ * fuera del catálogo) da las que no tienen villa. */
 size_t teamCount(uint8_t team);
 const Entry *teamAt(uint8_t team, size_t index);
 

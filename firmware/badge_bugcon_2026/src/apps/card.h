@@ -3,11 +3,11 @@
  * @brief App Mi Estampa: ver y editar mi estampa en el badge.
  *
  *  - Vista ("card", "Mi Estampa" en el menú): el título con el dorsal y la
- *    selección y la cara de la estampa (ui/card_face) con el avatar que subió
+ *    villa y la cara de la estampa (ui/card_face) con el avatar que subió
  *    AVTR a la izquierda del nickname. A = Editar. El avatar se lee de
  *    LittleFS (≈ 9 ms) al abrir la vista y cuando cambia mi estampa, no en
  *    cada dibujo.
- *  - Editar: Nickname, Selección, Posición, Estadísticas y "Desde el
+ *  - Editar: Nickname, Villa, Posición, Estadísticas y "Desde el
  *    teléfono" (abre apps/wifi_setup: el Wi-Fi del badge y la página
  *    para editar los mismos campos en el teléfono).
  *  - Nickname: teclado en pantalla con el D-pad. El texto va en el título;
@@ -15,12 +15,13 @@
  *    signos) y uno de acciones: Aa (mayúsculas), 123/abc (página), espacio,
  *    « (borrar; sostener A sobre él borra todo) y OK (guardar). Las flechas
  *    dan la vuelta. No deja pasar de card::NICK_BYTES (UTF-8).
- *  - Selección / Posición: lista del catálogo y "Ninguna"; "*" marca la
+ *  - Villa / Posición: lista del catálogo y "Ninguna"; "*" marca la
  *    actual. A guarda.
- *  - Estadísticas: ATK, DEF, HAX y SUE con su barra y los puntos libres en el
- *    título. Arriba/abajo eligen, izquierda/derecha -/+1 (sostenidas -/+10).
- *    Cada una va de 0 a cfg::card::STAT_MAX y entre todas a lo más
- *    STAT_BUDGET (el mismo presupuesto que valida CARD). A guarda.
+ *  - Estadísticas: Ataque, Defensa, Hack y Suerte con su barra y los puntos
+ *    libres en el título. Arriba/abajo eligen, izquierda/derecha -/+1
+ *    (sostenidas -/+10). Cada una va de 0 a cfg::card::STAT_MAX y entre
+ *    todas a lo más STAT_BUDGET (el mismo presupuesto que valida CARD). A
+ *    guarda.
  *
  *  - Invitación (invite()): "¿Personalizas tu estampa?" con la estampa como
  *    la verán los demás; A = "Sí" abre Editar, B = "Después". La abre el
