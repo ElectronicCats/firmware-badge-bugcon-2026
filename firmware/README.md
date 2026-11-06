@@ -1094,14 +1094,18 @@ Todas las funciones son opcionales.
     sleep y se borra al apagar con SW1.
   - *Editar:* Nickname, Selección, Posición, Estadísticas y "Desde el
     teléfono" (abre `apps/wifi_setup`, abajo). En todas, B regresa sin
-    guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error).
+    guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error); en el
+    teclado, también un renglón sobre las teclas con el motivo.
   - *Nickname:* teclado en pantalla con el D-pad; el texto va en el título
     con `_` de cursor. Tres renglones de 10 caracteres (`abc…ñ…z.-_` o
     `123…`, `áéíóúü¿?¡!`, `@#$%&*+=()`) y uno de acciones: `Aa`
     (mayúsculas, también de las vocales con acento y la ñ), `123`/`abc`
     (página), espacio, `«` (borrar; sostener A sobre ella borra todo) y `OK`
     (`card::setNickname()`). Las flechas dan la vuelta. No deja pasar de
-    16 B de UTF-8 (cada acento cuenta 2); `OK` con el texto vacío se rechaza.
+    16 B de UTF-8 (cada acento cuenta 2): "Ya no caben más letras"; `OK`
+    con el texto vacío se rechaza con "Escribe tu nickname". El motivo lo da
+    quien abrió el teclado (`save()` devuelve el texto o `nullptr`) y se
+    borra con el siguiente botón.
   - *Selección / Posición:* el catálogo y "Ninguna"; `*` marca la actual y A
     guarda (`setTeam()` / `setPosition()`).
   - *Estadísticas:* ATK, DEF, HAX y SUE con su barra y "Puntos libres" en el
@@ -1132,7 +1136,11 @@ Todas las funciones son opcionales.
   cambio es un refresco de la e-paper). Mientras el AP está encendido no
   regresa al gafete por inactividad (`app_manager::holdOpen()`). Fin de la
   sesión: guardó → el gafete ya actualizado; tiempo límite → la pantalla
-  anterior; B (o B sostenido) apaga el radio. A 200×200 el QR va a 3 px por
+  anterior; B (o B sostenido) apaga el radio. Si el AP no enciende: "No se
+  pudo encender el Wi-Fi del badge" con A = "Reintentar". La página dice
+  cada error con lo que hay que hacer (el contador de bytes sin "B", "Muy
+  largo: borra N (á, ñ… cuentan 2)", "Toca «Guardar en el badge» otra
+  vez", y sin conexión, cómo volver a abrir el QR). A 200×200 el QR va a 3 px por
   módulo con "Cancelar" al pie.
 - **Arranque:** el `.ino` abre `boot` encima de la raíz: la copa y el nombre
   del evento, fijos, mientras los LEDs hacen la ola. Se cierra a los 2.4 s
@@ -1333,7 +1341,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
 
   | Pantalla | Qué hace |
   |---|---|
-  | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir) y entra a la marca nueva. A abre la marca; A sostenido sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
+  | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir: "Escribe un nombre" o "Ya existe o no hay lugar" sobre las teclas) y entra a la marca nueva. A abre la marca; A sostenido sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
   | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B regresa a las marcas |
   | Aprender | "Apunta el control al badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido <botón>: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
 
