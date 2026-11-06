@@ -413,7 +413,7 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
     return;
   }
   const char *hint = now == Phase::Aim     ? "Apunta y mantén A"
-                     : now == Phase::Meter ? "¡Suelta A!"
+                     : now == Phase::Meter ? "¡Suelta A antes del último LED!"
                      : now == Phase::Dive  ? "Elige lado y presiona A"
                                            : "";
   theme::drawCentered(fb, body, bottom - theme::FONT.lineHeight - 2, hint);
@@ -441,8 +441,13 @@ void drawIntro(gfx::Framebuffer &fb, const Area &area) {
     snprintf(glove, sizeof(glove), "Guante de Oro: %u atajadas",
              penalty::GOLDEN_GLOVE_SAVES);
   }
-  const char *const lines[] = {"Tú contra la CPU",
-                               "5 tiros por lado",
+  // Cómo se tira: el medidor de los LEDs no se ve en la pantalla. El último
+  // LED empieza en ~204 y afuera es > penalty::OVER (230).
+  const char *const lines[] = {"Tú vs. la CPU, 5 tiros por lado",
+                               "",
+                               "Mantén A: se llenan los LEDs.",
+                               "Suelta antes del último LED;",
+                               "si se llenan, ¡se va afuera!",
                                "",
                                played,
                                streak,
