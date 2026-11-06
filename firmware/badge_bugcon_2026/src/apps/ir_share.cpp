@@ -143,10 +143,11 @@ void drawSend(gfx::Framebuffer &fb, const Area &area) {
   } else {
     switch (ir_link::result()) {
     case Result::NotFound:
-      drawLines(fb, body, "No se encontró", "otro badge");
+      drawLines(fb, body, "No se encontró otro badge",
+                "Pídele que presione A+B");
       break;
     case Result::Timeout:
-      drawLines(fb, body, "Se perdió", "la conexión");
+      drawLines(fb, body, "Se perdió la conexión", "Acércalos y reintenta");
       break;
     case Result::Rejected:
       drawLines(fb, body, "Estampa", "rechazada");
