@@ -32,6 +32,11 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 
   const gfx::Font &font = theme::FONT;
   const int16_t row = font.lineHeight;
+  // Para quien entra sin buscar los retos: que sepa que no son para todos.
+  fb.drawText(body.x + 2, body.y, "Retos para hackers:\nempieza en Acerca de.",
+              font, Color::Black);
+  body.y += 2 * row + row / 2;
+  body.h -= 2 * row + row / 2;
   for (size_t i = 0; i < ce::count(); ++i) {
     const int16_t y = body.y + i * row;
     Color ink = Color::Black;
