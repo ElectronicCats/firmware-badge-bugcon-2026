@@ -9,6 +9,7 @@
 
 #include "../config/badge_config.h"
 #include "../gfx/qr.h"
+#include "../peripherals/buttons.h"
 #include "../services/wifi_config.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
@@ -62,9 +63,22 @@ void onExit() { wifi_config::stop(); }
 
 void drawFailed(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Wi-Fi");
-  body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
-  theme::drawCentered(fb, body, body.y + (body.h - theme::FONT.lineHeight) / 2,
-                      "No se pudo abrir");
+  body = theme::drawSoftkeys(fb, body, "Reintentar", "Atrás");
+  const int16_t line = theme::FONT.lineHeight;
+  const int16_t y = body.y + (body.h - 2 * line) / 2;
+  theme::drawCentered(fb, body, y, "No se pudo encender");
+  theme::drawCentered(fb, body, y + line, "el Wi-Fi del badge");
+}
+
+// Solo tras un fallo: A lo intenta otra vez.
+bool onEvent(const Event &event) {
+  if (!failed || event.type != EventType::ButtonPressed ||
+      event.source != static_cast<uint8_t>(buttons::Id::A)) {
+    return false;
+  }
+  onEnter();
+  app_manager::invalidate();
+  return true;
 }
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
@@ -145,6 +159,6 @@ void tick() {
 
 // Sin barra de estado: deja más lugar al QR.
 const app_manager::App APP = {"wifi",  false, onEnter, onExit,
-                              nullptr, draw,  tick};
+                              onEvent, draw,  tick};
 
 } // namespace wifi_setup
