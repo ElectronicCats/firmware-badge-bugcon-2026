@@ -5,6 +5,7 @@
 #include "remote.h"
 
 #include <Arduino.h>
+#include <string.h>
 
 #include "../config/badge_config.h"
 #include "../peripherals/ir_receiver.h"
@@ -112,10 +113,13 @@ void openBrand(uint8_t b) {
   app_manager::invalidate();
 }
 
-bool addBrand(const char *name) {
+const char *addBrand(const char *name) {
   const int b = ir_remote::addBrand(name);
   if (b < 0) {
-    return false; // El teclado sigue abierto con el error en los LEDs
+    // ponytail: un solo motivo para repetido/sin lugar/sin flash; separarlos
+    // cuando ir_remote::addBrand() diga cuál fue.
+    return name[strspn(name, " ")] == '\0' ? "Escribe un nombre"
+                                            : "Ya existe o no hay lugar";
   }
   LOG_I(TAG, "marca nueva %d %s", b, ir_remote::brandName(b));
   loadBrands();
@@ -123,7 +127,7 @@ bool addBrand(const char *name) {
     brandRow = rows[i] == b ? i : brandRow;
   }
   openBrand(b); // Lista para grabar sus botones
-  return true;
+  return nullptr;
 }
 
 void startLearning() {

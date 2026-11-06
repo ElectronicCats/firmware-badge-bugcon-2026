@@ -19,9 +19,10 @@ constexpr size_t MAX_BYTES = 16; // UTF-8, como el nickname de la estampa
 
 /**
  * Abre el teclado con `initial` (se corta a MAX_BYTES). OK llama a
- * `save(texto)`: true cierra el teclado; false lo deja abierto con el error
- * en los LEDs (vacío, repetido, no se pudo guardar).
+ * `save(texto)`: nullptr cierra el teclado; un texto lo deja abierto con ese
+ * motivo encima de las teclas y el error en los LEDs (vacío, repetido, no se
+ * pudo guardar).
  */
-void open(const char *initial, bool (*save)(const char *text));
+void open(const char *initial, const char *(*save)(const char *text));
 
 } // namespace keyboard

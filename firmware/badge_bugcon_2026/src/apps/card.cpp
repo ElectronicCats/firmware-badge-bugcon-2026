@@ -155,9 +155,19 @@ const char *fieldLabel(size_t i) { return FIELDS[i]; }
 static_assert(keyboard::MAX_BYTES == card::NICK_BYTES, "el teclado mide 16 B");
 char nick[card::NICK_BYTES + 1]; // Lo que tenía al abrir el teclado
 
-bool saveNickname(const char *text) {
+const char *saveNickname(const char *text) {
   // Sin cambios no se escribe el flash; vacío (o solo espacios) se rechaza.
-  return strcmp(text, nick) == 0 || card::setNickname(text) == card::Edit::Ok;
+  if (strcmp(text, nick) == 0) {
+    return nullptr;
+  }
+  switch (card::setNickname(text)) {
+  case card::Edit::Ok:
+    return nullptr;
+  case card::Edit::Nickname:
+    return "Escribe tu nickname";
+  default:
+    return "No se guardó: oprime OK otra vez";
+  }
 }
 
 void drawEdit(gfx::Framebuffer &fb, const Area &area) {

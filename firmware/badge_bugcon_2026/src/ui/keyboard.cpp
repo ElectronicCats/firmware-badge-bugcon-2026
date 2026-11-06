@@ -28,8 +28,13 @@ bool isLongPress(const Event &event, Id id) {
          event.source == static_cast<uint8_t>(id);
 }
 
-// Lo que no se puede hacer (letra de más, texto rechazado) se dice en los LEDs.
-void refuse() { led_fx::play(led_fx::Effect::Error); }
+const char *error = nullptr; // Encima de las teclas hasta el siguiente botón
+
+// Lo que no se puede hacer (letra de más, texto rechazado): LEDs y el motivo.
+void refuse(const char *why) {
+  error = why;
+  led_fx::play(led_fx::Effect::Error);
+}
 
 // Tres renglones de 10 caracteres (Latin-1, lo que cubren las fuentes) y uno
 // de acciones de dos columnas cada una.
@@ -46,7 +51,7 @@ static_assert(ACTION_SPAN * ACTION_COUNT == KEY_COLS,
               "las acciones llenan el renglón");
 
 char text[MAX_BYTES + 1];
-bool (*saveText)(const char *) = nullptr;
+const char *(*saveText)(const char *) = nullptr;
 bool upper = false;   // Mayúsculas
 bool symbols = false; // Página de cifras y signos
 int16_t keyRow = 0;
@@ -91,6 +96,7 @@ size_t encode(uint16_t cp, char *out) {
 }
 
 void onEnter() {
+  error = nullptr;
   upper = false;
   symbols = false;
   keyRow = 0;
@@ -147,6 +153,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
                                  static_cast<int16_t>(2 * line));
   const int16_t left = body.x + (body.w - unit * KEY_COLS) / 2;
   const int16_t top = body.y + (body.h - rowH * KEY_ROWS) / 2;
+  if (error != nullptr) {
+    theme::drawCentered(fb, body, max<int16_t>(body.y, top - line), error);
+  }
   char label[3];
   for (int16_t r = 0; r < CHAR_ROWS; ++r) {
     for (int16_t c = 0; c < KEY_COLS; ++c) {
@@ -172,7 +181,7 @@ void append(uint16_t cp) {
   const size_t n = encode(cp, bytes);
   const size_t length = strlen(text);
   if (length + n > MAX_BYTES) {
-    refuse(); // No cabe
+    refuse("Ya no caben más letras");
     return;
   }
   memcpy(text + length, bytes, n + 1);
@@ -187,8 +196,9 @@ void erase() {
 }
 
 void done() {
-  if (!saveText(text)) {
-    refuse(); // Vacío, repetido o no se pudo guardar: quien abrió decide
+  const char *why = saveText(text); // Quien abrió dice por qué no
+  if (why != nullptr) {
+    refuse(why);
     return;
   }
   app_manager::pop();
@@ -219,6 +229,9 @@ void press() {
 }
 
 bool onEvent(const Event &event) {
+  if (event.type == EventType::ButtonPressed) {
+    error = nullptr; // Se lee hasta que la persona hace algo
+  }
   const bool actions = keyRow == CHAR_ROWS;
   if (isPress(event, Id::Left) || isPress(event, Id::Right)) {
     const int16_t step = isPress(event, Id::Left) ? -1 : 1;
@@ -249,7 +262,7 @@ const app_manager::App APP = {"teclado", false, onEnter, nullptr,
 
 } // namespace
 
-void open(const char *initial, bool (*save)(const char *text)) {
+void open(const char *initial, const char *(*save)(const char *text)) {
   strlcpy(text, initial, sizeof(text));
   saveText = save;
   app_manager::push(APP);
