@@ -139,13 +139,32 @@ void drawKey(gfx::Framebuffer &fb, const Area &cell, const char *label,
                       ink, font);
 }
 
+// Lo que hará A con la tecla elegida: "Guardar" sobre OK es la pista de cómo
+// terminar.
+const char *softkeyA() {
+  if (keyRow < CHAR_ROWS) {
+    return "Escribir";
+  }
+  switch (keyCol / ACTION_SPAN) {
+  case SHIFT:
+  case PAGE:
+    return "Cambiar";
+  case SPACE:
+    return "Espacio";
+  case ERASE:
+    return "Borrar";
+  default:
+    return "Guardar";
+  }
+}
+
 // El texto va en el título con "_" de cursor: así queda más lugar para el
 // teclado.
 void draw(gfx::Framebuffer &fb, const Area &area) {
   char title[MAX_BYTES + 2];
   snprintf(title, sizeof(title), "%s_", text);
   Area body = theme::drawTitle(fb, area, title);
-  body = theme::drawSoftkeys(fb, body, "Escribir", "Cancelar");
+  body = theme::drawSoftkeys(fb, body, softkeyA(), "Cancelar");
 
   const int16_t line = theme::FONT.lineHeight;
   const int16_t unit = body.w / KEY_COLS;
