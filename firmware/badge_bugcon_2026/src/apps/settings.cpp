@@ -97,12 +97,13 @@ void confirmTick() {
 void drawConfirm(gfx::Framebuffer &fb, const Area &area) {
   const Choice &c = CHOICES[selected];
   Area body = theme::drawTitle(fb, area, c.question);
-  body = theme::drawSoftkeys(fb, body, "Borrar", "Cancelar");
+  // Un toque no borra: la tecla dice que hay que sostenerla.
+  body = theme::drawSoftkeys(fb, body, "Mantén: borrar", "Cancelar");
   const int16_t row = theme::FONT.lineHeight;
   fb.drawText(body.x + 2, body.y + row / 2, c.lines, theme::FONT, Color::Black);
   theme::drawCentered(fb, body, body.y + body.h - 2 * row,
                       "No se puede deshacer.");
-  theme::drawCentered(fb, body, body.y + body.h - row, "Sostén A para borrar");
+  theme::drawCentered(fb, body, body.y + body.h - row, "Mantén A para borrar");
 }
 
 // A sostenida desde la lista no cuenta: hay que soltarla y volver a
