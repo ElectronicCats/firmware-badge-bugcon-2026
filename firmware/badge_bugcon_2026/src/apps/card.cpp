@@ -285,7 +285,7 @@ void drawStats(gfx::Framebuffer &fb, const Area &area) {
   char title[24];
   snprintf(title, sizeof(title), "Puntos libres: %u", freePoints());
   Area body = theme::drawTitle(fb, area, title);
-  body = softkeys(fb, body, "Guardar", "Atrás");
+  body = softkeys(fb, body, "Guardar", "Cancelar"); // B descarta el reparto
 
   const gfx::Font &font = theme::FONT;
   const int16_t line = font.lineHeight;
@@ -418,17 +418,30 @@ const app_manager::App INVITE = {"invite",      false,      nullptr, nullptr,
 const app_manager::App *exchangeApp = nullptr;
 // Una vez por encendido: sobrevive al deep sleep, no a apagar con SW1.
 RTC_DATA_ATTR bool reminded = false;
+// B se presionó aquí, no es el del A+B del gafete que sigue sostenido.
+bool remindB = false;
 
 void drawRemind(gfx::Framebuffer &fb, const Area &area) {
   drawOffer(fb, area, "¿Ponerle tu nombre?", "Editar", "Seguir");
 }
 
+// B sigue al soltarlo: sostenido regresa al gafete, como en todas partes. Las
+// pulsaciones largas de A y B del A+B que abrió el aviso no lo cierran.
 bool onRemindEvent(const Event &event) {
+  const bool isB = event.source == static_cast<uint8_t>(Id::B);
   if (isPress(event, Id::A)) {
     openEdit();
   } else if (isPress(event, Id::B)) {
+    remindB = true;
+  } else if (event.type == EventType::ButtonReleased && isB && remindB) {
+    remindB = false;
     app_manager::pop();
     app_manager::push(*exchangeApp);
+  } else if (event.type == EventType::ButtonLongPress) {
+    if (isB && remindB) {
+      remindB = false;
+      app_manager::popToRoot();
+    }
   } else {
     return false;
   }
@@ -455,6 +468,7 @@ bool exchange(const app_manager::App &app) {
   }
   reminded = true;
   exchangeApp = &app;
+  remindB = false;
   return app_manager::push(REMIND);
 }
 
