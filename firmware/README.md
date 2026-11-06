@@ -760,6 +760,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   `ALBM` y la web: no se renumera. Tipo 2 (especial): 1 Debut,
   2 Primer pase, 3 Convocado (10/400), 4 Titular (50), 5 Capitán (100),
   10 Guante de Oro, 20 Código Konami, 21 Consola oculta, 22 Mensaje Morse.
+  La descripción dice cómo se ganó, sin jerga ("Secreto con flechas",
+  "Etapa 1 de Retos"): es la línea de abajo del aviso y del detalle.
   Tipo 1 (reto): 1 La Previa, 2 El Vestidor, 3 Tanda final.
 - **Quién las da:** los hitos de colección (`Def::earned`) los revisa el
   servicio al arrancar y con cada `AlbumChanged` (Primer pase = la primera
@@ -807,7 +809,9 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
 - **Estados:** `bloqueada` (falta la anterior), `abierta` o `superada`;
   superada = la estampa de la etapa está en el álbum, sin archivo propio. Una
   flag correcta de una etapa bloqueada da `ERR locked` y no cuenta.
-- **Pistas:** la app "Retos" (menú) muestra las etapas con su estado y la
+- **Pistas:** la app "Retos" (menú) dice arriba "Retos para hackers:
+  empieza en Acerca de." (quien entra sin buscarlos sabe que no son para
+  todos) y muestra las etapas con su estado y la
   pista de la elegida (arriba/abajo); una etapa bloqueada no muestra la suya.
   En la etapa 3 muestra además "Tiros reunidos: n".
 - **Tiros:** mi tiro (x u16 + y de 16 B) viaja al final de mi CARD en cada
@@ -1067,8 +1071,11 @@ Todas las funciones son opcionales.
   las luces de N1 (ver [N1](#n1-luces-srcappslights-f92)).
 - **Álbum** (`apps/album`, "Álbum" en el menú):
   - *Portada:* "Álbum x/400" y una lista con Todas, cada villa con cuántas
-    tengo, "Sin villa" (solo si hay), Especiales y al final "Código QR"
-    (arriba desde la primera fila da la vuelta hasta ella).
+    tengo, "Sin villa" (solo si hay) y Especiales (arriba desde la primera
+    fila da la vuelta hasta la última). Si ya hay estampas de asistente, la
+    primera fila es "Última: <nickname>": la que llegó al final (mayor
+    `order`); A abre su estampa, dentro de la página de su villa (así sirve
+    para cualquier dorsal) y B regresa a la portada.
   - *Página:* cuadrícula a pantalla completa con el título "<sección>
     página/total". En Todas hay un hueco por dorsal: los vacíos llevan su
     número chico con borde punteado; los llenos, el número con borde completo
@@ -1076,7 +1083,9 @@ Todas las funciones son opcionales.
     villa o en Especiales solo están las que tengo. Las flechas avanzan
     (izquierda/derecha en orden, arriba/abajo por renglón) y siguen en la
     página de al lado; izquierda/derecha sostenidas pasan una página. A
-    ("Ver", solo sobre un hueco lleno) abre la estampa; B = "Atrás".
+    ("Ver", solo sobre un hueco lleno) abre la estampa; B = "Atrás". Una
+    sección vacía dice "Sin estampas / Intercambia con otro badge" y A =
+    "Intercambiar" abre el intercambio por IR, como A+B en el gafete.
   - *Estampa:* número y villa en el título, el nickname con
     `theme::drawBigText`, la posición con la rareza y las estadísticas en el
     formato más grande en el que caben con dos cifras. Izquierda/derecha: la
@@ -1084,12 +1093,9 @@ Todas las funciones son opcionales.
   - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
     (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
     dibuja con `ui/card_face`, igual que en Mi Estampa.
-  - *Código QR*: título "Álbum x/400" y el QR de `album::qrText()`
-    centrado a la escala entera más grande (200×200: 3 px por módulo,
-    135 px, con "Atrás" al pie; 250×122: 2 px).
-    Se codifica al abrir y solo de nuevo si el texto cambia (llega una
-    estampa o cambia mi dorsal con la pantalla abierta): ~43 ms en DevKit,
-    no en cada cuadro.
+  - El QR del álbum no tiene pantalla: su URL necesita un hosting que no
+    hay. `album::qrText()` se queda para `album qr` y
+    `tools/verify_album.py --qr`.
 - **Mi Estampa** (`apps/card`, "Mi Estampa" en el menú):
   - *Vista:* título "#dorsal · villa", la cara de la estampa
     (`ui/card_face`, la misma del detalle del álbum) con el avatar de `AVTR` a
