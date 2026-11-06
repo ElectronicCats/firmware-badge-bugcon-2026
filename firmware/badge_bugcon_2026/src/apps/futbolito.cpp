@@ -456,7 +456,7 @@ void poll(uint32_t now) {
   if (!phase.is(Phase::Play) || !tiltMode || now - tapAt < fc::TAP_BLANK_MS) {
     return;
   }
-  if (!flat) {
+  if (abs(s.zMg) < fc::LIFT_MG) {
     liftedSince = liftedSince != 0 ? liftedSince : now;
     if (now - liftedSince >= fc::LIFT_MS) {
       pause();

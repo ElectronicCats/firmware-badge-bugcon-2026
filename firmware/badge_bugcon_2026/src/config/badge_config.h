@@ -464,8 +464,11 @@ constexpr int16_t TILT_DEADBAND_MG = 80;
 constexpr int16_t TILT_STEP_MG = 120;
 constexpr int16_t TILT_HYST_MG = 30;
 // Plano = |z| ≥ FLAT_MG (~32°) durante FLAT_MS: empieza o reanuda y toma el
-// cero; sin plano durante LIFT_MS (un golpe no basta), pausa.
+// cero. Levantado = |z| < LIFT_MG (~55°) durante LIFT_MS (un golpe no
+// basta): pausa. Con ~32° la inclinación fuerte del juego lo pausaba (5
+// veces en un partido de 37 s en la PCB); el máximo de las barras está a ~12°.
 constexpr int16_t FLAT_MG = 850;
+constexpr int16_t LIFT_MG = 580;
 constexpr uint32_t FLAT_MS = 1000;
 constexpr uint32_t LIFT_MS = 500;
 // Golpear el badge lo ladea: la inclinación no cuenta este tiempo.
