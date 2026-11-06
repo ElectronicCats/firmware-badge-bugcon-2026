@@ -185,8 +185,9 @@ bool onEditEvent(const Event &event) {
   }
   switch (field) {
   case FIELD_NICK:
+    // "Jugador NNNN" no se edita: se reemplaza. Empezar vacío ahorra borrarlo.
     card::nickname(nick, sizeof(nick));
-    keyboard::open(nick, saveNickname);
+    keyboard::open(card::defaultNickname() ? "" : nick, saveNickname);
     break;
   case FIELD_TEAM:
   case FIELD_POSITION:
