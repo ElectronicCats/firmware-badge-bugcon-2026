@@ -473,7 +473,9 @@ resumen que no coincida. Su catálogo y sus límites son los del firmware:
 `python3 -m unittest tools/test_configurator.py` lo revisa (también los del
 álbum web).
 
-**Navegadores:** Web Serial solo existe en Chrome, Edge y Brave de
+**Navegadores:** bajo el título, una línea dice qué usar ("Abre este archivo
+en Chrome, Edge o Brave de una computadora y conecta el badge con un cable USB
+de datos"). Web Serial solo existe en Chrome, Edge y Brave de
 escritorio (Brave lo trae activado, sin flags), y solo en contexto seguro:
 `file://`, `localhost` o `https://`. Por `http://` desde una IP de la red el
 navegador lo esconde. Sin Web Serial, el configurador explica el motivo y
@@ -1131,9 +1133,10 @@ Todas las funciones son opcionales.
   con una privada, Android marca "sin Internet" sin mandar la sonda. Probado
   con un Galaxy S24+ (con y sin datos móviles) y un iPhone: los dos abren la
   página solos al unirse y un segundo teléfono no entra (un cliente). Consola:
-  `wifi dns <nombre> [tipo]` consulta ese DNS. A la derecha, SSID, contraseña, IP y el
-  tiempo restante en pasos de 10 s (`cfg::wifi::COUNTDOWN_STEP_MS`: cada
-  cambio es un refresco de la e-paper). Mientras el AP está encendido no
+  `wifi dns <nombre> [tipo]` consulta ese DNS. A la derecha, SSID, contraseña y
+  "Quedan m:ss" en pasos de 10 s (`cfg::wifi::COUNTDOWN_STEP_MS`: cada
+  cambio es un refresco de la e-paper). Con el teléfono unido, al pie: "Abre
+  4.3.2.1 en el navegador", para el que no abre la página solo. Mientras el AP está encendido no
   regresa al gafete por inactividad (`app_manager::holdOpen()`). Fin de la
   sesión: guardó → el gafete ya actualizado; tiempo límite → la pantalla
   anterior; B (o B sostenido) apaga el radio. Si el AP no enciende: "No se
