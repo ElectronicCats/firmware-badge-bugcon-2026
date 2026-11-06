@@ -267,8 +267,10 @@ bool onBrandsEvent(const Event &event) {
   } else if (isPress(event, Id::A)) {
     aDown = true;
   } else if (is(event, EventType::ButtonLongPress, Id::A) && aDown) {
-    aDown = false;
+    // En una marca fija o en "Agregar" no hay nada que borrar: al soltar A se
+    // abre como con un toque.
     if (row != ADD_ROW && ir_remote::isUserBrand(row)) {
+      aDown = false;
       brand = row;
       screen = Screen::Delete;
       app_manager::invalidate();
@@ -411,7 +413,7 @@ void drawBrands(gfx::Framebuffer &fb, const Area &area) {
 void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, ir_remote::brandName(brand));
   body = theme::drawSoftkeys(
-      fb, body, protocols[button] ? "Enviar" : "Aprender", "Marcas");
+      fb, body, protocols[button] ? "Enviar" : "Aprender", "Atrás");
   drawRows(fb, body, BUTTONS, button, buttonTop, buttonLabel,
            "A sostenido: aprender");
 }
