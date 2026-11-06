@@ -291,9 +291,14 @@ void drawSlot(gfx::Framebuffer &fb, int16_t x, int16_t y, const Grid &g,
 // la barra de estado (como en el menú).
 void drawPage(gfx::Framebuffer &fb, const Area &area) {
   const size_t count = itemCount(section);
-  const Area grid = {area.x, static_cast<int16_t>(area.y + cfg::ui::BAR_HEIGHT),
-                     area.w,
-                     static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
+  const Area below = {
+      area.x, static_cast<int16_t>(area.y + cfg::ui::BAR_HEIGHT), area.w,
+      static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
+  // A solo abre un hueco con estampa.
+  const bool filled =
+      count > 0 && itemAt(section, min(cursor, count - 1)).card != nullptr;
+  const Area grid =
+      theme::drawSoftkeys(fb, below, filled ? "Ver" : nullptr, "Atrás");
   const Grid g = gridFor(grid);
   pageCols = g.cols;
   perPage = g.cols * g.rows;
@@ -376,7 +381,10 @@ void drawDetail(gfx::Framebuffer &fb, const Area &area) {
   } else {
     snprintf(title, sizeof(title), "#%u", item.number);
   }
-  card_face::draw(fb, theme::drawTitle(fb, area, title), c);
+  card_face::draw(fb,
+                  theme::drawSoftkeys(fb, theme::drawTitle(fb, area, title),
+                                      nullptr, "Atrás"),
+                  c);
 }
 
 // Izquierda/derecha: la anterior/siguiente estampa que tengo en la sección.
@@ -435,27 +443,48 @@ void drawQr(gfx::Framebuffer &fb, const Area &area) {
 // aviso muestra la última; las demás ya están en Especiales.
 uint8_t noticeType = card::SPECIAL;
 uint16_t noticeNumber = 0;
+// A se presionó con el aviso arriba (no venía sostenida de la pantalla de
+// abajo).
+bool noticeA = false;
 
 void drawNotice(gfx::Framebuffer &fb, const Area &area) {
   const album::Entry *entry = album::find(noticeType, noticeNumber);
-  const Area body = theme::drawTitle(
+  Area body = theme::drawTitle(
       fb, area,
       noticeType == card::CHALLENGE ? "¡Reto superado!" : "¡Estampa especial!");
+  body = theme::drawSoftkeys(fb, body, "OK", "Atrás");
   if (entry != nullptr) {
     card_face::draw(fb, body, entry->card);
   }
 }
 
-// A o B cierran. Tras Debut (el primer botón) sigue la invitación a
-// personalizar la estampa; B sostenido la salta (regresa al gafete).
-bool onNoticeEvent(const Event &event) {
-  if (!isPress(event, Id::A) && !isPress(event, Id::B)) {
-    return false;
-  }
+void closeNotice() {
   app_manager::pop();
   const specials::Def &debut = specials::def(specials::Id::Debut);
   if (noticeType == debut.type && noticeNumber == debut.number) {
     card_app::invite();
+  }
+}
+
+// A (al soltarla) o B cierran. Tras Debut (el primer botón) sigue la
+// invitación a personalizar la estampa; B sostenido la salta (regresa al
+// gafete). A sostenida no llega a la pantalla de abajo: sobre el teclado
+// borraría todo el texto.
+bool onNoticeEvent(const Event &event) {
+  const bool isA = event.source == static_cast<uint8_t>(Id::A);
+  if (isPress(event, Id::A)) {
+    noticeA = true;
+  } else if (event.type == EventType::ButtonReleased && isA) {
+    if (noticeA) {
+      noticeA = false;
+      closeNotice();
+    }
+  } else if (isLongPress(event, Id::A)) {
+    // Sin efecto: el aviso se cierra al soltarla.
+  } else if (isPress(event, Id::B)) {
+    closeNotice();
+  } else {
+    return false;
   }
   return true;
 }
@@ -471,6 +500,7 @@ void onSpecialAwarded(const Event &event, void *) {
   }
   led_fx::play(led_fx::Effect::Goal);
   if (app_manager::at(app_manager::depth() - 1) != &NOTICE) {
+    noticeA = false;
     app_manager::push(NOTICE);
   }
   app_manager::invalidate();
