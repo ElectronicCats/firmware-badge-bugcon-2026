@@ -119,7 +119,7 @@ const char *addBrand(const char *name) {
     // ponytail: un solo motivo para repetido/sin lugar/sin flash; separarlos
     // cuando ir_remote::addBrand() diga cuál fue.
     return name[strspn(name, " ")] == '\0' ? "Escribe un nombre"
-                                            : "Ya existe o no hay lugar";
+                                           : "Ya existe o no hay lugar";
   }
   LOG_I(TAG, "marca nueva %d %s", b, ir_remote::brandName(b));
   loadBrands();
