@@ -974,7 +974,7 @@ envía a la cadena los cuadros que cambian.
 |---|---|---|
 | `Wave` | bucle | Ola de estadio verde, blanca y roja (arranque, festejos) |
 | `Radar` | bucle | Punto que va y viene mientras se busca otro badge por IR |
-| `Goal` | una vez (2.4 s) | Destellos tricolor y desvanecido en verde |
+| `Goal` | una vez (2.4 s) | Destellos de la bandera en espejo (rojo, blanco, verde, verde, blanco, rojo) y desvanecido en verde |
 | `Error` | una vez (0.9 s) | Tres parpadeos rojos |
 | `Loading` | bucle | Los LEDs se encienden uno por uno en azul |
 | `Tap` | una vez (0.2 s) | Un LED se enciende y se desvanece: respuesta a un botón (`led_fx::tap(led, color)`) |
