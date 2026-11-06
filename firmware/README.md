@@ -1099,7 +1099,10 @@ Todas las funciones son opcionales.
     guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error); en el
     teclado, también un renglón sobre las teclas con el motivo.
   - *Nickname:* teclado en pantalla con el D-pad; el texto va en el título
-    con `_` de cursor. Tres renglones de 10 caracteres (`abc…ñ…z.-_` o
+    con `_` de cursor. Con el nickname por omisión ("Jugador NNNN") abre
+    vacío: se reemplaza, no se edita; uno propio se conserva para corregirlo.
+    La softkey A dice qué hará con la tecla elegida: "Escribir", "Cambiar"
+    (`Aa`, `123`), "Espacio", "Borrar" o "Guardar" (sobre `OK`). Tres renglones de 10 caracteres (`abc…ñ…z.-_` o
     `123…`, `áéíóúü¿?¡!`, `@#$%&*+=()`) y uno de acciones: `Aa`
     (mayúsculas, también de las vocales con acento y la ñ), `123`/`abc`
     (página), espacio, `«` (borrar; sostener A sobre ella borra todo) y `OK`
