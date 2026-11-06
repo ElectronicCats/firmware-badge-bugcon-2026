@@ -18,6 +18,7 @@
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "card.h"
+#include "ir_share.h"
 
 namespace album_app {
 namespace {
@@ -294,11 +295,12 @@ void drawPage(gfx::Framebuffer &fb, const Area &area) {
   const Area below = {
       area.x, static_cast<int16_t>(area.y + cfg::ui::BAR_HEIGHT), area.w,
       static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
-  // A solo abre un hueco con estampa.
-  const bool filled =
-      count > 0 && itemAt(section, min(cursor, count - 1)).card != nullptr;
-  const Area grid =
-      theme::drawSoftkeys(fb, below, filled ? "Ver" : nullptr, "Atrás");
+  // A abre un hueco con estampa; en una sección vacía, el intercambio.
+  const char *keyA = count == 0 ? "Intercambiar" : nullptr;
+  if (count > 0 && itemAt(section, min(cursor, count - 1)).card != nullptr) {
+    keyA = "Ver";
+  }
+  const Area grid = theme::drawSoftkeys(fb, below, keyA, "Atrás");
   const Grid g = gridFor(grid);
   pageCols = g.cols;
   perPage = g.cols * g.rows;
@@ -351,6 +353,9 @@ bool onPageEvent(const Event &event) {
     moveTo(static_cast<long>(cursor) +
            (isPress(event, Id::Up) ? -pageCols : pageCols));
   } else if (isPress(event, Id::A)) {
+    if (itemCount(section) == 0) {
+      return card_app::exchange(ir_share::SEND); // Como A+B en el gafete
+    }
     if (itemAt(section, cursor).card != nullptr) {
       app_manager::push(DETAIL);
     }
