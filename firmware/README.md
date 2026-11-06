@@ -33,7 +33,7 @@ firmware/
         │   ├── challenges.h/.cpp     App "Retos": etapas de N3, su estado y la pista de la elegida
         │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
-        │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, selección, posición y dorsal); tras el cierre, la estampa de campeón
+        │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, villa, posición y dorsal); tras el cierre, la estampa de campeón
         │   ├── games.h/.cpp          Lista "Juegos": Penales, Copa BugCon y Futbolito
         │   ├── penalty.h/.cpp        Penales contra la CPU (tanda de 5 y muerte súbita, Guante de Oro)
         │   ├── cup.h/.cpp            Copa BugCon: partido por tácticas con la plantilla del álbum
@@ -78,7 +78,7 @@ firmware/
         │   ├── captive_dns.h         DNS del portal cautivo: todo nombre → la IP del AP (sin Arduino)
         │   ├── storage.h/.cpp        LittleFS (registros atómicos con versión y CRC) y NVS
         │   ├── identity.h/.cpp       Dorsal y K_dev (NVS), firma de la estampa y tokens HMAC-SHA256
-        │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de selecciones y posiciones
+        │   ├── card.h/.cpp           Mi estampa (card.bin) y catálogo provisional de villas y posiciones
         │   ├── ir_frame.h/.cpp       Tramas BugBeam: tiempos IR <-> bytes, CRC-16 (lógica pura)
         │   ├── ir_session.h/.cpp     Sesión de intercambio HELLO → CARD ↔ CARD → ACK (lógica pura)
         │   ├── cup_link.h/.cpp       Copa por IR: plantillas, semilla por commit-reveal y tácticas (lógica pura)
@@ -358,8 +358,8 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
 | `ui` · `ui bat <0-100\|-1>` · `ui ir <0\|1>` · `ui time <h> <m>` · `ui shot` | Pila de apps, pantalla, `hora=`, cuadros y tiempos (`led` = del evento al LED) · batería e IR de la barra de estado; hora del reloj conservando la fecha (sin fecha: el día E) · captura del último cuadro en hex (`tools/ui_shot.py` la guarda como PNG) |
 | `key <botón> [ms]` | Simula `up`, `down`, `left`, `right`, `a`, `b` o `boot` por el mismo camino que un botón real; `ms` ≥ 800 = pulsación larga; `key a+b` = A y B juntos |
-| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · selección o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` y en el badge se edita con la app Mi Estampa; la consola queda para pruebas |
-| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y selección, duración del guardado · una línea por estampa (orden, dorsal, tipo, selección, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin selección) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` |
+| `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · villa o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` y en el badge se edita con la app Mi Estampa; la consola queda para pruebas |
+| `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y villa, duración del guardado · una línea por estampa (orden, dorsal, tipo, villa, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin villa) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
 | `chal` · `chal clear` · `chal add <x> <y>` | Retos de N3: `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad: `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
@@ -501,8 +501,8 @@ cuanto abre y dice qué hacer: `stty -F /dev/ttyACM0 min 1`. `badge_usb.py`
 
 El álbum web ([`web/album/index.html`](../web/album/index.html), un solo
 HTML sin dependencias, desde `file://` y sin red) muestra el álbum como la app
-del badge: "Todas" con un hueco por dorsal, una página por selección, "Sin
-selección" y Especiales, con el detalle de cada estampa (la inicial: `ALBM` no
+del badge: "Todas" con un hueco por dorsal, una página por villa, "Sin
+villa" y Especiales, con el detalle de cada estampa (la inicial: `ALBM` no
 trae avatares) y la descarga de los contactos que compartieron su handle como
 `.vcf` (vCard 3.0). Lee el `.json` de "Guardar .json" o el `.bin` de `ALBM`
 ("Abrir .json" o arrastrar). Con `index.html#/A/<dorsal>/<bitmap>/<tag>` (la
@@ -513,7 +513,7 @@ está pendiente. No verifica firmas ni tokens: eso lo hace
 **Aviso de privacidad:** el configurador, la página del teléfono, el
 álbum web y el `LEEME.txt` tienen una sección "Privacidad" (`id="privacy"` en
 las páginas): no hay servidor ni almacenamiento central; la estampa (nickname,
-selección, posición, stats y dorsal) viaja por IR y se queda en el álbum del
+villa, posición, stats y dorsal) viaja por IR y se queda en el álbum del
 otro badge; el handle solo va si se marca la casilla; el avatar y el gafete no
 salen del badge; el `.json` (y los `.vcf`) traen nicknames y handles de otros;
 y se borra con Ajustes > "Borrar datos". `tools/test_configurator.py` revisa
@@ -663,7 +663,7 @@ HMAC-SHA256 del mbedTLS del core (94 µs por firma o token en el S3):
 
 La estampa v1 (64 B, igual en flash y por IR) en el registro
 `card.bin`. Va en `MODULES[]` después de `identity`. Sin archivo queda la
-estampa por omisión: nickname "Jugador XXXX" (fin de la MAC), sin selección,
+estampa por omisión: nickname "Jugador XXXX" (fin de la MAC), sin villa,
 posición ni dorsal.
 
 - `setNickname()` quita los espacios de los extremos y recorta a 16 B sin
@@ -672,7 +672,7 @@ posición ni dorsal.
   El catálogo es **provisional** hasta confirmarlo: el índice viaja en la estampa, así
   que una vez repartidos los badges solo se agrega al final.
 - `setFields()` (comando USB `CARD`) toma de los bytes 0–47 de una
-  estampa el nickname, la selección, la posición, las stats (presupuesto
+  estampa el nickname, la villa, la posición, las stats (presupuesto
   `cfg::card::STAT_*`) y el handle; responde un `card::Edit` con el campo que
   no es válido y en ese caso no cambia nada.
 - **Avatar** (`AVTR`): `setAvatar()` guarda 96×96 1 bpp
@@ -716,8 +716,8 @@ Va en `MODULES[]` después de `ir_link`.
   `storage::save()`; el cambio solo se aplica en RAM si se guardó. Cada
   guardado publica `AlbumChanged` (value = estampas).
 - **Índices** en RAM, rehechos al consultar tras un cambio: por número
-  (`find`, `specialAt`) y por selección (`teamCount`/`teamAt`; una selección
-  fuera del catálogo cuenta como "sin selección"). `collected()` es la "x" de
+  (`find`, `specialAt`) y por villa (`teamCount`/`teamAt`; una villa
+  fuera del catálogo cuenta como "sin villa"). `collected()` es la "x" de
   "x/400": asistentes con dorsal de 1 a `cfg::album::ATTENDEES` más la mía, que
   no se guarda (ya viene pegada en su hueco).
 - **Costo medido en DevKit:** guardar 1–4 estampas, 11–150 ms; el álbum lleno
@@ -776,8 +776,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
 - **Aviso:** cada estampa nueva publica `SpecialAwarded` (source = tipo,
   value = número) y `apps/album` muestra sobre cualquier pantalla
   "¡Estampa especial!" (o "¡Reto superado!") con su cara y el gol en los LEDs;
-  A ("OK", al soltarla) o B ("Atrás") lo cierran. Si llegan varias seguidas,
-  el aviso muestra la última.
+  A ("OK", al soltarla) o B ("Atrás") lo cierran. Si llegan varias seguidas
+  (hasta 4), salen de una en una en orden; más allá solo quedan en Especiales.
 - **Producción:** el QA de fábrica presiona botones (Debut): la
   provisión debe dejar el álbum vacío (`album clear`).
   `web/album` acepta la ruta en mayúsculas (o minúsculas); el tag lo
@@ -904,7 +904,7 @@ provisionado).
 | Opción | Borra | Se queda |
 |---|---|---|
 | Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas), `chal.bin` (tiros de N3 recibidos) y `campeon.bin` (la estampa de campeón; si el reloj ya pasó el cierre, se vuelve a tomar con lo que quede) | Mi estampa, identidad, slots, vestidor |
-| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir), y el control remoto: las marcas propias (`remote.bin`) y los botones aprendidos (`ir<marca>_<botón>.bin`, y los `remote0.bin` … `remote7.bin` de la versión de 8 botones) | Identidad (dorsal y `K_dev` en NVS), slots |
+| Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, villa, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir), y el control remoto: las marcas propias (`remote.bin`) y los botones aprendidos (`ir<marca>_<botón>.bin`, y los `remote0.bin` … `remote7.bin` de la versión de 8 botones) | Identidad (dorsal y `K_dev` en NVS), slots |
 
 - **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
   LEDs parpadeando en rojo (`Error` en bucle) y A = "Mantén: borrar". Solo
@@ -923,7 +923,7 @@ Al cerrar el evento, el badge congela sus estadísticas en `campeon.bin`
 mostrarlas: la copa y "Campeón" arriba, el nickname, y al pie Álbum (huecos
 llenos / 400), Especiales (de logro, sin las de reto), Retos (etapas de N3
 superadas), Penales (ganados de jugados) y Atajadas (récord en una tanda); la
-selección y el dorsal, como siempre. Como es la raíz, es lo que queda en la
+villa y el dorsal, como siempre. Como es la raíz, es lo que queda en la
 e-paper al dormir (deep sleep) o al apagar con SW1.
 
 | Disparo | Cuándo |
@@ -1024,6 +1024,12 @@ Todas las funciones son opcionales.
   A = "OK" y B = "Atrás" y se cierran con A **al soltarla**: una A que venía
   sostenida de la pantalla de abajo no los cierra, y su pulsación larga no
   llega a esa pantalla (en el teclado borraría todo).
+- **Avisos en cola:** esos avisos y la invitación a personalizar la estampa
+  se abren con `app_manager::notify()` en lugar de `push()`: si arriba ya hay
+  otro aviso, el nuevo espera (`cfg::ui::NOTICE_QUEUE` = 4) y sale al
+  cerrarse aquel, en el orden en que llegaron ("Estampa recibida" y después
+  "¡Estampa especial!" del primer intercambio). Un aviso que ya está arriba o
+  esperando no se repite; regresar al gafete descarta los que esperan.
 - **Reposo:** tras `cfg::ui::IDLE_ROOT_MS` (60 s) sin botones se regresa a la
   raíz, el gafete, para que la e-paper se quede con él si se apaga con SW1.
   El tiempo cuenta desde el último botón o desde la última app abierta: una
@@ -1051,7 +1057,7 @@ Todas las funciones son opcionales.
   (20) parciales limpia los fantasmas. Si no hay panel, la UI sigue sin
   pantalla (botones y LEDs).
 - **Gafete** (`apps/home`, la raíz): pantalla completa sin barra de estado
-  (no muestra nada que caduque, como la hora). Franja negra con la selección
+  (no muestra nada que caduque, como la hora). Franja negra con la villa
   (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
   (`theme::fitFont`, de 32 a 16 px; en dos renglones si así cabe una mayor) y
   al pie la posición, "A: menú" (siempre) y el dorsal. Todo sale del área (probado en la PC también
@@ -1060,18 +1066,18 @@ Todas las funciones son opcionales.
   `app_manager::isHeld()` dice qué botones están presionados. El D-pad abre
   las luces de N1 (ver [N1](#n1-luces-srcappslights-f92)).
 - **Álbum** (`apps/album`, "Álbum" en el menú):
-  - *Portada:* "Álbum x/400" y una lista con Todas, cada selección con cuántas
-    tengo, "Sin selección" (solo si hay), Especiales y al final "Código QR"
+  - *Portada:* "Álbum x/400" y una lista con Todas, cada villa con cuántas
+    tengo, "Sin villa" (solo si hay), Especiales y al final "Código QR"
     (arriba desde la primera fila da la vuelta hasta ella).
   - *Página:* cuadrícula a pantalla completa con el título "<sección>
     página/total". En Todas hay un hueco por dorsal: los vacíos llevan su
     número chico con borde punteado; los llenos, el número con borde completo
     (en huecos grandes, también el nickname); el mío dice "Tú". En una
-    selección o en Especiales solo están las que tengo. Las flechas avanzan
+    villa o en Especiales solo están las que tengo. Las flechas avanzan
     (izquierda/derecha en orden, arriba/abajo por renglón) y siguen en la
     página de al lado; izquierda/derecha sostenidas pasan una página. A
     ("Ver", solo sobre un hueco lleno) abre la estampa; B = "Atrás".
-  - *Estampa:* número y selección en el título, el nickname con
+  - *Estampa:* número y villa en el título, el nickname con
     `theme::drawBigText`, la posición con la rareza y las estadísticas en el
     formato más grande en el que caben con dos cifras. Izquierda/derecha: la
     anterior/siguiente que tengo; B = "Atrás".
@@ -1085,7 +1091,7 @@ Todas las funciones son opcionales.
     estampa o cambia mi dorsal con la pantalla abierta): ~43 ms en DevKit,
     no en cada cuadro.
 - **Mi Estampa** (`apps/card`, "Mi Estampa" en el menú):
-  - *Vista:* título "#dorsal · selección", la cara de la estampa
+  - *Vista:* título "#dorsal · villa", la cara de la estampa
     (`ui/card_face`, la misma del detalle del álbum) con el avatar de `AVTR` a
     la izquierda del nickname (1:1 si cabe, si no reducido; cede espacio para
     que el nickname quepa al menos con `theme::FONT`). A = Editar. El avatar
@@ -1106,7 +1112,7 @@ Todas las funciones son opcionales.
     intercambio al soltarla y B sostenido regresa al gafete. Las pulsaciones
     largas del A+B que lo abrió no lo cierran. La bandera vive en RTC (`RTC_DATA_ATTR`): sobrevive al deep
     sleep y se borra al apagar con SW1.
-  - *Editar:* Nickname, Selección, Posición, Estadísticas y "Desde el
+  - *Editar:* Nickname, Villa, Posición, Estadísticas y "Desde el
     teléfono" (abre `apps/wifi_setup`, abajo). En todas, B regresa sin
     guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error); en el
     teclado, también un renglón sobre las teclas con el motivo.
@@ -1123,7 +1129,7 @@ Todas las funciones son opcionales.
     con el texto vacío se rechaza con "Escribe tu nickname". El motivo lo da
     quien abrió el teclado (`save()` devuelve el texto o `nullptr`) y se
     borra con el siguiente botón.
-  - *Selección / Posición:* el catálogo y "Ninguna"; `*` marca la actual y A
+  - *Villa / Posición:* el catálogo y "Ninguna"; `*` marca la actual y A
     guarda (`setTeam()` / `setPosition()`).
   - *Estadísticas:* ATK, DEF, HAX y SUE con su barra y "Puntos libres" en el
     título. Arriba/abajo eligen; izquierda/derecha -/+1 y sostenidas -/+10.
@@ -1331,10 +1337,10 @@ Capas, de abajo arriba:
   con un lector aparte y falla si el `.cpp` no está al día. Los marcados
   VERIFICAR en el script no se han probado con una TV.
 - **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
-  Activar/Desactivar puerto · TV-Gone · Control remoto), "Buscando…" con el radar de LEDs, "Puerto IR
-  activo" (10 min, sigue en segundo plano con "IR" en la barra; en Recibir,
+  Activar/Apagar recepción · TV-Gone · Control remoto), "Buscando…" con el radar de LEDs, "Recepción
+  activa" (10 min, sigue en segundo plano con "IR" en la barra; en Recibir,
   A = "Desactivar"/"Activar" y la pantalla se queda) y "Estampa recibida"
-  con el sobre, el nickname y la selección, más el gol en los LEDs.
+  con el sobre, el nickname y la villa, más el gol en los LEDs.
   El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`
   ("Álbum lleno" o "No se guardó" si no se pegó).
   Desde el gafete, A+B inicia la búsqueda.
@@ -1361,9 +1367,9 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
 
   | Pantalla | Qué hace |
   |---|---|
-  | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir: "Escribe un nombre" o "Ya existe o no hay lugar" sobre las teclas) y entra a la marca nueva. A abre la marca; A sostenido sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
-  | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B ("Atrás") regresa a las marcas |
-  | Aprender | "Apunta el control al badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido <botón>: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
+  | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir: "Escribe un nombre" o "Ya existe o no hay lugar" sobre las teclas) y entra a la marca nueva. A abre la marca; Mantener A sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
+  | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con "Guardado" o "Vacío". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); mantener A lo aprende de nuevo; B ("Atrás") regresa a las marcas |
+  | Aprender | "Apunta el control al badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido: <botón>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
 
   **Archivos** (`services/ir_remote`): cada botón en `ir<marca>_<botón>.bin`
   (los tiempos tal cual, versión 1 como los `remote<n>.bin` de antes), así que
@@ -1420,15 +1426,16 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   | Vista | Qué hace |
   |---|---|
   | Reloj | Hora en grande y fecha; se redibuja cada minuto. Se fija con `TIME` (`tools/badge_usb.py time`); hasta entonces dice cómo |
-  | Marco | Un slot a pantalla completa (`frame::show()`/`frame::draw()`); ↑/↓ pasan a la imagen anterior/siguiente que exista. `UPLD`/`SHOW`/`CLR` con el escritorio abierto caen aquí, no en `apps/frame` |
+  | Marco | Un slot a pantalla completa (`frame::show()`/`frame::draw()`); ↑/↓ pasan a la imagen anterior/siguiente que exista. Al entrar, "Luz"/"Salir" tapan el pie de la imagen hasta el siguiente botón (que también hace lo suyo). `UPLD`/`SHOW`/`CLR` con el escritorio abierto caen aquí, no en `apps/frame` |
   | Temporizador | `cfg::desk::TIMER_MIN` = 25 min (↑/↓ de 1 a `TIMER_MAX_MIN`), A inicia o para; los LEDs bajan como medidor y al terminar, "¡Tiempo!" (desde cualquier vista) con la ola hasta un botón: A = "OK" la calla y B = "Salir" sale |
   | Tokens de IA | Una página por nombre de `TOKENS` (solo RAM, `usb_protocol::tokenPages()`/`tokens(i)`), en orden de llegada; ↑/↓ las recorren (dan la vuelta) con un parcial y "Nombre (i/N)" arriba. De la página: el total de hoy en grande (`488k`, `1.2M`, hacia abajo) con "hoy, act. HH:MM", y entrada, salida, caché de lectura y de escritura y 7 días. Sin datos todavía: "Sin datos / Conecta la PC / ai_tokens.py" (también tras un reset). "Sin actualizar desde HH:MM" si pasan `cfg::desk::TOKENS_STALE_MIN` = 10 min del reloj del badge; solo con el reloj fijado (sin `TIME` no se puede saber si los datos son viejos y no se avisa). Lo primero se dibuja ya; después, un parcial como mucho cada `TOKENS_REDRAW_MS` = 60 s y solo si cambió algún número. Con meta, USB y el temporizador parado, los LEDs son el medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y apaga; sin meta, apagados. Al cambiar a otra vista vuelve la luz ambiental |
 
   A en el reloj o el marco cicla la luz ambiental: apagada, cálida, blanca,
   ola. `LED <rrggbb>` deja que un script de la PC use los LEDs de notificador
-  (`tools/badge_usb.py led ff0000`). Con USB la app no regresa al gafete
-  (`app_manager::holdOpen()`); con pilas se comporta como cualquier app (al
-  minuto vuelve al gafete y cancela el temporizador). El reloj es la hora del
+  (`tools/badge_usb.py led ff0000`). Con USB o con el temporizador en marcha
+  la app no regresa al gafete (`app_manager::holdOpen()`; con pilas el
+  medidor de LEDs no deja dormir mientras corre); si no, al minuto vuelve al
+  gafete. El reloj es la hora del
   sistema: sigue en light/deep sleep y tras un reset, no tras quitar la
   energía; la barra de estado usa el mismo. `services/power` mide el sueño con
   `esp_rtc_get_time_us()`, que no salta al fijar la hora. Logs `[desk] vista
