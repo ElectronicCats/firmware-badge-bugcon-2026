@@ -80,6 +80,14 @@ bool open(const char *name);
 /** Abre una app que no está en la tabla (p. ej. un diálogo de otra app). */
 bool push(const App &app);
 
+/**
+ * Abre un aviso (resultado IR, estampa especial, invitación): si arriba ya
+ * hay otro aviso, este espera a que se cierre, así salen de uno en uno y en
+ * el orden en que llegaron. Un aviso que ya está arriba o esperando no se
+ * repite. false si no cabe. Regresar a la raíz descarta los que esperan.
+ */
+bool notify(const App &app);
+
 /** Cierra la app de arriba (la raíz no se cierra). */
 void pop();
 

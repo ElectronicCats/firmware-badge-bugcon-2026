@@ -67,6 +67,11 @@ int8_t battery = -1;
 bool irActive = false;
 int32_t shownMinute = -1; // Minuto dibujado; -1 = "--:--"
 
+// Avisos de notify(): el que está en la pila y los que esperan, en orden.
+const App *noticeShown = nullptr;
+const App *noticeQueue[cfg::ui::NOTICE_QUEUE] = {};
+size_t noticeCount = 0;
+
 Stats counters = {};
 
 // Ms con cada app de la tabla arriba, desde el encendido o un reset (la
@@ -236,6 +241,32 @@ bool push(const App &app) {
   return true;
 }
 
+bool notify(const App &app) {
+  if (noticeShown == nullptr || top() != noticeShown) {
+    if (!push(app)) {
+      return false;
+    }
+    noticeShown = &app;
+    return true;
+  }
+  if (&app == noticeShown) {
+    return true; // Ya está arriba (la app redibuja lo nuevo)
+  }
+  for (size_t i = 0; i < noticeCount; ++i) {
+    if (noticeQueue[i] == &app) {
+      return true;
+    }
+  }
+  if (noticeCount >= cfg::ui::NOTICE_QUEUE) {
+    LOG_W(TAG, "cola de avisos llena: no se abre '%s'", app.name);
+    return false;
+  }
+  noticeQueue[noticeCount++] = &app;
+  LOG_D(TAG, "aviso %s en espera (%u)", app.name,
+        static_cast<unsigned>(noticeCount));
+  return true;
+}
+
 void pop() {
   if (stackDepth <= 1) {
     return;
@@ -246,9 +277,19 @@ void pop() {
     app.onExit();
   }
   dirty = true;
+  if (&app == noticeShown) { // Sigue el siguiente aviso, si hay
+    noticeShown = nullptr;
+    if (noticeCount > 0) {
+      const App &next = *noticeQueue[0];
+      --noticeCount;
+      memmove(noticeQueue, noticeQueue + 1, noticeCount * sizeof(*noticeQueue));
+      notify(next);
+    }
+  }
 }
 
 void popToRoot() {
+  noticeCount = 0;
   while (stackDepth > 1) {
     pop();
   }

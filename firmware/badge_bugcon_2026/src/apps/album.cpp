@@ -439,36 +439,55 @@ void drawQr(gfx::Framebuffer &fb, const Area &area) {
 
 // --- Aviso de estampa especial
 // ----------------------------------------- Aparece sobre cualquier pantalla,
-// con el gol en los LEDs. Si llegan varias seguidas (p. ej. dos hitos), el
-// aviso muestra la última; las demás ya están en Especiales.
-uint8_t noticeType = card::SPECIAL;
-uint16_t noticeNumber = 0;
+// con el gol en los LEDs (tras el aviso que ya esté arriba: notify()). Si
+// llegan varias seguidas (p. ej. dos hitos), salen de una en una en orden;
+// si se juntan más de NOTICE_MAX, las nuevas solo quedan en Especiales.
+constexpr uint8_t NOTICE_MAX = 4;
+struct Notice {
+  uint8_t type;
+  uint16_t number;
+};
+Notice notices[NOTICE_MAX] = {};
+uint8_t noticeCount = 0; // notices[0] es la que se ve
 // A se presionó con el aviso arriba (no venía sostenida de la pantalla de
 // abajo).
 bool noticeA = false;
 
 void drawNotice(gfx::Framebuffer &fb, const Area &area) {
-  const album::Entry *entry = album::find(noticeType, noticeNumber);
+  const Notice &n = notices[0];
+  const album::Entry *entry = album::find(n.type, n.number);
   Area body = theme::drawTitle(
       fb, area,
-      noticeType == card::CHALLENGE ? "¡Reto superado!" : "¡Estampa especial!");
+      n.type == card::CHALLENGE ? "¡Reto superado!" : "¡Estampa especial!");
   body = theme::drawSoftkeys(fb, body, "OK", "Atrás");
   if (entry != nullptr) {
     card_face::draw(fb, body, entry->card);
   }
 }
 
+// Cierra la de enfrente; si quedan, sigue la siguiente en la misma pantalla.
 void closeNotice() {
-  app_manager::pop();
   const specials::Def &debut = specials::def(specials::Id::Debut);
-  if (noticeType == debut.type && noticeNumber == debut.number) {
+  const bool wasDebut =
+      notices[0].type == debut.type && notices[0].number == debut.number;
+  if (noticeCount > 1) {
+    --noticeCount;
+    memmove(notices, notices + 1, noticeCount * sizeof(*notices));
+    app_manager::invalidate();
+  } else {
+    app_manager::pop(); // onNoticeExit vacía la cola
+  }
+  if (wasDebut) {
     card_app::invite();
   }
 }
 
-// A (al soltarla) o B cierran. Tras Debut (el primer botón) sigue la
-// invitación a personalizar la estampa; B sostenido la salta (regresa al
-// gafete). A sostenida no llega a la pantalla de abajo: sobre el teclado
+// También al regresar a la raíz (B sostenido, 60 s sin botones).
+void onNoticeExit() { noticeCount = 0; }
+
+// A (al soltarla) o B cierran la de enfrente. Tras Debut (el primer botón)
+// sigue la invitación a personalizar la estampa; B sostenido la salta (regresa
+// al gafete). A sostenida no llega a la pantalla de abajo: sobre el teclado
 // borraría todo el texto.
 bool onNoticeEvent(const Event &event) {
   const bool isA = event.source == static_cast<uint8_t>(Id::A);
@@ -489,19 +508,26 @@ bool onNoticeEvent(const Event &event) {
   return true;
 }
 
-const app_manager::App NOTICE = {"special",     false,      nullptr, nullptr,
-                                 onNoticeEvent, drawNotice, nullptr};
+const app_manager::App NOTICE = {"special",    false,         nullptr,
+                                 onNoticeExit, onNoticeEvent, drawNotice,
+                                 nullptr};
 
 void onSpecialAwarded(const Event &event, void *) {
-  noticeType = event.source;
-  noticeNumber = event.value;
   if (app_manager::paused()) {
     return; // La consola está probando; sin LEDs ni pantallas
   }
   led_fx::play(led_fx::Effect::Goal);
+  if (noticeCount >= NOTICE_MAX) {
+    return; // Ya está en Especiales
+  }
+  notices[noticeCount++] = {static_cast<uint8_t>(event.source),
+                            static_cast<uint16_t>(event.value)};
   if (app_manager::at(app_manager::depth() - 1) != &NOTICE) {
     noticeA = false;
-    app_manager::push(NOTICE);
+  }
+  // Siempre: si la cola de avisos se descartó (regreso a la raíz), lo reabre.
+  if (!app_manager::notify(NOTICE)) {
+    noticeCount = 0; // Sin lugar: ya están en Especiales
   }
   app_manager::invalidate();
 }

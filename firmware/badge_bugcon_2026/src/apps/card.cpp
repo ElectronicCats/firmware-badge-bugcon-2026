@@ -458,7 +458,7 @@ const app_manager::App APP = {"card",      false,    onViewEnter, nullptr,
 
 void invite() {
   if (card::defaultNickname()) {
-    app_manager::push(INVITE);
+    app_manager::notify(INVITE); // Tras los avisos que esperan
   }
 }
 

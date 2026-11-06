@@ -293,7 +293,7 @@ void onLinkChanged(const Event &event, void *) {
     }
     if (shown != &RESULT) {
       resultA = false;
-      app_manager::push(RESULT);
+      app_manager::notify(RESULT); // Tras un aviso que ya esté arriba
     }
   } else if (result != Result::None && result != Result::Cancelled &&
              shown == &SEND) {
