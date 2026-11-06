@@ -160,11 +160,12 @@ bool onEvent(const Event &event) {
     break;
   case Phase::Ready:
   case Phase::Done:
-    if (isPress(event, Id::Left) || isPress(event, Id::Right)) {
+    // La región solo se ve (y se cambia) en Ready.
+    if (phase == Phase::Ready &&
+        (isPress(event, Id::Left) || isPress(event, Id::Right))) {
       const uint8_t step = isPress(event, Id::Left) ? REGION_COUNT - 1 : 1;
       saved.region = (saved.region + step) % REGION_COUNT;
       save();
-      phase = Phase::Ready;
     } else if (isPress(event, Id::A)) {
       start();
     } else {
