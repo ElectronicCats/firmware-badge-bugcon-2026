@@ -1,6 +1,7 @@
 /**
  * @file wifi_setup.cpp
- * @brief Pantalla de la sesión Wi-Fi: QR, datos de la red y tiempo restante.
+ * @brief Pantalla de la sesión Wi-Fi: QR, datos de la red, tiempo restante y
+ *        la dirección de la página.
  */
 #include "wifi_setup.h"
 
@@ -97,27 +98,36 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
                                        "¡Guardada!"};
   Area body = theme::drawTitle(fb, area, TITLES[now]);
   const gfx::Font &font = theme::FONT;
-  // Teclas solo si quedan el QR a 1 px y los 4 renglones de texto.
+  // Teclas solo si quedan el QR a 1 px, los 3 renglones de texto y la ayuda.
   const int16_t needed =
-      max<int16_t>(qrCode.size + 2 * gfx::qr::QUIET_ZONE, 4 * font.lineHeight);
+      max<int16_t>(qrCode.size + 2 * gfx::qr::QUIET_ZONE, 3 * font.lineHeight) +
+      font.lineHeight;
   if (body.h - cfg::ui::BAR_HEIGHT >= needed) {
     body = theme::drawSoftkeys(fb, body, nullptr, "Cancelar");
   }
 
+  // Ayuda al pie para quien ya se unió y el teléfono no abrió la página.
+  body.h -= font.lineHeight;
+  if (now == JOINED) {
+    char help[40];
+    snprintf(help, sizeof(help), "Abre %s en el navegador", cfg::wifi::ADDRESS);
+    theme::drawCentered(fb, body, body.y + body.h, help);
+  }
+
   // Datos de la red a la derecha, por si la cámara no lee el QR.
-  char time[8] = "";
+  char time[16] = "";
   if (now != SAVED) {
     const unsigned long s = shownSeconds();
-    snprintf(time, sizeof(time), "%lu:%02lu", s / 60, s % 60);
+    snprintf(time, sizeof(time), "Quedan %lu:%02lu", s / 60, s % 60);
   }
   const char *const lines[] = {wifi_config::ssid(), wifi_config::password(),
-                               cfg::wifi::ADDRESS, time};
+                               time};
   int16_t textW = 0;
   for (const char *line : lines) {
     textW = max(textW, gfx::Framebuffer::textWidth(line, font));
   }
   const int16_t textX = body.x + body.w - textW - 1;
-  int16_t y = body.y + (body.h - 4 * font.lineHeight) / 2;
+  int16_t y = body.y + (body.h - 3 * font.lineHeight) / 2;
   for (const char *line : lines) {
     fb.drawText(textX, y, line, font, Color::Black);
     y += font.lineHeight;

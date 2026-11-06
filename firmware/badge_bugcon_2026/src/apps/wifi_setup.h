@@ -13,9 +13,11 @@
  *    (`WIFI:T:WPA;S:<ssid>;P:<contraseña>;;`, lo leen las cámaras de Android
  *    e iOS); con el teléfono unido, el de la página (`http://4.3.2.1/`), de
  *    respaldo: con el portal cautivo el teléfono la abre solo.
- *  - A la derecha, en texto: SSID, contraseña, IP y el tiempo restante (en
- *    pasos de cfg::wifi::COUNTDOWN_STEP_MS para no refrescar la e-paper cada
+ *  - A la derecha, en texto: SSID, contraseña y "Quedan m:ss" (en pasos de
+ *    cfg::wifi::COUNTDOWN_STEP_MS para no refrescar la e-paper cada
  *    segundo).
+ *  - Al pie, con el teléfono unido: "Abre 4.3.2.1 en el navegador", para el
+ *    teléfono que no abre la página solo.
  *
  * Al terminar la sesión: si se guardó, regresa al gafete (ya redibujado por
  * CardChanged); si se agotó el tiempo, a la pantalla anterior. Mientras el AP
