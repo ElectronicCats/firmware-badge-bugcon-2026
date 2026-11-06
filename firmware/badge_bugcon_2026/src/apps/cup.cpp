@@ -328,6 +328,24 @@ void beginIrSession() {
   ir_link::cupBegin(identity::badgeNo(), irMySquad, irMyNames);
 }
 
+// Idle tras un error (no encontrado, conexión perdida): A = "Reintentar".
+bool irFailed(const cup_link::Session &link) {
+  return link.state() == cup_link::State::Idle &&
+         link.result() != cup_link::Result::None &&
+         link.result() != cup_link::Result::Ok;
+}
+
+// Buscar o Esperar según irChoice (menú o Reintentar).
+void startIrConnect() {
+  beginIrSession();
+  if (irChoice == 0) {
+    ir_link::cupSearch();
+  } else {
+    ir_link::cupSetListening(true);
+  }
+  enter(Phase::IrConnect);
+}
+
 void startIrMatch() {
   cup_link::Session &link = ir_link::cupSession();
   led_fx::stop(); // El radar de la búsqueda
@@ -583,13 +601,7 @@ bool onEvent(const Event &event) {
       return true;
     }
     if (id == Id::A) {
-      beginIrSession();
-      if (irChoice == 0) {
-        ir_link::cupSearch();
-      } else {
-        ir_link::cupSetListening(true);
-      }
-      enter(Phase::IrConnect);
+      startIrConnect();
       return true;
     }
     if (id == Id::B) {
@@ -602,6 +614,8 @@ bool onEvent(const Event &event) {
       ir_link::cupCancel();
       ir_link::cupSetListening(false);
       enter(Phase::Squad);
+    } else if (id == Id::A && irFailed(ir_link::cupSession())) {
+      startIrConnect(); // Reintentar con la misma opción (Buscar/Esperar)
     }
     return true; // Ignora los demás botones mientras busca o intercambia
   case Phase::Pick:
@@ -1063,28 +1077,46 @@ void drawTutorial(gfx::Framebuffer &fb, const Area &area) {
                       lesson > 0 ? "Izq: atrás · Der: sigue" : "Der: sigue");
 }
 
-const char *irStatusLine(cup_link::State state, cup_link::Result result) {
+// Qué pasa y, abajo, qué hacer: el rival elige la otra opción del menú.
+void irStatusLines(cup_link::State state, cup_link::Result result,
+                   const char *&line1, const char *&line2) {
+  const char *other = irChoice == 0 ? "Que tu rival elija Esperar"
+                                    : "Que tu rival elija Buscar";
+  line2 = "";
   switch (state) {
   case cup_link::State::Searching:
-    return "Buscando...";
+    line1 = "Buscando...";
+    line2 = other;
+    return;
   case cup_link::State::Listening:
-    return "Esperando...";
+    line1 = "Esperando...";
+    line2 = other;
+    return;
   case cup_link::State::Exchanging:
-    return "Intercambiando plantillas...";
+    line1 = "Intercambiando plantillas...";
+    return;
   default:
     break;
   }
   switch (result) {
   case cup_link::Result::NotFound:
-    return "No se encontró otro badge";
+    line1 = "No se encontró otro badge";
+    line2 = other;
+    return;
   case cup_link::Result::Timeout:
-    return "Se perdió la conexión";
+    line1 = "Se perdió la conexión";
+    line2 = "Acércalos y reintenta";
+    return;
   case cup_link::Result::Rejected:
-    return "Datos del rival no válidos";
+    line1 = "Datos del rival no válidos";
+    line2 = "Acércalos y reintenta";
+    return;
   case cup_link::Result::Cancelled:
-    return "Cancelado";
+    line1 = "Cancelado";
+    return;
   default:
-    return "";
+    line1 = "";
+    return;
   }
 }
 
@@ -1098,18 +1130,23 @@ void drawIrMenu(gfx::Framebuffer &fb, const Area &area) {
     fb.drawText(body.x + 2, y, OPTIONS[i], theme::FONT,
                 listRow(fb, body, y, i == irChoice));
   }
-  theme::drawCentered(fb, body, y + row, "Uno busca y el otro");
-  theme::drawCentered(fb, body, y + 2 * row, "espera, frente a frente");
+  theme::drawCentered(fb, body, y + row, "Uno elige Buscar y el otro");
+  theme::drawCentered(fb, body, y + 2 * row, "Esperar. Acerquen los badges.");
 }
 
 void drawIrConnect(gfx::Framebuffer &fb, const Area &area) {
   const cup_link::Session &link = ir_link::cupSession();
   Area body = theme::drawTitle(fb, area, "Copa con otro badge");
   body = theme::drawSoftkeys(
-      fb, body, nullptr,
+      fb, body, irFailed(link) ? "Reintentar" : nullptr,
       link.state() == cup_link::State::Idle ? "Atrás" : "Cancelar");
-  const int16_t y = body.y + (body.h - theme::FONT.lineHeight) / 2;
-  theme::drawCentered(fb, body, y, irStatusLine(link.state(), link.result()));
+  const char *line1;
+  const char *line2;
+  irStatusLines(link.state(), link.result(), line1, line2);
+  const int16_t row = theme::FONT.lineHeight;
+  const int16_t y = body.y + (body.h - 2 * row) / 2;
+  theme::drawCentered(fb, body, y, line1);
+  theme::drawCentered(fb, body, y + row, line2);
 }
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
