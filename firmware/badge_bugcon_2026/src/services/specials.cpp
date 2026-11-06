@@ -20,7 +20,8 @@ constexpr const char *TAG = "specials";
 
 // PROVISIONAL hasta confirmar el catálogo: nombres y textos se pueden cambiar
 // (las ya pegadas se quedan como llegaron); tipo y número, no. En el orden de
-// Id. web/album muestra el nombre y el texto de la estampa.
+// Id. El texto dice cómo se gana (sale en el aviso, en el detalle del álbum y
+// en web/album), sin jerga: ≤ card::HANDLE_BYTES.
 const Def DEFS[] = {
     {card::SPECIAL, 1, card::COMMON, "Debut", "Primer botón", nullptr},
     {card::SPECIAL, 2, card::COMMON, "Primer pase", "Primer intercambio",
@@ -33,16 +34,16 @@ const Def DEFS[] = {
      [] { return album::collected() >= 100; }},
     {card::SPECIAL, 10, card::GOLD, "Guante de Oro", "Récord en penales",
      nullptr},
-    {card::SPECIAL, 20, card::SILVER, "Código Konami", "Secreto del D-pad",
+    {card::SPECIAL, 20, card::SILVER, "Código Konami", "Secreto con flechas",
      nullptr},
-    {card::SPECIAL, 21, card::SILVER, "Consola oculta", "Comando secreto",
+    {card::SPECIAL, 21, card::SILVER, "Consola oculta", "Comando de consola",
      nullptr},
     {card::SPECIAL, 22, card::SILVER, "Mensaje Morse", "Badge de cabeza",
      nullptr},
-    {card::CHALLENGE, 1, card::GOLD, "La Previa", "Reto N3, etapa 1", nullptr},
-    {card::CHALLENGE, 2, card::GOLD, "El Vestidor", "Reto N3, etapa 2",
+    {card::CHALLENGE, 1, card::GOLD, "La Previa", "Etapa 1 de Retos", nullptr},
+    {card::CHALLENGE, 2, card::GOLD, "El Vestidor", "Etapa 2 de Retos",
      nullptr},
-    {card::CHALLENGE, 3, card::GOLD, "Tanda final", "Reto N3, etapa 3",
+    {card::CHALLENGE, 3, card::GOLD, "Tanda final", "Etapa 3 de Retos",
      nullptr},
 };
 static_assert(sizeof(DEFS) / sizeof(DEFS[0]) == static_cast<size_t>(Id::Count),
