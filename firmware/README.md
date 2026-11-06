@@ -875,9 +875,9 @@ provisionado).
 |---|---|
 | "Pon el badge sobre la mesa" | Con \|z\| ≥ `FLAT_MG` (850 mg) durante `FLAT_MS` (1 s) toma el cero de la inclinación (promedio de ese segundo) y empieza en modo mesa. A = modo botones (en el cordón, sin sensor) |
 | Partido | Un tick por cuadro de la e-paper (`app_manager::idle()`, al menos `TICK_MS` = 800 ms). Inclinar (eje `TILT_AXIS`, signo `TILT_SIGN`) da el shift −2…+2 con `futbolito::tiltShift()`: ±1 a `TILT_DEADBAND_MG` (80), ±2 a + `TILT_STEP_MG` (120), se suelta `TILT_HYST_MG` (30) abajo; se toma al empezar cada tick e ignora `TAP_BLANK_MS` (150 ms) tras un golpe. Golpe (click del acelerómetro) o A = patada en el tick siguiente. En modo botones Izq/Der mueven las barras un paso |
-| Pausa | Sin plano durante `LIFT_MS` (500 ms), solo en modo mesa: suelta `power::Hold::Game` y apaga los LEDs; de vuelta en la mesa 1 s, sigue con un cero nuevo (o A, con botones) |
+| Pausa | Levantado (\|z\| < `LIFT_MG`, 580 mg ≈ 55°; inclinar fuerte para jugar no basta) durante `LIFT_MS` (500 ms), solo en modo mesa: suelta `power::Hold::Game` y apaga los LEDs; de vuelta en la mesa 1 s, sigue con un cero nuevo (o A, con botones) |
 | Final | Ganaste/perdiste/empate, marcador, duración y golpes. A = "Otra" (vuelve a "Pon el badge sobre la mesa") |
-| Tutorial | Sale solo mientras no exista `futbolito.bin` (se crea al terminarlo o saltarlo; "Borrar datos" lo borra) y con Arriba en "Pon el badge sobre la mesa". 5 pantallas de reglas y 3 retos sobre la cancha con la CPU quieta: atrapar el balón 3 veces (Izq/Der), cruzar el tiro para vencer al portero que tapa el centro (A o golpe) y atajar un tiro que puede rebotar en la banda. B lo salta, Izq regresa en las pantallas de texto, A repite un reto fallido (con la pista en el título). Logs `tutorial`, `reto <n> balon=`, `reto <n> bien\|mal`, `tutorial terminado\|saltado en <n> de 8` |
+| Tutorial | Sale solo mientras no exista `futbolito.bin` (se crea al terminarlo o saltarlo; "Borrar datos" lo borra) y con Arriba en "Pon el badge sobre la mesa". 5 pantallas de reglas y 3 retos sobre la cancha con la CPU quieta: atrapar el balón 3 veces (Izq/Der; con el badge plano en la mesa 1 s, la inclinación como en el partido y Izq/Der ya no, hasta levantarlo como en la pausa), cruzar el tiro para vencer al portero que tapa el centro (A o golpe) y atajar un tiro que puede rebotar en la banda. B lo salta, Izq regresa en las pantallas de texto, A repite un reto fallido (con la pista en el título). Logs `tutorial`, `reto <n> balon=`, `reto en la mesa cero=`, `reto con botones`, `reto <n> bien\|mal`, `tutorial terminado\|saltado en <n> de 8` |
 
 - **Dibujo:** columnas de 40 px y filas de 24 px; porterías punteadas, tus
   muñecos en negro y los de la CPU en blanco (`SPRITE_DOLL`/`_CPU`,
@@ -888,7 +888,8 @@ provisionado).
   parciales.
 - **LEDs:** `Rods` sigue a la inclinación cada `POLL_MS` (20 ms), `Goal` o
   `Error` en cada gol y al final. El LED 0 es el de la izquierda
-  (**VERIFICAR** en la PCB, como el eje y los umbrales).
+  (**VERIFICAR** en la PCB, como los umbrales). El eje es Y con signo −1: en la
+  PCB acostada, bajar el borde derecho baja Y y las barras van a la derecha.
 - **Energía:** el acelerómetro va en modo juego (100 Hz + click) mientras la
   app está abierta; `onExit` lo regresa a 10 Hz con INT1 (B, `IDLE_ROOT_MS`).
   `Hold::Game` y `holdOpen()` solo mientras se juega sin pausa: en la pausa,
@@ -899,7 +900,7 @@ provisionado).
   golpes= semilla=` y `abandonado`. Con la semilla y las entradas se repite
   el partido en la PC tick por tick.
 - **Prueba sin sensor:** `acc sim 0 0 1000` es la mesa (empieza al segundo),
-  `acc sim 260 0 1000` inclina a +2, `acc sim 0 0 300` lo levanta y
+  `acc sim 0 -260 1000` inclina a +2, `acc sim 0 0 300` lo levanta y
   `acc tap` es un golpe. `acc sim` responde `t=<millis>` para medir cuánto
   tardan los LEDs en seguirla.
 
