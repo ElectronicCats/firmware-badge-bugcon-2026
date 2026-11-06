@@ -185,7 +185,7 @@ void onReceiveEnter() {
 void drawReceive(gfx::Framebuffer &fb, const Area &area) {
   const bool active = ir_link::portActive();
   const Area body =
-      theme::drawSoftkeys(fb, area, active ? "Apagar" : "Activar", "Atrás");
+      theme::drawSoftkeys(fb, area, active ? "Desactivar" : "Activar", "Atrás");
   if (ir_link::state() == State::Exchanging) {
     drawLines(fb, body, "Intercambiando...", "No muevas el badge");
   } else if (active) {
@@ -195,16 +195,13 @@ void drawReceive(gfx::Framebuffer &fb, const Area &area) {
   }
 }
 
+// A apaga o enciende el puerto y se queda aquí; B regresa.
 bool onReceiveEvent(const Event &event) {
   if (!isPress(event, Id::A)) {
     return false;
   }
-  if (ir_link::portActive()) {
-    ir_link::setPort(false);
-    app_manager::pop();
-  } else {
-    ir_link::setPort(true);
-  }
+  ir_link::setPort(!ir_link::portActive());
+  app_manager::invalidate();
   return true;
 }
 
@@ -215,7 +212,7 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
   memcpy(nick, theirs.nickname, card::NICK_BYTES);
   nick[card::NICK_BYTES] = '\0';
 
-  const Area body = theme::drawSoftkeys(fb, area, nullptr, "OK");
+  const Area body = theme::drawSoftkeys(fb, area, "OK", "Atrás");
   const gfx::Font &font = theme::FONT;
   // services/album la guardó antes (se suscribe primero a IrLinkChanged).
   char title[24] = "Estampa recibida";
@@ -251,8 +248,28 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
                       Color::Black, big);
 }
 
-const app_manager::App RESULT = {"irresult", true,       nullptr, nullptr,
-                                 nullptr,    drawResult, nullptr};
+// A se presionó con el resultado arriba (no venía sostenida de abajo).
+bool resultA = false;
+
+// A (al soltarla) o B cierran. A sostenida no llega a la pantalla de abajo
+// (en el Control remoto, aprender o borrar).
+bool onResultEvent(const Event &event) {
+  const bool isA = event.source == static_cast<uint8_t>(Id::A);
+  if (isPress(event, Id::A)) {
+    resultA = true;
+  } else if (event.type == EventType::ButtonReleased && isA) {
+    if (resultA) {
+      resultA = false;
+      app_manager::pop();
+    }
+  } else if (!(event.type == EventType::ButtonLongPress && isA)) {
+    return false; // B: atrás
+  }
+  return true;
+}
+
+const app_manager::App RESULT = {"irresult",    true,       nullptr, nullptr,
+                                 onResultEvent, drawResult, nullptr};
 
 // --- Eventos del enlace ------------------------------------------------------
 void onLinkChanged(const Event &event, void *) {
@@ -275,6 +292,7 @@ void onLinkChanged(const Event &event, void *) {
       app_manager::pop();
     }
     if (shown != &RESULT) {
+      resultA = false;
       app_manager::push(RESULT);
     }
   } else if (result != Result::None && result != Result::Cancelled &&
