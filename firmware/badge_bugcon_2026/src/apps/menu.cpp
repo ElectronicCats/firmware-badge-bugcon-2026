@@ -75,8 +75,9 @@ const app_manager::App PENDING = {"pendiente",    true,        nullptr, nullptr,
 // celdas son a lo más cuadradas y los iconos crecen ×2, ×3... si caben, así
 // que en un panel más grande la cuadrícula se ve igual, solo más grande.
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
-  const app_manager::Area grid =
-      theme::drawTitle(fb, area, ENTRIES[selected].title);
+  const app_manager::Area grid = theme::drawSoftkeys(
+      fb, theme::drawTitle(fb, area, ENTRIES[selected].title), "Abrir",
+      "Atrás");
   const int16_t cellW = grid.w / COLUMNS;
   const int16_t cellH = min<int16_t>(grid.h / ROWS, cellW);
   const int16_t scale =
