@@ -710,7 +710,7 @@ Va en `MODULES[]` después de `ir_link`.
 - **Intercambio IR:** se suscribe a `IrLinkChanged` y guarda `ir_link::peer()`
   cuando termina en `Ok`, solo si es de asistente (una especial no se recibe
   de otro badge: la genera cada uno). Se suscribe antes que `apps/ir_share`, así la
-  pantalla de resultado ya conoce `lastResult()` ("¡Nueva!" o "Repetida") y el
+  pantalla de resultado ya conoce `lastResult()` ("¡Nueva!" o "Ya la tenías") y el
   contador.
 - **Persistencia atómica:** cada cambio reescribe `album.bin` completo con
   `storage::save()`; el cambio solo se aplica en RAM si se guardó. Cada
@@ -1341,9 +1341,11 @@ Capas, de abajo arriba:
   activa" (10 min, sigue en segundo plano con "IR" en la barra; en Recibir,
   A = "Desactivar"/"Activar" y la pantalla se queda) y "Estampa recibida"
   con el sobre, el nickname y la villa, más el gol en los LEDs.
-  El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`
+  El título dice "¡Nueva! x/400" o "Ya la tenías" según `services/album`
   ("Álbum lleno" o "No se guardó" si no se pegó).
-  Desde el gafete, A+B inicia la búsqueda.
+  Desde el gafete, A+B inicia la búsqueda. Si falla, la pantalla dice qué
+  hacer: "No se encontró otro badge / Pídele que presione A+B" o "Se perdió
+  la conexión / Acércalos y reintenta", con A = "Reintentar".
 
 La guía para quien usa el badge (copiar botones, TV-Gone, alcance y pilas)
 está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
