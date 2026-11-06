@@ -1521,7 +1521,10 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
 
 - **`services/cup_link`** — *Copa BugCon › Copa por IR*: uno elige
   "Buscar otro badge" y el otro "Esperar a otro badge" (`cfg::cup_link::SEARCH_MS`
-  = 30 s cada uno; esperar sirve para un solo partido). Tramas propias
+  = 30 s cada uno; esperar sirve para un solo partido). La pantalla dice qué
+  debe elegir el rival ("Que tu rival elija Esperar/Buscar") y, si no se
+  encontró o se perdió la conexión, A = "Reintentar" repite la misma opción.
+  Tramas propias
   `CUPHELLO`/`CUPDATA`/`CUPACK` (tipos 9–11) con `sid`/`rid` como
   `ir_session`. Tras el saludo los dos lados son pares: cada paso es un
   `CUPDATA` que su dueño reenvía cada `RESEND_MS` hasta el `CUPACK` del otro, y
