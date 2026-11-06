@@ -4,9 +4,9 @@
  *
  *  - Portada ("album"): "Álbum x/N" y las secciones: Todas (un hueco por
  *    dorsal, 1..N), una por villa con cuántas tengo y Especiales (retos y
- *    logros). "Sin villa" aparece solo si hay estampas sin ella.
- *    La última fila, "Código QR", abre el QR del álbum: la vista
- *    rápida web en un teléfono (album::qrText()).
+ *    logros). "Sin villa" aparece solo si hay estampas sin ella. Arriba,
+ *    "Última: <nickname>" (la estampa de asistente que llegó al final) abre
+ *    su estampa directamente.
  *  - Página: cuadrícula de huecos. En Todas, los vacíos muestran su número
  *    con borde punteado y los llenos, borde completo (mi estampa ya viene
  *    pegada: "Tú"). En una villa o en Especiales solo están las que

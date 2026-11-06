@@ -9,7 +9,6 @@
 
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
-#include "../gfx/qr.h"
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
 #include "../services/card.h"
@@ -63,7 +62,7 @@ void clip(char *text, int16_t maxW, const gfx::Font &font) {
 }
 
 // --- Secciones ---------------------------------------------------------------
-enum class Kind : uint8_t { All, Team, Special, Qr };
+enum class Kind : uint8_t { Last, All, Team, Special };
 
 struct Section {
   Kind kind;
@@ -72,14 +71,33 @@ struct Section {
 
 bool hasNoTeam() { return album::teamCount(card::NONE) > 0; }
 
-// Portada: Todas, las villas del catálogo, "Sin villa" (solo si hay),
-// Especiales y al final el código QR (no es una sección de estampas).
-size_t sectionCount() { return card::teamCount() + 3 + (hasNoTeam() ? 1 : 0); }
+// La estampa de asistente que llegó al final; nullptr = ninguna.
+const album::Entry *last() {
+  const album::Entry *best = nullptr;
+  for (size_t i = 0; i < album::count(); ++i) {
+    const album::Entry *e = album::at(i);
+    if (e->card.type == card::ATTENDEE &&
+        (best == nullptr || e->order > best->order)) {
+      best = e;
+    }
+  }
+  return best;
+}
+
+// Portada: "Última" (solo si hay), Todas, las villas del catálogo, "Sin villa"
+// (solo si hay) y Especiales.
+size_t sectionCount() {
+  return card::teamCount() + 2 + (hasNoTeam() ? 1 : 0) +
+         (last() != nullptr ? 1 : 0);
+}
 
 Section sectionAt(size_t index) {
   const size_t teams = card::teamCount();
-  if (index + 1 == sectionCount()) {
-    return {Kind::Qr, 0};
+  if (last() != nullptr) {
+    if (index == 0) {
+      return {Kind::Last, 0};
+    }
+    --index;
   }
   if (index == 0) {
     return {Kind::All, 0};
@@ -99,9 +117,6 @@ const char *sectionName(const Section &s) {
   }
   if (s.kind == Kind::Special) {
     return "Especiales";
-  }
-  if (s.kind == Kind::Qr) {
-    return "Código QR";
   }
   const char *team = card::teamName(s.team);
   return team != nullptr ? team : "Sin villa";
@@ -182,8 +197,15 @@ void drawIndex(gfx::Framebuffer &fb, const Area &area) {
       ink = Color::White;
     }
     const Section s = sectionAt(i);
+    if (s.kind == Kind::Last) {
+      char text[sizeof("Última: ") + card::NICK_BYTES] = "Última: ";
+      nickname(last()->card, text + strlen(text), sizeof(text) - strlen(text));
+      clip(text, body.w - 4, font);
+      fb.drawText(body.x + 2, y, text, font, ink);
+      continue;
+    }
     fb.drawText(body.x + 2, y, sectionName(s), font, ink);
-    if (s.kind != Kind::All && s.kind != Kind::Qr) {
+    if (s.kind != Kind::All) {
       char number[8];
       snprintf(number, sizeof(number), "%u",
                static_cast<unsigned>(itemCount(s)));
@@ -195,7 +217,21 @@ void drawIndex(gfx::Framebuffer &fb, const Area &area) {
 
 extern const app_manager::App PAGE;
 extern const app_manager::App DETAIL;
-extern const app_manager::App QR;
+
+// "Última" abre su estampa en la página de su villa (vale para cualquier
+// dorsal, también uno fuera de Todas).
+void openLast() {
+  const album::Entry *entry = last();
+  const uint8_t team = card::teamName(entry->card.team) != nullptr
+                           ? entry->card.team
+                           : card::NONE;
+  section = {Kind::Team, team};
+  for (cursor = 0; cursor + 1 < album::teamCount(team) &&
+                   album::teamAt(team, cursor) != entry;
+       ++cursor) {
+  }
+  app_manager::push(DETAIL);
+}
 
 bool onIndexEvent(const Event &event) {
   const size_t count = sectionCount();
@@ -205,8 +241,8 @@ bool onIndexEvent(const Event &event) {
     app_manager::invalidate();
   } else if (isPress(event, Id::A)) {
     const Section next = sectionAt(selectedSection);
-    if (next.kind == Kind::Qr) {
-      app_manager::push(QR);
+    if (next.kind == Kind::Last) {
+      openLast();
       return true;
     }
     if (next.kind != section.kind || next.team != section.team) {
@@ -410,38 +446,6 @@ bool onDetailEvent(const Event &event) {
   return true;
 }
 
-// --- Código QR
-// --------------------------------------------------------- La vista rápida web
-// en un teléfono (album::qrText()). Codificar tarda 12-96 ms (gfx/qr.h):
-// se hace al abrir y solo de nuevo si el texto cambió (llegó una estampa con la
-// pantalla abierta), no en cada cuadro.
-gfx::qr::Code qrCode;
-char qrEncoded[album::QR_TEXT_MAX]; // Texto de qrCode
-
-void onQrEnter() { qrEncoded[0] = '\0'; }
-
-void drawQr(gfx::Framebuffer &fb, const Area &area) {
-  char text[album::QR_TEXT_MAX];
-  album::qrText(text);
-  if (strcmp(text, qrEncoded) != 0) {
-    gfx::qr::encode(text, gfx::qr::Ecc::Medium, qrCode); // Vacío si no cabe
-    strcpy(qrEncoded, text);
-  }
-  char title[24];
-  snprintf(title, sizeof(title), "Álbum %u/%u", album::collected(),
-           cfg::album::ATTENDEES);
-  Area body = theme::drawTitle(fb, area, title);
-  // Teclas solo si el QR cabe sin ellas a 1 px.
-  if (body.h - cfg::ui::BAR_HEIGHT >= qrCode.size + 2 * gfx::qr::QUIET_ZONE) {
-    body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
-  }
-  if (gfx::qr::draw(fb, qrCode, body.x, body.y, body.w, body.h) == 0) {
-    theme::drawCentered(fb, body,
-                        body.y + (body.h - theme::FONT.lineHeight) / 2,
-                        "El QR no cabe");
-  }
-}
-
 // --- Aviso de estampa especial
 // ----------------------------------------- Aparece sobre cualquier pantalla,
 // con el gol en los LEDs (tras el aviso que ya esté arriba: notify()). Si
@@ -541,8 +545,6 @@ const app_manager::App PAGE = {"albumpag",  false,    nullptr, nullptr,
                                onPageEvent, drawPage, nullptr};
 const app_manager::App DETAIL = {"albumest",    false,      nullptr, nullptr,
                                  onDetailEvent, drawDetail, nullptr};
-const app_manager::App QR = {"albumqr", false,  onQrEnter, nullptr,
-                             nullptr,   drawQr, nullptr};
 
 } // namespace
 
