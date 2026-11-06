@@ -414,7 +414,7 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
   }
   const char *hint = now == Phase::Aim     ? "Apunta y mantén A"
                      : now == Phase::Meter ? "¡Suelta A!"
-                     : now == Phase::Dive  ? "Atajas: elige lado y A"
+                     : now == Phase::Dive  ? "Elige lado y presiona A"
                                            : "";
   theme::drawCentered(fb, body, bottom - theme::FONT.lineHeight - 2, hint);
 }
@@ -456,7 +456,7 @@ void drawIntro(gfx::Framebuffer &fb, const Area &area) {
 
 void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Final");
-  body = theme::drawSoftkeys(fb, body, "Otra", "Salir");
+  body = theme::drawSoftkeys(fb, body, "Otra vez", "Salir");
   const bool won = match.playerWon();
   const gfx::Font &big = gfx::FONT_12X24B;
   char score[16], saves[24];

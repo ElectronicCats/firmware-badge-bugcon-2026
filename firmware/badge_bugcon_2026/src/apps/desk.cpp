@@ -399,7 +399,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     const int16_t y = body.y + body.h / 2 - theme::FONT.lineHeight;
     theme::drawCentered(fb, body, y, "Sin imagen");
     theme::drawCentered(fb, body, y + theme::FONT.lineHeight,
-                        "Súbelas con el configurador");
+                        "Sube una con el configurador");
     break;
   }
   }

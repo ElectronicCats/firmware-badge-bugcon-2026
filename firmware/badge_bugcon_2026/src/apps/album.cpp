@@ -314,7 +314,7 @@ void drawPage(gfx::Framebuffer &fb, const Area &area) {
     const int16_t line = theme::FONT.lineHeight;
     const int16_t y = grid.y + (grid.h - 2 * line) / 2;
     theme::drawCentered(fb, grid, y, "Sin estampas");
-    theme::drawCentered(fb, grid, y + line, "Intercambia por IR");
+    theme::drawCentered(fb, grid, y + line, "Intercambia con otro badge");
     return;
   }
   const int16_t left = grid.x + (grid.w - g.w * g.cols) / 2;

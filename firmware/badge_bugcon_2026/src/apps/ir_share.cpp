@@ -76,7 +76,7 @@ const char *itemText(uint8_t item) {
   case ITEM_REMOTE:
     return "Control remoto";
   default:
-    return ir_link::portActive() ? "Desactivar puerto" : "Activar puerto";
+    return ir_link::portActive() ? "Apagar recepción" : "Activar recepción";
   }
 }
 
@@ -189,9 +189,9 @@ void drawReceive(gfx::Framebuffer &fb, const Area &area) {
   if (ir_link::state() == State::Exchanging) {
     drawLines(fb, body, "Intercambiando...", "No muevas el badge");
   } else if (active) {
-    drawLines(fb, body, "Puerto IR activo", "Esperando estampa");
+    drawLines(fb, body, "Recepción activa", "Esperando estampa");
   } else {
-    drawLines(fb, body, "Puerto IR", "inactivo");
+    drawLines(fb, body, "Recepción", "apagada");
   }
 }
 
@@ -220,7 +220,9 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
   if (added == album::Result::Added || added == album::Result::Updated ||
       added == album::Result::Duplicate) {
     snprintf(title, sizeof(title), "%s %u/%u",
-             added == album::Result::Added ? "¡Nueva!" : "Repetida",
+             added == album::Result::Added     ? "¡Nueva!"
+             : added == album::Result::Updated ? "Actualizada"
+                                               : "Repetida",
              album::collected(), cfg::album::ATTENDEES);
   } else if (added == album::Result::Full) {
     strlcpy(title, "Álbum lleno", sizeof(title));

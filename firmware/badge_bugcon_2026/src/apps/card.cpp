@@ -170,7 +170,7 @@ const char *saveNickname(const char *text) {
   case card::Edit::Nickname:
     return "Escribe tu nickname";
   default:
-    return "No se guardó: oprime OK otra vez";
+    return "No se guardó. Presiona OK otra vez";
   }
 }
 

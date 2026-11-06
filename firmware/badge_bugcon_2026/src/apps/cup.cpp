@@ -46,9 +46,9 @@ struct TacticInfo {
 };
 const TacticInfo TACTICS[cup::TACTIC_COUNT] = {
     {"Atacar", "Todos al frente.\nRompe el Parche."},
-    {"Presionar", "Robar el balón arriba.\nAhoga el Contragolpe."},
-    {"Contragolpe", "Esperar y salir rápido.\nCastiga al que Ataca."},
-    {"Parche de seguridad", "Cerrar huecos con HAX.\nFrena la Presión."},
+    {"Presionar", "Roba el balón arriba.\nAhoga el Contragolpe."},
+    {"Contragolpe", "Espera y sal rápido.\nCastiga al que Ataca."},
+    {"Parche de seguridad", "Cierra huecos con HAX.\nFrena al que Presiona."},
 };
 
 // Tutorial: sale solo mientras no exista este archivo (se crea al terminarlo
@@ -60,7 +60,7 @@ constexpr uint16_t FILE_VERSION = 1;
 constexpr uint8_t SEEN = 1;
 constexpr uint8_t PLAYED = 2;
 constexpr uint8_t TUTORIAL_ROW = cup::SQUAD;
-constexpr uint8_t IR_ROW = cup::SQUAD + 1; // "Copa por IR"
+constexpr uint8_t IR_ROW = cup::SQUAD + 1; // "Copa con otro badge"
 
 enum class Kind : uint8_t { Text, Cycle, Quiz };
 struct Lesson {
@@ -70,11 +70,13 @@ struct Lesson {
 };
 const Lesson LESSONS[] = {
     {Kind::Text, "Bienvenida",
-     "¡Bienvenido a la Copa BugCon!\n\nTu equipo de 5 estampas contra\nla "
+     "¡Te damos la bienvenida a la\nCopa BugCon!\n\nTu equipo de 5 estampas "
+     "contra\nla "
      "CPU: 2 tiempos de 6 jugadas.\n\nAprende en un minuto o salta\ncon B "
      "cuando quieras."},
     {Kind::Text, "Tu plantilla",
-     "Juegan tu estampa y las de tu\nálbum. ¡Cada intercambio por IR\nes un "
+     "Juegan tu estampa y las de tu\nálbum. ¡Cada estampa que\nintercambias es "
+     "un "
      "fichaje!\n\nCada lugar es una posición.\nArriba/Abajo: elige un lugar."
      "\nIzq/Der: cambia quién juega.\nSi faltan, entra un Suplente."},
     {Kind::Text, "Estadísticas",
@@ -93,7 +95,7 @@ const Lesson LESSONS[] = {
      "sorpréndela!\n\nParche no ataca: guarda el\nbalón y cierra huecos con "
      "HAX.\nÚsalo para cuidar la ventaja."},
     {Kind::Text, "¡A la cancha!",
-     "Arma tu plantilla y pulsa A\npara jugar.\n\n¿Quieres repasar? El "
+     "Arma tu plantilla y presiona A\npara jugar.\n\n¿Quieres repasar? El "
      "tutorial\nsigue en la plantilla:\n\"¿Cómo se juega?\""},
 };
 constexpr uint8_t LESSON_COUNT = sizeof(LESSONS) / sizeof(LESSONS[0]);
@@ -739,7 +741,7 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   if (played) {
     helpRow();
   }
-  fb.drawText(body.x + 2, y, "Copa por IR", theme::FONT,
+  fb.drawText(body.x + 2, y, "Copa con otro badge", theme::FONT,
               listRow(fb, body, y, ir));
   y += row;
 
@@ -913,7 +915,8 @@ void statRow(gfx::Framebuffer &fb, const Area &body, int16_t y,
 
 void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Final");
-  body = theme::drawSoftkeys(fb, body, irMatch ? "Seguir" : "Otra", "Salir");
+  body =
+      theme::drawSoftkeys(fb, body, irMatch ? "Seguir" : "Otra vez", "Salir");
   const cup::Stats &s = match.stats;
   const gfx::Font &big = gfx::FONT_12X24B;
   const int16_t row = theme::FONT.lineHeight;
@@ -1077,7 +1080,7 @@ const char *irStatusLine(cup_link::State state, cup_link::Result result) {
   case cup_link::Result::Timeout:
     return "Se perdió la conexión";
   case cup_link::Result::Rejected:
-    return "Plantilla o semilla rechazada";
+    return "Datos del rival no válidos";
   case cup_link::Result::Cancelled:
     return "Cancelado";
   default:
@@ -1086,7 +1089,7 @@ const char *irStatusLine(cup_link::State state, cup_link::Result result) {
 }
 
 void drawIrMenu(gfx::Framebuffer &fb, const Area &area) {
-  Area body = theme::drawTitle(fb, area, "Copa por IR");
+  Area body = theme::drawTitle(fb, area, "Copa con otro badge");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
   const int16_t row = theme::FONT.lineHeight;
   const char *const OPTIONS[] = {"Buscar otro badge", "Esperar a otro badge"};
@@ -1101,7 +1104,7 @@ void drawIrMenu(gfx::Framebuffer &fb, const Area &area) {
 
 void drawIrConnect(gfx::Framebuffer &fb, const Area &area) {
   const cup_link::Session &link = ir_link::cupSession();
-  Area body = theme::drawTitle(fb, area, "Copa por IR");
+  Area body = theme::drawTitle(fb, area, "Copa con otro badge");
   body = theme::drawSoftkeys(
       fb, body, nullptr,
       link.state() == cup_link::State::Idle ? "Atrás" : "Cancelar");

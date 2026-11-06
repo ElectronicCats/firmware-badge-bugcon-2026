@@ -77,8 +77,8 @@ uint8_t countBits(uint16_t mask) {
 }
 
 void say(const char *text) {
-  snprintf(message, sizeof(message), "%s %s: %s", text,
-           ir_remote::buttonName(button), protocols[button]);
+  snprintf(message, sizeof(message), "%s: %s", text,
+           ir_remote::buttonName(button));
   app_manager::invalidate();
 }
 
@@ -306,7 +306,7 @@ bool onButtonsEvent(const Event &event) {
     } else if (send(brand, button)) {
       say("Enviado");
     } else {
-      strlcpy(message, "IR ocupado", sizeof(message));
+      strlcpy(message, "Espera un momento", sizeof(message));
       app_manager::invalidate();
     }
   } else {
@@ -389,13 +389,13 @@ const char *brandLabel(size_t i, char *right) {
     return "+ Agregar marca";
   }
   if (masks[rows[i]] != 0) {
-    sprintf(right, "%u", countBits(masks[rows[i]]));
+    sprintf(right, "%u bot.", countBits(masks[rows[i]]));
   }
   return ir_remote::brandName(rows[i]);
 }
 
 const char *buttonLabel(size_t i, char *right) {
-  strcpy(right, protocols[i] ? protocols[i] : "(vacío)");
+  strcpy(right, protocols[i] ? "Guardado" : "Vacío");
   return ir_remote::buttonName(i);
 }
 
@@ -405,9 +405,8 @@ void drawBrands(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(fb, body, row == ADD_ROW ? "Agregar" : "Abrir",
                              "Atrás");
   drawRows(fb, body, rowCount, brandRow, brandTop, brandLabel,
-           row != ADD_ROW && ir_remote::isUserBrand(row)
-               ? "A sostenido: borrar marca"
-               : "");
+           row != ADD_ROW && ir_remote::isUserBrand(row) ? "Mantén A: borrar"
+                                                         : "");
 }
 
 void drawButtons(gfx::Framebuffer &fb, const Area &area) {
@@ -415,7 +414,7 @@ void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(
       fb, body, protocols[button] ? "Enviar" : "Aprender", "Atrás");
   drawRows(fb, body, BUTTONS, button, buttonTop, buttonLabel,
-           "A sostenido: aprender");
+           protocols[button] ? "Mantén A: aprender de nuevo" : "");
 }
 
 void drawLearn(gfx::Framebuffer &fb, const Area &area) {
@@ -426,8 +425,8 @@ void drawLearn(gfx::Framebuffer &fb, const Area &area) {
   const int16_t line = theme::FONT.lineHeight;
   theme::drawCentered(fb, body, body.y + line / 2, ir_remote::brandName(brand));
   fb.drawText(body.x + 2, body.y + 2 * line,
-              "Apunta el control al\nbadge, de cerca, y\npresiona el botón "
-              "que\nquieres copiar.\n\nB cancela.",
+              "Apunta tu control al badge,\nde cerca, y presiona el\nbotón que "
+              "quieres copiar.",
               theme::FONT, Color::Black);
 }
 
@@ -437,7 +436,8 @@ void drawDelete(gfx::Framebuffer &fb, const Area &area) {
   const int16_t line = theme::FONT.lineHeight;
   char text[32];
   theme::drawCentered(fb, body, body.y + line, ir_remote::brandName(brand));
-  snprintf(text, sizeof(text), "y sus %u botones", countBits(masks[brand]));
+  const unsigned n = countBits(masks[brand]);
+  snprintf(text, sizeof(text), n == 1 ? "y su botón" : "y sus %u botones", n);
   theme::drawCentered(fb, body, body.y + 2 * line, text);
   theme::drawCentered(fb, body, body.y + 4 * line, "No se puede deshacer.");
 }

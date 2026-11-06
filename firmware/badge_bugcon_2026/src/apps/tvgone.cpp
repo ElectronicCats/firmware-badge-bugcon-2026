@@ -182,11 +182,12 @@ bool onEvent(const Event &event) {
 void drawWarn(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Uso responsable");
   body = theme::drawSoftkeys(fb, body, "Acepto", "Atrás");
-  fb.drawText(body.x + 2, body.y + theme::FONT.lineHeight / 2,
-              "TV-Gone apaga televisores\ncon el infrarrojo.\n\n"
-              "Úsalo solo con TVs tuyas o\ncon permiso de su dueño.\n\n"
-              "No apagues pantallas de la\nconferencia ni del venue.",
-              theme::FONT, Color::Black);
+  fb.drawText(
+      body.x + 2, body.y + theme::FONT.lineHeight / 2,
+      "TV-Gone apaga televisores\ncon el infrarrojo.\n\n"
+      "Úsalo solo con televisores\ntuyos o con permiso de su\ndueño.\n\n"
+      "No apagues las pantallas\ndel evento.",
+      theme::FONT, Color::Black);
 }
 
 void drawReady(gfx::Framebuffer &fb, const Area &body) {
@@ -215,7 +216,7 @@ void drawRun(gfx::Framebuffer &fb, const Area &body) {
   fb.drawRect(body.x + 10, y, barW, row, Color::Black);
   fb.fillRect(body.x + 10, y, total ? barW * sent / total : 0, row,
               Color::Black);
-  theme::drawCentered(fb, body, y + 2 * row, "No muevas el badge");
+  theme::drawCentered(fb, body, y + 2 * row, "Sigue apuntando a la TV");
 }
 
 void drawDone(gfx::Framebuffer &fb, const Area &body) {

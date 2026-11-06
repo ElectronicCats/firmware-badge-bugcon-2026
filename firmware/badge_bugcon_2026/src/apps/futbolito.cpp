@@ -60,15 +60,15 @@ const Lesson LESSONS[] = {
      nullptr, nullptr},
     {Kind::Text, "Tus barras",
      "Defiendes abajo y atacas hacia\narriba. Tienes 2 barras: 3\ndelanteros "
-     "y tu portero.\n¡Se mueven juntas!\n\nIzq/Der las mueven; en la mesa,\n"
-     "inclinando el badge. Los LEDs\nte dicen dónde están.\n\nReto: pon un "
+     "y tu portero.\n¡Se mueven juntas!\n\nIzq/Der las mueven. En la mesa,\n"
+     "inclina el badge. Los LEDs\nte dicen dónde están.\n\nReto: pon un "
      "muñeco sobre el\nbalón. ¡Tres veces!",
      nullptr, nullptr},
     {Kind::Catch, "Atrapa el balón", nullptr, "¡Crack!", nullptr},
     {Kind::Text, "Patea y apunta",
      "A patea; en la mesa, un golpe\njunto al badge. Solo patea el\nmuñeco "
      "que toca el balón.\n\nEl tiro sale hacia el lado al\nque tienes tus "
-     "barras: a la\nizquierda, derecho o a la\nderecha.\n\nReto: el portero "
+     "barras: a la\nizquierda, al frente o a la\nderecha.\n\nReto: el portero "
      "tapa el\ncentro. ¡Gánale!",
      nullptr, nullptr},
     {Kind::Shoot, "Vence al portero", "Tip: barras a un lado y patea", "¡GOL!",
@@ -730,7 +730,7 @@ void drawTutorial(gfx::Framebuffer &fb, const Area &area) {
 
 void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Final");
-  body = theme::drawSoftkeys(fb, body, "Otra", "Salir");
+  body = theme::drawSoftkeys(fb, body, "Otra vez", "Salir");
   const gfx::Font &big = gfx::FONT_12X24B;
   const int16_t row = theme::FONT.lineHeight;
   const int w = match.winner();
