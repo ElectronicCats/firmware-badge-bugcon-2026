@@ -71,8 +71,14 @@ void drawFailed(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, body, y + line, "el Wi-Fi del badge");
 }
 
-// Solo tras un fallo: A lo intenta otra vez.
+// Solo tras un fallo: A lo intenta otra vez. Con la estampa ya guardada, B
+// ("Listo") va al gafete actualizado, como al terminar la sesión.
 bool onEvent(const Event &event) {
+  if (!failed && state() == SAVED && event.type == EventType::ButtonPressed &&
+      event.source == static_cast<uint8_t>(buttons::Id::B)) {
+    app_manager::popToRoot();
+    return true;
+  }
   if (!failed || event.type != EventType::ButtonPressed ||
       event.source != static_cast<uint8_t>(buttons::Id::A)) {
     return false;
@@ -103,7 +109,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
       max<int16_t>(qrCode.size + 2 * gfx::qr::QUIET_ZONE, 3 * font.lineHeight) +
       font.lineHeight;
   if (body.h - cfg::ui::BAR_HEIGHT >= needed) {
-    body = theme::drawSoftkeys(fb, body, nullptr, "Cancelar");
+    body = theme::drawSoftkeys(fb, body, nullptr,
+                               now == SAVED ? "Listo" : "Cancelar");
   }
 
   // Ayuda al pie para quien ya se unió y el teléfono no abrió la página.
