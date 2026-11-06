@@ -9,7 +9,7 @@
  *    los dos badges lo hacen a la vez, ir_session decide quién contesta.
  *  - RECEIVE ("irrecv"): activa el puerto (10 min) y espera. Al salir el
  *    puerto sigue activo en segundo plano (icono "IR" en la barra de estado).
- *  - Resultado: el sobre abierto con "¡Nueva! x/N" o "Repetida x/N" (según
+ *  - Resultado: el sobre abierto con "¡Nueva! x/N" o "Ya la tenías" (según
  *    services/album; "Estampa recibida" si no se pudo pegar), el nickname y
  *    la villa del otro, y el gol en los LEDs. Aparece sobre cualquier
  *    pantalla si el intercambio llega con el puerto activo en segundo plano.

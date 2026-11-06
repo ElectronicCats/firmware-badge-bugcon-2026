@@ -218,13 +218,12 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
   // services/album la guardó antes (se suscribe primero a IrLinkChanged).
   char title[24] = "Estampa recibida";
   const album::Result added = album::lastResult();
-  if (added == album::Result::Added || added == album::Result::Updated ||
-      added == album::Result::Duplicate) {
-    snprintf(title, sizeof(title), "%s %u/%u",
-             added == album::Result::Added     ? "¡Nueva!"
-             : added == album::Result::Updated ? "Actualizada"
-                                               : "Repetida",
-             album::collected(), cfg::album::ATTENDEES);
+  if (added == album::Result::Added) {
+    snprintf(title, sizeof(title), "¡Nueva! %u/%u", album::collected(),
+             cfg::album::ATTENDEES);
+  } else if (added == album::Result::Updated ||
+             added == album::Result::Duplicate) {
+    strlcpy(title, "Ya la tenías", sizeof(title)); // Con datos nuevos o no
   } else if (added == album::Result::Full) {
     strlcpy(title, "Álbum lleno", sizeof(title));
   } else if (added != album::Result::None) {
