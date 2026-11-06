@@ -405,6 +405,9 @@ bool onEvent(const Event &event) {
   const auto id = static_cast<Id>(event.source);
   if (timer == Timer::Done) { // Cualquier botón calla la alarma
     LOG_I(TAG, "alarma vista");
+    if (id == Id::B) {
+      return false; // "Salir" también sale (onExit la calla)
+    }
     stopTimer();
     return true;
   }
@@ -464,6 +467,9 @@ void tick() {
     if (left == 0) {
       timer = Timer::Done;
       LOG_I(TAG, "fin del temporizador");
+      if (view != View::Timer) {
+        setView(View::Timer); // "¡Tiempo!" y A = "OK", desde cualquier vista
+      }
       led_fx::play(led_fx::Effect::Wave);
       app_manager::invalidate();
       return;
