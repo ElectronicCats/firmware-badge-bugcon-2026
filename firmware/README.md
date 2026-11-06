@@ -776,7 +776,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
 - **Aviso:** cada estampa nueva publica `SpecialAwarded` (source = tipo,
   value = número) y `apps/album` muestra sobre cualquier pantalla
   "¡Estampa especial!" (o "¡Reto superado!") con su cara y el gol en los LEDs;
-  A o B lo cierran. Si llegan varias seguidas, el aviso muestra la última.
+  A ("OK", al soltarla) o B ("Atrás") lo cierran. Si llegan varias seguidas,
+  el aviso muestra la última.
 - **Producción:** el QA de fábrica presiona botones (Debut): la
   provisión debe dejar el álbum vacío (`album clear`).
   `web/album` acepta la ruta en mayúsculas (o minúsculas); el tag lo
@@ -871,7 +872,7 @@ provisionado).
 | "Pon el badge sobre la mesa" | Con \|z\| ≥ `FLAT_MG` (850 mg) durante `FLAT_MS` (1 s) toma el cero de la inclinación (promedio de ese segundo) y empieza en modo mesa. A = modo botones (en el cordón, sin sensor) |
 | Partido | Un tick por cuadro de la e-paper (`app_manager::idle()`, al menos `TICK_MS` = 800 ms). Inclinar (eje `TILT_AXIS`, signo `TILT_SIGN`) da el shift −2…+2 con `futbolito::tiltShift()`: ±1 a `TILT_DEADBAND_MG` (80), ±2 a + `TILT_STEP_MG` (120), se suelta `TILT_HYST_MG` (30) abajo; se toma al empezar cada tick e ignora `TAP_BLANK_MS` (150 ms) tras un golpe. Golpe (click del acelerómetro) o A = patada en el tick siguiente. En modo botones Izq/Der mueven las barras un paso |
 | Pausa | Sin plano durante `LIFT_MS` (500 ms), solo en modo mesa: suelta `power::Hold::Game` y apaga los LEDs; de vuelta en la mesa 1 s, sigue con un cero nuevo (o A, con botones) |
-| Final | Ganaste/perdiste/empate, marcador, duración y golpes. A = otra |
+| Final | Ganaste/perdiste/empate, marcador, duración y golpes. A = "Otra" (vuelve a "Pon el badge sobre la mesa") |
 | Tutorial | Sale solo mientras no exista `futbolito.bin` (se crea al terminarlo o saltarlo; "Borrar datos" lo borra) y con Arriba en "Pon el badge sobre la mesa". 5 pantallas de reglas y 3 retos sobre la cancha con la CPU quieta: atrapar el balón 3 veces (Izq/Der), cruzar el tiro para vencer al portero que tapa el centro (A o golpe) y atajar un tiro que puede rebotar en la banda. B lo salta, Izq regresa en las pantallas de texto, A repite un reto fallido (con la pista en el título). Logs `tutorial`, `reto <n> balon=`, `reto <n> bien\|mal`, `tutorial terminado\|saltado en <n> de 8` |
 
 - **Dibujo:** columnas de 40 px y filas de 24 px; porterías punteadas, tus
@@ -906,7 +907,8 @@ provisionado).
 | Borrar datos | Lo anterior y mi estampa con `card::reset()`: `card.bin` y `avatar.bin` (nickname, selección, posición, stats, handle y avatar). La estampa vuelve a "Jugador XXXX" y se guarda con el dorsal de la provisión. También los tutoriales vistos (`cup.bin`, `futbolito.bin`) y `tvgone.bin` (el aviso vuelve a salir), y el control remoto: las marcas propias (`remote.bin`) y los botones aprendidos (`ir<marca>_<botón>.bin`, y los `remote0.bin` … `remote7.bin` de la versión de 8 botones) | Identidad (dorsal y `K_dev` en NVS), slots |
 
 - **Confirmación:** A en la lista abre "¿Borrar …?" con lo que se borra y los
-  LEDs parpadeando en rojo (`Error` en bucle). Solo borra **A sostenida**
+  LEDs parpadeando en rojo (`Error` en bucle) y A = "Mantén: borrar". Solo
+  borra **A sostenida**
   (`ButtonLongPress`) presionada ya en esa pantalla: una A sostenida desde la
   lista no cuenta. B, B sostenido o los 60 s sin botones cancelan sin tocar
   nada. El resultado sale al pie de la lista y en el log
@@ -1013,6 +1015,15 @@ Todas las funciones son opcionales.
   antirrebote (25 ms) y el sondeo (5 ms).
 - **B** (si la app no lo atiende) cierra la app de arriba; **B sostenido**
   regresa a la raíz.
+- **Softkeys:** toda pantalla con teclas dibuja al pie lo que hacen A y B
+  (`theme::drawSoftkeys`); una softkey vacía es una tecla que no hace nada.
+  B dice "Atrás" cuando solo regresa, "Cancelar" cuando descarta algo a
+  medias (teclado, Wi-Fi, una búsqueda IR, borrar) y "Salir" cuando abandona
+  una partida o un modo (juegos, Escritorio, QA). Los avisos que salen sobre
+  cualquier pantalla ("¡Estampa especial!", "Estampa recibida") dicen
+  A = "OK" y B = "Atrás" y se cierran con A **al soltarla**: una A que venía
+  sostenida de la pantalla de abajo no los cierra, y su pulsación larga no
+  llega a esa pantalla (en el teclado borraría todo).
 - **Reposo:** tras `cfg::ui::IDLE_ROOT_MS` (60 s) sin botones se regresa a la
   raíz, el gafete, para que la e-paper se quede con él si se apaga con SW1.
   El tiempo cuenta desde el último botón o desde la última app abierta: una
@@ -1058,12 +1069,12 @@ Todas las funciones son opcionales.
     (en huecos grandes, también el nickname); el mío dice "Tú". En una
     selección o en Especiales solo están las que tengo. Las flechas avanzan
     (izquierda/derecha en orden, arriba/abajo por renglón) y siguen en la
-    página de al lado; izquierda/derecha sostenidas pasan una página. A abre
-    la estampa.
+    página de al lado; izquierda/derecha sostenidas pasan una página. A
+    ("Ver", solo sobre un hueco lleno) abre la estampa; B = "Atrás".
   - *Estampa:* número y selección en el título, el nickname con
     `theme::drawBigText`, la posición con la rareza y las estadísticas en el
     formato más grande en el que caben con dos cifras. Izquierda/derecha: la
-    anterior/siguiente que tengo.
+    anterior/siguiente que tengo; B = "Atrás".
   - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
     (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
     dibuja con `ui/card_face`, igual que en Mi Estampa.
@@ -1092,7 +1103,8 @@ Todas las funciones son opcionales.
     Enviar o Recibir pasan por `card_app::exchange()`: con el nickname de
     omisión, la primera vez de cada encendido sale "¿Ponerle tu nombre?" con
     la misma estampa; A = "Editar" (como "Sí"), B = "Seguir" abre el
-    intercambio. La bandera vive en RTC (`RTC_DATA_ATTR`): sobrevive al deep
+    intercambio al soltarla y B sostenido regresa al gafete. Las pulsaciones
+    largas del A+B que lo abrió no lo cierran. La bandera vive en RTC (`RTC_DATA_ATTR`): sobrevive al deep
     sleep y se borra al apagar con SW1.
   - *Editar:* Nickname, Selección, Posición, Estadísticas y "Desde el
     teléfono" (abre `apps/wifi_setup`, abajo). En todas, B regresa sin
@@ -1142,7 +1154,8 @@ Todas las funciones son opcionales.
   4.3.2.1 en el navegador", para el que no abre la página solo. Mientras el AP está encendido no
   regresa al gafete por inactividad (`app_manager::holdOpen()`). Fin de la
   sesión: guardó → el gafete ya actualizado; tiempo límite → la pantalla
-  anterior; B (o B sostenido) apaga el radio. Si el AP no enciende: "No se
+  anterior; B = "Cancelar" (o B sostenido) apaga el radio. Tras "¡Guardada!"
+  B dice "Listo" y lleva al gafete actualizado sin esperar los 3 s. Si el AP no enciende: "No se
   pudo encender el Wi-Fi del badge" con A = "Reintentar". La página dice
   cada error con lo que hay que hacer (el contador de bytes sin "B", "Muy
   largo: borra N (á, ñ… cuentan 2)", "Toca «Guardar en el badge» otra
@@ -1319,8 +1332,9 @@ Capas, de abajo arriba:
   VERIFICAR en el script no se han probado con una TV.
 - **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
   Activar/Desactivar puerto · TV-Gone · Control remoto), "Buscando…" con el radar de LEDs, "Puerto IR
-  activo" (10 min, sigue en segundo plano con "IR" en la barra) y "Estampa
-  recibida" con el sobre, el nickname y la selección, más el gol en los LEDs.
+  activo" (10 min, sigue en segundo plano con "IR" en la barra; en Recibir,
+  A = "Desactivar"/"Activar" y la pantalla se queda) y "Estampa recibida"
+  con el sobre, el nickname y la selección, más el gol en los LEDs.
   El título dice "¡Nueva! x/400" o "Repetida x/400" según `services/album`
   ("Álbum lleno" o "No se guardó" si no se pegó).
   Desde el gafete, A+B inicia la búsqueda.
@@ -1335,7 +1349,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   | Uso responsable | Solo la primera vez: TVs propias o con permiso, nunca las pantallas del evento. A = "Acepto" (se guarda en `tvgone.bin`), B = atrás |
   | Inicio | "Apunta de cerca a la TV", región con ←/→ (América 10 códigos, Europa 9, Todas 11; se guarda) y A = iniciar |
   | Enviando | Cada código de la región con `ir_link::sendCode()` y `cfg::tvgone::CODE_GAP_MS` (200 ms) de silencio entre uno y otro; "Enviando n de m", la marca, una barra y el medidor de LEDs (`led_fx::meter`). B cancela: el código en el aire termina y no sale otro. Si un intercambio ocupa el IR, espera |
-  | Listo | Tiempo total y gol en los LEDs; A repite, ←/→ cambia la región |
+  | Listo | Tiempo total y gol en los LEDs; A repite (la región se cambia en Inicio, donde se ve) |
 
   ~4.2 s con América en el DevKit (2.5 s en el aire con las 11). No pide
   `power::holdAwake()`: cabe en los 30 s de ACTIVO tras el botón. Logs
@@ -1348,7 +1362,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   | Pantalla | Qué hace |
   |---|---|
   | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir: "Escribe un nombre" o "Ya existe o no hay lugar" sobre las teclas) y entra a la marca nueva. A abre la marca; A sostenido sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
-  | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B regresa a las marcas |
+  | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con el protocolo de cada uno o "(vacío)". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); A sostenido lo aprende de nuevo; B ("Atrás") regresa a las marcas |
   | Aprender | "Apunta el control al badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido <botón>: <protocolo>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
 
   **Archivos** (`services/ir_remote`): cada botón en `ir<marca>_<botón>.bin`
@@ -1407,7 +1421,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   |---|---|
   | Reloj | Hora en grande y fecha; se redibuja cada minuto. Se fija con `TIME` (`tools/badge_usb.py time`); hasta entonces dice cómo |
   | Marco | Un slot a pantalla completa (`frame::show()`/`frame::draw()`); ↑/↓ pasan a la imagen anterior/siguiente que exista. `UPLD`/`SHOW`/`CLR` con el escritorio abierto caen aquí, no en `apps/frame` |
-  | Temporizador | `cfg::desk::TIMER_MIN` = 25 min (↑/↓ de 1 a `TIMER_MAX_MIN`), A inicia o para; los LEDs bajan como medidor y al terminar, "¡Tiempo!" con la ola hasta cualquier botón |
+  | Temporizador | `cfg::desk::TIMER_MIN` = 25 min (↑/↓ de 1 a `TIMER_MAX_MIN`), A inicia o para; los LEDs bajan como medidor y al terminar, "¡Tiempo!" (desde cualquier vista) con la ola hasta un botón: A = "OK" la calla y B = "Salir" sale |
   | Tokens de IA | Una página por nombre de `TOKENS` (solo RAM, `usb_protocol::tokenPages()`/`tokens(i)`), en orden de llegada; ↑/↓ las recorren (dan la vuelta) con un parcial y "Nombre (i/N)" arriba. De la página: el total de hoy en grande (`488k`, `1.2M`, hacia abajo) con "hoy, act. HH:MM", y entrada, salida, caché de lectura y de escritura y 7 días. Sin datos todavía: "Sin datos / Conecta la PC / ai_tokens.py" (también tras un reset). "Sin actualizar desde HH:MM" si pasan `cfg::desk::TOKENS_STALE_MIN` = 10 min del reloj del badge; solo con el reloj fijado (sin `TIME` no se puede saber si los datos son viejos y no se avisa). Lo primero se dibuja ya; después, un parcial como mucho cada `TOKENS_REDRAW_MS` = 60 s y solo si cambió algún número. Con meta, USB y el temporizador parado, los LEDs son el medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y apaga; sin meta, apagados. Al cambiar a otra vista vuelve la luz ambiental |
 
   A en el reloj o el marco cicla la luz ambiental: apagada, cálida, blanca,
