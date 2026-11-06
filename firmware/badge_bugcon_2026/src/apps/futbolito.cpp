@@ -116,6 +116,7 @@ int32_t flatSum = 0;
 uint16_t flatSamples = 0;
 int16_t zero = 0;
 uint32_t liftedSince = 0; // 0 = plano
+bool drillTilt = false;   // Reto en la mesa: la inclinación mueve las barras
 // Tutorial: la cancha de los retos (solo balón y barras) y cómo va.
 Match practice;
 uint8_t lesson = 0;
@@ -260,6 +261,9 @@ void showLesson(uint8_t n) {
 
 void startTutorial() {
   LOG_I(TAG, "tutorial");
+  drillTilt = false;
+  flatRun = false;
+  liftedSince = 0;
   showLesson(0);
 }
 
@@ -339,8 +343,9 @@ void drillStep(uint32_t now) {
   app_manager::invalidate();
 }
 
-// B salta. En un reto sin lograr, Izq/Der mueven las barras y A patea o,
-// tras fallar, lo repite; si no, Izq regresa y A/Der siguen.
+// B salta. En un reto sin lograr, Izq/Der mueven las barras (en la mesa, la
+// inclinación) y A patea o, tras fallar, lo repite; si no, Izq regresa y
+// A/Der siguen.
 bool onTutorialEvent(Id id) {
   if (id == Id::B) {
     endTutorial(false);
@@ -352,7 +357,7 @@ bool onTutorialEvent(Id id) {
         setupDrill();
         app_manager::invalidate();
       }
-    } else if (id == Id::Left || id == Id::Right) {
+    } else if ((id == Id::Left || id == Id::Right) && !drillTilt) {
       moveDrill(id == Id::Left ? -1 : 1);
     } else if (id == Id::A) {
       kickDrill();
@@ -376,6 +381,7 @@ bool onTutorialEvent(Id id) {
 // --- Partido -----------------------------------------------------------------
 void kick(uint32_t now) {
   if (phase.is(Phase::Tutorial)) {
+    tapAt = now;
     kickDrill(); // El golpe en la mesa también patea en el reto
     return;
   }
@@ -410,28 +416,69 @@ void step(uint32_t now) {
   app_manager::invalidate((last.events & GOAL) != 0);
 }
 
-// Plano sostenido FLAT_MS: el cero es el promedio de la inclinación.
-void place(uint32_t now, bool flat, const accelerometer::Sample &s) {
+// Plano sostenido FLAT_MS: el cero es el promedio de la inclinación. true
+// cuando lo acaba de tomar.
+bool settle(uint32_t now, bool flat, const accelerometer::Sample &s) {
   if (!flat) {
-    if (flatRun) {
-      flatRun = false;
-      app_manager::invalidate();
-    }
-    return;
+    flatRun = false;
+    return false;
   }
   if (!flatRun) {
     flatRun = true;
     flatSince = now;
     flatSum = 0;
     flatSamples = 0;
-    app_manager::invalidate();
   }
   flatSum += tiltAxis(s);
   ++flatSamples;
-  if (now - flatSince >= fc::FLAT_MS) {
-    zero = flatSum / flatSamples;
-    flatRun = false;
+  if (now - flatSince < fc::FLAT_MS) {
+    return false;
+  }
+  zero = flatSum / flatSamples;
+  flatRun = false;
+  return true;
+}
+
+void place(uint32_t now, bool flat, const accelerometer::Sample &s) {
+  const bool was = flatRun;
+  if (settle(now, flat, s)) {
     play(true);
+  } else if (flatRun != was) {
+    app_manager::invalidate(); // "¡Quieto! Ya casi..."
+  }
+}
+
+// Tutorial en la mesa: plano un segundo y la inclinación mueve las barras
+// como en el partido (Izq/Der ya no); levantarlo LIFT_MS regresa a botones.
+void tiltDrill(uint32_t now, bool flat, const accelerometer::Sample &s) {
+  if (now - tapAt < fc::TAP_BLANK_MS) {
+    return;
+  }
+  if (!drillTilt) {
+    drillTilt = settle(now, flat, s);
+    if (drillTilt) {
+      LOG_I(TAG, "reto en la mesa cero=%d", zero);
+    }
+    return;
+  }
+  if (abs(s.zMg) < fc::LIFT_MG) {
+    liftedSince = liftedSince != 0 ? liftedSince : now;
+    if (now - liftedSince >= fc::LIFT_MS) {
+      LOG_I(TAG, "reto con botones");
+      drillTilt = false;
+      liftedSince = 0;
+    }
+    return;
+  }
+  liftedSince = 0;
+  if (kindNow() == Kind::Text || verdict != Verdict::None) {
+    return;
+  }
+  const int8_t to =
+      tiltShift((tiltAxis(s) - zero) * fc::TILT_SIGN, shift,
+                fc::TILT_DEADBAND_MG, fc::TILT_STEP_MG, fc::TILT_HYST_MG);
+  if (to != shift) {
+    moveDrill(to - shift);
   }
 }
 
@@ -449,6 +496,10 @@ void poll(uint32_t now) {
     return;
   }
   const bool flat = abs(s.zMg) >= fc::FLAT_MG;
+  if (phase.is(Phase::Tutorial)) {
+    tiltDrill(now, flat, s);
+    return;
+  }
   if (phase.is(Phase::Place)) {
     place(now, flat, s);
     return;
