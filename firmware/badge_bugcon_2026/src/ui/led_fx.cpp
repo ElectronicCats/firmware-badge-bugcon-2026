@@ -34,6 +34,10 @@ constexpr Color METER_COLORS[] = {GREEN, GREEN, YELLOW, YELLOW, RED, RED};
 static_assert(sizeof(METER_COLORS) / sizeof(METER_COLORS[0]) == N,
               "un color por LED");
 constexpr Color TRICOLOR[] = {GREEN, WHITE, RED};
+// Bandera en espejo desde las orillas: NEO1..NEO6 = rojo, blanco, verde,
+// verde, blanco, rojo.
+constexpr Color FLAG[] = {RED, WHITE, GREEN, GREEN, WHITE, RED};
+static_assert(sizeof(FLAG) / sizeof(FLAG[0]) == N, "un color por LED");
 
 constexpr const char *NAMES[] = {"off",   "wave", "radar", "goal",
                                  "error", "load", "tap",   "meter",
@@ -136,9 +140,9 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
   }
   case Effect::Goal:
     if (t < GOAL_FLASH_MS) {
-      const uint32_t step = t / GOAL_STEP_MS;
-      for (size_t i = 0; i < N; ++i) {
-        out[i] = TRICOLOR[(i + step) % 3];
+      // Destellos: la bandera fija, encendida y apagada a cada paso.
+      if ((t / GOAL_STEP_MS) % 2 == 0) {
+        memcpy(out, FLAG, sizeof(FLAG));
       }
       return true;
     }

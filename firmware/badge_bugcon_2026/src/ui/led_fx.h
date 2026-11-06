@@ -31,7 +31,7 @@ enum class Effect : uint8_t {
   None,
   Wave,    // Ola de estadio: verde, blanco y rojo recorren la cadena (bucle)
   Radar,   // Radar IR: un punto va y viene mientras se busca otro badge (bucle)
-  Goal,    // ¡Gol!: destellos tricolor y desvanecido en verde (una vez)
+  Goal,    // ¡Gol!: destellos de la bandera (R B V V B R) y desvanecido en verde (una vez)
   Error,   // Tres parpadeos rojos (una vez)
   Loading, // Carga: los LEDs se encienden uno por uno en azul (bucle)
   Tap,     // Destello de un LED que se apaga en 200 ms (una vez; ver tap())
