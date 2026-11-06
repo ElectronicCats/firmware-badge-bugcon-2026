@@ -312,13 +312,13 @@ void drawPitch(gfx::Framebuffer &fb, const Area &area) {
   snprintf(title, sizeof(title), "Tú %u - %u CPU", board.goals[0],
            board.goals[1]);
   Area body = theme::drawTitle(fb, area, title);
-  body = theme::drawSoftkeys(
-      fb, body,
-      now == Phase::Aim     ? "Tirar"
-      : now == Phase::Dive  ? "Lanzarse"
-      : now == Phase::Shown ? "Seguir"
-                            : nullptr,
-      now == Phase::Meter || now == Phase::Shot ? nullptr : "Salir");
+  body = theme::drawSoftkeys(fb, body,
+                             now == Phase::Aim || now == Phase::Meter
+                                 ? "Tirar" // Tira al soltar A
+                             : now == Phase::Dive  ? "Lanzarse"
+                             : now == Phase::Shown ? "Seguir"
+                                                   : nullptr,
+                             "Salir"); // B abandona la tanda en cualquier fase
 
   drawMarks(fb, body.x + 4, body.y + 4, "Tú", 0);
   drawMarks(fb, body.x + body.w / 2 + 4, body.y + 4, "CPU", 1);

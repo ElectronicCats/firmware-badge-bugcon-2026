@@ -562,7 +562,8 @@ Area scoreTitle(gfx::Framebuffer &fb, const Area &area) {
 void drawPlace(gfx::Framebuffer &fb, const Area &area) {
   Area body =
       started ? scoreTitle(fb, area) : theme::drawTitle(fb, area, "Futbolito");
-  body = theme::drawSoftkeys(fb, body, "Botones", "Salir");
+  // Salir abandona el partido en pausa; antes de empezar solo es regresar.
+  body = theme::drawSoftkeys(fb, body, "Botones", started ? "Salir" : "Atrás");
   const int16_t row = theme::FONT.lineHeight;
   const gfx::Font &big = gfx::FONT_10X20B;
   int16_t y = body.y + 6;
@@ -696,11 +697,10 @@ void drawTutorial(gfx::Framebuffer &fb, const Area &area) {
   }
   Area body = theme::drawTitle(fb, area, title);
   body = theme::drawSoftkeys(fb, body,
-                             verdict == Verdict::Wrong            ? "Otra vez"
-                             : done && lesson + 1 == LESSON_COUNT ? "¡Jugar!"
-                             : done                               ? "Sigue"
-                             : l.kind == Kind::Shoot              ? "Patear"
-                                                                  : nullptr,
+                             verdict == Verdict::Wrong ? "Otra vez"
+                             : done                    ? "Seguir"
+                             : l.kind == Kind::Shoot   ? "Patear"
+                                                       : nullptr,
                              "Saltar");
   if (drill) {
     const Area field = drawField(fb, body, practice);
