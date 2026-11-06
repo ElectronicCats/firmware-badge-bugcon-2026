@@ -52,7 +52,8 @@ Light light = Light::Off;
 uint8_t slot = 0;
 uint8_t timerMin = cfg::desk::TIMER_MIN;
 
-bool framed = false; // El marco tiene una imagen cargada
+bool framed = false;    // El marco tiene una imagen cargada
+bool frameKeys = false; // Softkeys sobre la imagen hasta el siguiente botón
 Timer timer = Timer::Idle;
 uint32_t timerStartedAt = 0;
 int32_t shown = -1; // Minuto del reloj o minutos restantes en pantalla
@@ -214,6 +215,7 @@ void setView(View next) {
   shown = -1;
   if (view == View::Frame) {
     showSlot(findSlot(slot, 0));
+    frameKeys = true; // Que se vea cómo salir
   }
   LOG_I(TAG, "vista %s", VIEW_NAMES[static_cast<uint8_t>(view)]);
   app_manager::invalidate(true); // Sin fantasmas de la vista anterior
@@ -366,6 +368,11 @@ void updateTokenLeds(const usb_protocol::Tokens *t) {
 void draw(gfx::Framebuffer &fb, const Area &area) {
   if (view == View::Frame && framed) {
     frame::draw(fb, area); // Pantalla completa, sin barras
+    if (frameKeys) {
+      const int16_t top = area.y + area.h - cfg::ui::BAR_HEIGHT;
+      fb.fillRect(area.x, top, area.w, cfg::ui::BAR_HEIGHT, Color::White);
+      theme::drawSoftkeys(fb, area, "Luz", "Salir");
+    }
     return;
   }
   Area body =
@@ -403,6 +410,10 @@ bool onEvent(const Event &event) {
     return false;
   }
   const auto id = static_cast<Id>(event.source);
+  if (frameKeys && view == View::Frame) {
+    frameKeys = false; // El botón también hace lo suyo
+    app_manager::invalidate();
+  }
   if (timer == Timer::Done) { // Cualquier botón calla la alarma
     LOG_I(TAG, "alarma vista");
     if (id == Id::B) {
@@ -459,8 +470,9 @@ bool onEvent(const Event &event) {
 }
 
 void tick() {
-  if (power::state() == power::State::Usb) {
-    app_manager::holdOpen(); // Con USB no regresa al gafete
+  // Con USB, o con el temporizador en marcha, no regresa al gafete
+  if (power::state() == power::State::Usb || timer == Timer::Running) {
+    app_manager::holdOpen();
   }
   if (timer == Timer::Running) {
     const uint32_t left = timerLeftMs();

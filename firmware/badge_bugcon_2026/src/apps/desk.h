@@ -8,7 +8,9 @@
  *  - Reloj: la hora en grande y la fecha (app_manager::localTime(), se fija
  *    con `TIME` por USB: `tools/badge_usb.py time`); cambia cada minuto.
  *  - Marco: un slot de imagen a pantalla completa (services/slots, apps/frame,
- *    patrón del keychain); Arriba/Abajo pasan a la siguiente imagen. Un UPLD
+ *    patrón del keychain); Arriba/Abajo pasan a la siguiente imagen. Al
+ *    entrar, "Luz"/"Salir" tapan el pie de la imagen hasta el siguiente
+ *    botón, para que se vea cómo salir. Un UPLD
  *    o SHOW por USB con el escritorio abierto cae aquí, no en apps/frame.
  *  - Temporizador: cuenta regresiva de cfg::desk::TIMER_MIN minutos
  *    (Arriba/Abajo la cambian, A inicia o para); los LEDs bajan como un
@@ -26,10 +28,12 @@
  * blanca, ola); el comando USB `LED <rrggbb>` los usa de notificador desde la
  * PC. Al salir del escritorio se apagan.
  *
- * Con USB (estado USB de services/power) la app no regresa al gafete por
- * cfg::ui::IDLE_ROOT_MS. Con pilas se comporta como cualquier app (al minuto
- * sin botones vuelve al gafete y el badge puede dormir): el reloj cada minuto
- * y los LEDs no caben en el presupuesto de las AAA.
+ * Con USB (estado USB de services/power) o con el temporizador en marcha la
+ * app no regresa al gafete por cfg::ui::IDLE_ROOT_MS (un temporizador que se
+ * cancela solo no sirve; con pilas el medidor de LEDs no deja dormir). Si
+ * no, con pilas se comporta como cualquier app (al minuto sin botones vuelve
+ * al gafete y el badge puede dormir): el reloj cada minuto y los LEDs no caben
+ * en el presupuesto de las AAA.
  */
 #pragma once
 
