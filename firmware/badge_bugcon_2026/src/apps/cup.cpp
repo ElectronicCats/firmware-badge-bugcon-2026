@@ -523,6 +523,22 @@ void onEnter() {
   }
 }
 
+// Renglón en pantalla de cada opción de la plantilla: sin partidos,
+// "¿Cómo se juega?" va arriba de los jugadores (drawSquad).
+uint8_t shownRow(uint8_t slot) {
+  if (played || slot == IR_ROW) {
+    return slot;
+  }
+  return slot == TUTORIAL_ROW ? 0 : slot + 1;
+}
+
+uint8_t slotAtRow(uint8_t row) {
+  if (played || row == IR_ROW) {
+    return row;
+  }
+  return row == 0 ? TUTORIAL_ROW : row - 1;
+}
+
 bool onEvent(const Event &event) {
   if (event.type != EventType::ButtonPressed) {
     return false;
@@ -535,7 +551,9 @@ bool onEvent(const Event &event) {
   case Phase::Squad:
     if (vertical) {
       constexpr uint8_t ROWS = IR_ROW + 1;
-      selectedSlot = (selectedSlot + (id == Id::Up ? ROWS - 1 : 1)) % ROWS;
+      const uint8_t row =
+          (shownRow(selectedSlot) + (id == Id::Up ? ROWS - 1 : 1)) % ROWS;
+      selectedSlot = slotAtRow(row);
     } else if (id == Id::Left || id == Id::Right) {
       if (selectedSlot == TUTORIAL_ROW || selectedSlot == IR_ROW) {
         return true;
@@ -617,8 +635,12 @@ bool onEvent(const Event &event) {
     return false;
   case Phase::Final:
     if (id == Id::A) {
-      irMatch = false;
-      enter(Phase::Squad);
+      if (irMatch) {
+        irMatch = false;
+        enter(Phase::Squad); // La revancha por IR se vuelve a buscar
+      } else {
+        startMatch();
+      }
       return true;
     }
     return false;
@@ -653,7 +675,11 @@ void tick() {
       resolvePlay(side0, side1);
     }
   } else if (phase.is(Phase::IrConnect)) {
-    app_manager::holdOpen(); // Buscando/escuchando/intercambiando
+    // Buscando/escuchando/intercambiando; con el resultado (no se encontró,
+    // se perdió) regresa sola al gafete como cualquier pantalla.
+    if (link.state() != cup_link::State::Idle) {
+      app_manager::holdOpen();
+    }
     // Plantillas y semilla listas: no hay evento propio (el intercambio
     // termina con Result::Ok hasta la última jugada), así que se sondea.
     if (link.state() == cup_link::State::Exchanging && link.ready()) {
@@ -695,7 +721,7 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   const int16_t right = body.x + body.w - 2;
   char text[40];
   int16_t y = body.y;
-  // Sin partidos, arriba; Arriba/Abajo no cambian porque la lista es cíclica.
+  // Sin partidos, arriba (shownRow).
   const auto helpRow = [&] {
     fb.drawText(body.x + 2, y, "¿Cómo se juega?", theme::FONT,
                 listRow(fb, body, y, help));
@@ -751,7 +777,9 @@ void drawSquad(gfx::Framebuffer &fb, const Area &area) {
   snprintf(text, sizeof(text), "Álbum: %u estampas",
            static_cast<unsigned>(candidateCount - 1));
   theme::drawCentered(fb, body, bottom - 2 * row, text);
-  theme::drawCentered(fb, body, bottom - row, "Izq/Der cambia al jugador");
+  if (!help && !ir) {
+    theme::drawCentered(fb, body, bottom - row, "Izq/Der cambia al jugador");
+  }
 }
 
 // Cancha al pie (yo ataco a la derecha) con el balón donde terminó la última
@@ -815,7 +843,7 @@ void drawPick(gfx::Framebuffer &fb, const Area &area) {
 
 void drawShown(gfx::Framebuffer &fb, const Area &area) {
   Area body = scoreTitle(fb, area);
-  body = theme::drawSoftkeys(fb, body, "Seguir", nullptr);
+  body = theme::drawSoftkeys(fb, body, "Seguir", "Salir");
   const int16_t row = theme::FONT.lineHeight;
   const uint8_t a = last.ball;
   const char *actor = names[a][last.actor];
@@ -885,7 +913,7 @@ void statRow(gfx::Framebuffer &fb, const Area &body, int16_t y,
 
 void drawFinal(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Final");
-  body = theme::drawSoftkeys(fb, body, "Otra", "Salir");
+  body = theme::drawSoftkeys(fb, body, irMatch ? "Seguir" : "Otra", "Salir");
   const cup::Stats &s = match.stats;
   const gfx::Font &big = gfx::FONT_12X24B;
   const int16_t row = theme::FONT.lineHeight;
@@ -1004,16 +1032,11 @@ void drawCycle(gfx::Framebuffer &fb, const Area &body) {
 
 void drawTutorial(gfx::Framebuffer &fb, const Area &area) {
   const Lesson &l = LESSONS[lesson];
-  const bool last = lesson + 1 == LESSON_COUNT;
   const bool asking = l.kind == Kind::Quiz && verdict != Verdict::Right;
   char title[32];
   snprintf(title, sizeof(title), "%u/%u %s", lesson + 1, LESSON_COUNT, l.title);
   Area body = theme::drawTitle(fb, area, title);
-  body = theme::drawSoftkeys(fb, body,
-                             asking ? "Elegir"
-                             : last ? "¡Jugar!"
-                                    : "Sigue",
-                             "Saltar");
+  body = theme::drawSoftkeys(fb, body, asking ? "Elegir" : "Seguir", "Saltar");
   switch (l.kind) {
   case Kind::Quiz:
     drawQuiz(fb, body);
