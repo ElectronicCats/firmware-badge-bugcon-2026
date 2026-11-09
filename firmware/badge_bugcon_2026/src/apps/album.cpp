@@ -49,18 +49,6 @@ void nickname(const card::Card &c, char *out, size_t size) {
   out[copied] = '\0';
 }
 
-// Recorta `text` (en su lugar) a lo que quepa en maxW px sin partir un
-// carácter UTF-8.
-void clip(char *text, int16_t maxW, const gfx::Font &font) {
-  size_t length = strlen(text);
-  while (length > 0 && gfx::Framebuffer::textWidth(text, font) > maxW) {
-    do {
-      --length;
-    } while (length > 0 && (static_cast<uint8_t>(text[length]) & 0xC0) == 0x80);
-    text[length] = '\0';
-  }
-}
-
 // --- Secciones ---------------------------------------------------------------
 enum class Kind : uint8_t { Last, All, Team, Special };
 
@@ -172,6 +160,22 @@ size_t perPage = 1;
 int16_t pageCols = 1;
 
 // --- Portada -----------------------------------------------------------------
+// "Última: <nick>" o la sección con su número de estampas a la derecha.
+const char *sectionLabel(size_t i, char *right) {
+  const Section s = sectionAt(i);
+  if (s.kind == Kind::Last) {
+    static char text[sizeof("Última: ") + card::NICK_BYTES] = "Última: ";
+    nickname(last()->card, text + strlen("Última: "),
+             sizeof(text) - strlen("Última: "));
+    return text;
+  }
+  if (s.kind != Kind::All) {
+    snprintf(right, theme::LIST_RIGHT, "%u",
+             static_cast<unsigned>(itemCount(s)));
+  }
+  return sectionName(s);
+}
+
 void drawIndex(gfx::Framebuffer &fb, const Area &area) {
   char title[24];
   snprintf(title, sizeof(title), "Álbum %u/%u", album::collected(),
@@ -179,40 +183,9 @@ void drawIndex(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, title);
   body = theme::drawSoftkeys(fb, body, "Abrir", "Atrás");
 
-  const gfx::Font &font = theme::FONT;
-  const int16_t row = font.lineHeight;
   const size_t count = sectionCount();
-  const size_t visible = max<int16_t>(body.h / row, 1);
   selectedSection = min(selectedSection, count - 1);
-  if (selectedSection < indexTop) {
-    indexTop = selectedSection;
-  } else if (selectedSection >= indexTop + visible) {
-    indexTop = selectedSection - visible + 1;
-  }
-  for (size_t i = indexTop; i < count && i < indexTop + visible; ++i) {
-    const int16_t y = body.y + (i - indexTop) * row;
-    Color ink = Color::Black;
-    if (i == selectedSection) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
-      ink = Color::White;
-    }
-    const Section s = sectionAt(i);
-    if (s.kind == Kind::Last) {
-      char text[sizeof("Última: ") + card::NICK_BYTES] = "Última: ";
-      nickname(last()->card, text + strlen(text), sizeof(text) - strlen(text));
-      clip(text, body.w - 4, font);
-      fb.drawText(body.x + 2, y, text, font, ink);
-      continue;
-    }
-    fb.drawText(body.x + 2, y, sectionName(s), font, ink);
-    if (s.kind != Kind::All) {
-      char number[8];
-      snprintf(number, sizeof(number), "%u",
-               static_cast<unsigned>(itemCount(s)));
-      const int16_t w = gfx::Framebuffer::textWidth(number, font);
-      fb.drawText(body.x + body.w - w - 2, y, number, font, ink);
-    }
-  }
+  theme::drawList(fb, body, count, selectedSection, indexTop, sectionLabel);
 }
 
 extern const app_manager::App PAGE;
@@ -234,25 +207,22 @@ void openLast() {
 }
 
 bool onIndexEvent(const Event &event) {
-  const size_t count = sectionCount();
-  if (isPress(event, Id::Up) || isPress(event, Id::Down)) {
-    const size_t step = isPress(event, Id::Up) ? count - 1 : 1;
-    selectedSection = (selectedSection + step) % count;
-    app_manager::invalidate();
-  } else if (isPress(event, Id::A)) {
-    const Section next = sectionAt(selectedSection);
-    if (next.kind == Kind::Last) {
-      openLast();
-      return true;
-    }
-    if (next.kind != section.kind || next.team != section.team) {
-      cursor = 0;
-    }
-    section = next;
-    app_manager::push(PAGE);
-  } else {
+  if (theme::listEvent(event, sectionCount(), selectedSection)) {
+    return true;
+  }
+  if (!isPress(event, Id::A)) {
     return false;
   }
+  const Section next = sectionAt(selectedSection);
+  if (next.kind == Kind::Last) {
+    openLast();
+    return true;
+  }
+  if (next.kind != section.kind || next.team != section.team) {
+    cursor = 0;
+  }
+  section = next;
+  app_manager::push(PAGE);
   return true;
 }
 
@@ -320,7 +290,7 @@ void drawSlot(gfx::Framebuffer &fb, int16_t x, int16_t y, const Grid &g,
   theme::drawCentered(fb, box, top, text, ink, font);
   char nick[card::NICK_BYTES + 1];
   nickname(*item.card, nick, sizeof(nick));
-  clip(nick, box.w - 4, small);
+  theme::clip(nick, sizeof(nick), box.w - 4, small);
   theme::drawCentered(fb, box, top + font.lineHeight, nick, ink, small);
 }
 
