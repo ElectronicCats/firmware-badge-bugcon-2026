@@ -916,8 +916,8 @@ provisionado).
   borra **A sostenida**
   (`ButtonLongPress`) presionada ya en esa pantalla: una A sostenida desde la
   lista no cuenta. B, B sostenido o los 60 s sin botones cancelan sin tocar
-  nada. El resultado sale al pie de la lista y en el log
-  (`[ajustes] Borrar progreso: ok`).
+  nada. El resultado sale al pie de la lista (`theme::drawFooter`) hasta la
+  siguiente tecla, y en el log (`[ajustes] Borrar progreso: ok`).
 - **Después de borrar:** como un badge nuevo, el siguiente botón vuelve a dar
   "Debut" y, tras reiniciar, se abren las luces de N1.
 

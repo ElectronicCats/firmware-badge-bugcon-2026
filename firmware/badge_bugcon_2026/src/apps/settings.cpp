@@ -102,9 +102,7 @@ void drawConfirm(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(fb, body, "Mantén: borrar", "Cancelar");
   const int16_t row = theme::FONT.lineHeight;
   fb.drawText(body.x + 2, body.y + row / 2, c.lines, theme::FONT, Color::Black);
-  theme::drawCentered(fb, body, body.y + body.h - 2 * row,
-                      "No se puede deshacer.");
-  theme::drawCentered(fb, body, body.y + body.h - row, "Mantén A para borrar");
+  theme::drawFooter(fb, body, "No se puede deshacer.", "Mantén A para borrar");
 }
 
 // A sostenida desde la lista no cuenta: hay que soltarla y volver a
@@ -141,19 +139,18 @@ const char *label(size_t i, char *) { return CHOICES[i].label; }
 void draw(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Ajustes");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
+  body = theme::drawFooter(fb, body, notice, nullptr);
   theme::drawList(fb, body, OPTION_COUNT, selected, top, label);
-  if (notice != nullptr) {
-    theme::drawCentered(fb, body, body.y + body.h - theme::FONT.lineHeight,
-                        notice);
-  }
 }
 
 bool onEvent(const Event &event) {
-  if (theme::listEvent(event, OPTION_COUNT, selected)) {
-    notice = nullptr;
-  } else if (isPress(event, Id::A)) {
+  if (notice != nullptr && event.type == EventType::ButtonPressed) {
+    notice = nullptr; // El resultado dura hasta la siguiente tecla
+    app_manager::invalidate();
+  }
+  if (isPress(event, Id::A)) {
     app_manager::push(CONFIRM);
-  } else {
+  } else if (!theme::listEvent(event, OPTION_COUNT, selected)) {
     return false;
   }
   return true;
