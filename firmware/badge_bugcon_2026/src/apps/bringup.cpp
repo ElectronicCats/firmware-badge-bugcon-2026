@@ -198,7 +198,7 @@ constexpr const char *HELP =
     "                    y mide su ciclo de trabajo (50 %)\r\n"
     "  ir remote [b [k]] marcas del control remoto / botones de la\r\n"
     "                    marca b / tiempos del botón k\r\n"
-    "  ir replay <b> <k> repite el botón k de la marca b (A en la app)\r\n"
+    "  ir replay <b> <k> envía el botón k de la marca b (un toque de A)\r\n"
     "  ir brand add <nombre> | ir brand rm <b>  agrega/borra una marca "
     "propia\r\n"
     "  ir timing [lm ls m s0 s1] tiempos de símbolo en us; sin\r\n"
@@ -1621,9 +1621,11 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
       }
     }
   } else if (strcmp(mode, "remote") == 0 && argc <= 4) {
-    // REMOTE <b> <k> <botón> <protocolo|-> <Hz> n=<tiempos> [A=0x… C=0x…] de
-    // cada botón de la marca b (n=0 = vacío; dirección y comando como en
-    // Flipper Zero, si se reconoce); con k, solo ése y además RAW.
+    // REMOTE <b> <k> <botón> <protocolo|-> <Hz> n=<tiempos> [A=0x… C=0x…]
+    // <parsed|raw> de cada botón de la marca b (n=0 = vacío; dirección y
+    // comando como en Flipper Zero, si se reconoce; parsed = guardado así y
+    // se envía con los tiempos de su protocolo); con k, solo ése y además
+    // RAW con lo que se envía.
     // El búfer de irloop: `ir` no corre con una prueba en curso.
     static_assert(ir_frame::MAX_DURATIONS >= cfg::remote::MAX_DURATIONS, "");
     uint16_t *d = irExpectedDurations;
@@ -1634,7 +1636,8 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
          ir_remote::brandName(b) != nullptr && first >= 0 &&
          last <= ir_remote::BUTTONS;
     for (long k = first; ok && k < last; ++k) {
-      const size_t n = ir_remote::load(b, k, d);
+      bool parsed = false;
+      const size_t n = ir_remote::load(b, k, d, false, &parsed);
       const ir_protocol::Message m = ir_protocol::decode(d, n);
       Serial.printf("REMOTE %ld %ld %s %s %luHz n=%u", b, k,
                     ir_remote::buttonName(k), n ? m.variant->name : "-",
@@ -1644,7 +1647,7 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
         Serial.printf(" A=0x%lX C=0x%lX", static_cast<unsigned long>(m.address),
                       static_cast<unsigned long>(m.command));
       }
-      Serial.print("\r\n");
+      Serial.print(n == 0 ? "\r\n" : parsed ? " parsed\r\n" : " raw\r\n");
       if (argc == 4) {
         Serial.printf("RAW %u", static_cast<unsigned>(n));
         printDurations(d, n, n);
