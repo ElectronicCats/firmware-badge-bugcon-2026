@@ -13,11 +13,19 @@ namespace challenges {
 namespace {
 
 using app_manager::Area;
-using buttons::Id;
 using gfx::Color;
 namespace ce = challenge_engine;
 
 size_t selected = 0;
+size_t top = 0; // Caben todos: no se mueve
+
+const char *label(size_t i, char *right) {
+  strlcpy(right, ce::stateName(ce::state(i)), theme::LIST_RIGHT);
+  static char name[24];
+  snprintf(name, sizeof(name), "%u %s", static_cast<unsigned>(i + 1),
+           specials::def(ce::award(i)).name);
+  return name;
+}
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
   size_t solved = 0;
@@ -37,22 +45,10 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
               font, Color::Black);
   body.y += 2 * row + row / 2;
   body.h -= 2 * row + row / 2;
-  for (size_t i = 0; i < ce::count(); ++i) {
-    const int16_t y = body.y + i * row;
-    Color ink = Color::Black;
-    if (i == selected) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
-      ink = Color::White;
-    }
-    char name[24];
-    snprintf(name, sizeof(name), "%u %s", static_cast<unsigned>(i + 1),
-             specials::def(ce::award(i)).name);
-    fb.drawText(body.x + 2, y, name, font, ink);
-    const char *state = ce::stateName(ce::state(i));
-    fb.drawText(body.x + body.w - gfx::Framebuffer::textWidth(state, font) - 2,
-                y, state, font, ink);
-  }
-  int16_t y = body.y + ce::count() * row + row / 2;
+  const Area list = {body.x, body.y, body.w,
+                     static_cast<int16_t>(ce::count() * cfg::ui::LIST_ROW_H)};
+  int16_t y =
+      theme::drawList(fb, list, ce::count(), selected, top, label).y + row / 2;
   fb.drawHLine(body.x, y - row / 4, body.w, Color::Black);
   const char *hint = ce::hint(selected);
   if (!ce::available()) {
@@ -73,16 +69,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 }
 
 bool onEvent(const Event &event) {
-  if (event.type != EventType::ButtonPressed) {
-    return false;
-  }
-  const auto id = static_cast<Id>(event.source);
-  if (id != Id::Up && id != Id::Down) {
-    return false;
-  }
-  selected = (selected + (id == Id::Up ? ce::count() - 1 : 1)) % ce::count();
-  app_manager::invalidate();
-  return true;
+  return theme::listEvent(event, ce::count(), selected);
 }
 
 } // namespace
