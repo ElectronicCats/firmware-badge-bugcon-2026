@@ -50,44 +50,6 @@ Area softkeys(gfx::Framebuffer &fb, const Area &body, const char *a,
   return theme::drawSoftkeys(fb, body, a, b);
 }
 
-// Lista con desplazamiento: un renglón por opción, la elegida en negativo y
-// "*" a la derecha de las marcadas. `top` es el primer renglón visible.
-void drawList(gfx::Framebuffer &fb, const Area &body, size_t count,
-              size_t selected, size_t &top, const char *(*label)(size_t),
-              bool (*marked)(size_t)) {
-  const gfx::Font &font = theme::FONT;
-  const int16_t row = font.lineHeight;
-  const size_t visible = max<int16_t>(body.h / row, 1);
-  if (selected < top) {
-    top = selected;
-  } else if (selected >= top + visible) {
-    top = selected - visible + 1;
-  }
-  for (size_t i = top; i < count && i < top + visible; ++i) {
-    const int16_t y = body.y + (i - top) * row;
-    Color ink = Color::Black;
-    if (i == selected) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
-      ink = Color::White;
-    }
-    fb.drawText(body.x + 2, y, label(i), font, ink);
-    if (marked != nullptr && marked(i)) {
-      const int16_t w = gfx::Framebuffer::textWidth("*", font);
-      fb.drawText(body.x + body.w - w - 2, y, "*", font, ink);
-    }
-  }
-}
-
-// Arriba/abajo con vuelta; false si no era una flecha vertical.
-bool moveInList(const Event &event, size_t count, size_t &selected) {
-  if (!isPress(event, Id::Up) && !isPress(event, Id::Down)) {
-    return false;
-  }
-  selected = (selected + (isPress(event, Id::Up) ? count - 1 : 1)) % count;
-  app_manager::invalidate();
-  return true;
-}
-
 extern const app_manager::App EDIT;
 extern const app_manager::App PICKER;
 extern const app_manager::App STATS;
@@ -154,7 +116,7 @@ size_t field = 0;
 size_t fieldTop = 0;
 bool pickingTeam = false; // Lo que edita PICKER
 
-const char *fieldLabel(size_t i) { return FIELDS[i]; }
+const char *fieldLabel(size_t i, char *) { return FIELDS[i]; }
 
 static_assert(keyboard::MAX_BYTES == card::NICK_BYTES, "el teclado mide 16 B");
 char nick[card::NICK_BYTES + 1]; // Lo que tenía al abrir el teclado
@@ -177,11 +139,11 @@ const char *saveNickname(const char *text) {
 void drawEdit(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Editar estampa");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
-  drawList(fb, body, FIELD_COUNT, field, fieldTop, fieldLabel, nullptr);
+  theme::drawList(fb, body, FIELD_COUNT, field, fieldTop, fieldLabel);
 }
 
 bool onEditEvent(const Event &event) {
-  if (moveInList(event, FIELD_COUNT, field)) {
+  if (theme::listEvent(event, FIELD_COUNT, field)) {
     return true;
   }
   if (!isPress(event, Id::A)) {
@@ -225,14 +187,16 @@ uint8_t currentChoice() {
   return pickingTeam ? card::get().team : card::get().position;
 }
 
-const char *choiceLabel(size_t i) {
+// "*" a la derecha de la que tiene mi estampa.
+const char *choiceLabel(size_t i, char *right) {
   const uint8_t value = choiceValue(i);
+  if (value == currentChoice()) {
+    strlcpy(right, "*", theme::LIST_RIGHT);
+  }
   const char *name =
       pickingTeam ? card::teamName(value) : card::positionName(value);
   return name != nullptr ? name : "Ninguna";
 }
-
-bool isCurrentChoice(size_t i) { return choiceValue(i) == currentChoice(); }
 
 void onPickerEnter() {
   const uint8_t current = currentChoice();
@@ -243,12 +207,11 @@ void onPickerEnter() {
 void drawPicker(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, pickingTeam ? "Villa" : "Posición");
   body = theme::drawSoftkeys(fb, body, "Guardar", "Atrás");
-  drawList(fb, body, catalogCount() + 1, choice, choiceTop, choiceLabel,
-           isCurrentChoice);
+  theme::drawList(fb, body, catalogCount() + 1, choice, choiceTop, choiceLabel);
 }
 
 bool onPickerEvent(const Event &event) {
-  if (moveInList(event, catalogCount() + 1, choice)) {
+  if (theme::listEvent(event, catalogCount() + 1, choice)) {
     return true;
   }
   if (!isPress(event, Id::A)) {
