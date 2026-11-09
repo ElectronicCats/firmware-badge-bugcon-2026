@@ -16,7 +16,11 @@
  *    cfg::remote::MAX_FRAMES tramas o END_MS sin otra, con el silencio medido
  *    entre ellas. Se guarda en crudo en el archivo de ese botón de esa marca
  *    y services/ir_protocol pone el nombre y la portadora al repetirlo. Sin
- *    nada en LEARN_MS, o B, regresa a los botones.
+ *    nada en LEARN_MS, o B, regresa a los botones. Una trama que ya no cabe
+ *    descarta la captura entera ("Código muy largo").
+ *  - Código leído: protocolo, dirección y comando (ir_protocol::decode()) u
+ *    "Otro". A guarda, → envía sin guardar, B pregunta si se descarta para
+ *    leer otra vez. Nada se escribe antes de A.
  *  - Repetir: ir_link::sendCode() con la portadora del protocolo (38 kHz si
  *    no lo reconoce) al ciclo de los códigos de TV, como TV-Gone.
  *  - No regresa al gafete por IDLE_ROOT_MS (holdOpen()): se queda

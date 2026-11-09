@@ -32,7 +32,12 @@ constexpr uint8_t ADD_ROW = 0xFF; // Renglón "+ Agregar marca"
 static_assert(ir_remote::NAME_BYTES == keyboard::MAX_BYTES,
               "el nombre de la marca se escribe con el teclado");
 
-enum class Screen : uint8_t { Brands, Buttons, Learn, Delete };
+// Learn → Result ("Código leído") → Discard ("¿Descartar este código?"):
+// la captura vive en `durations` hasta Guardar o Descartar.
+enum class Screen : uint8_t { Brands, Buttons, Learn, Result, Discard, Delete };
+constexpr leds::Color READ_TAP = {0, 255, 255}; // Cian por trama, como Flipper
+constexpr leds::Color DONE_TAP = {0, 255, 0};   // Verde: ya se leyó
+constexpr uint32_t TAP_GAP_MS = 80;             // Entre destellos
 
 // Un solo búfer para aprender y para repetir: ir_transmitter::send() copia
 // los tiempos al RMT, así que queda libre en cuanto sendCode() regresa.
@@ -42,6 +47,8 @@ uint8_t frames = 0; // Tramas capturadas
 uint32_t lastUs = 0;
 uint32_t lastMs = 0;
 uint32_t learnAt = 0;
+uint32_t tapMs = 0;
+ir_protocol::Message code = {}; // De la captura (pantalla Result)
 
 Screen screen = Screen::Brands;
 uint8_t rows[BRANDS + 1]; // Marcas existentes y, si cabe otra, ADD_ROW
@@ -54,10 +61,16 @@ uint8_t button = 0;
 size_t brandTop = 0; // Primer renglón visible de cada lista
 size_t buttonTop = 0;
 bool aDown = false; // A se presionó en esta pantalla (no al abrirla)
-char message[40] = "";
+char message[64] = ""; // Un '\n' pone la 2.ª parte en el renglón de abajo
 ir_link::Observer previous = nullptr; // La QA (y detrás, la consola)
 
 bool learning() { return screen == Screen::Learn; }
+
+// `durations` tiene una captura sin guardar: no se puede cargar otro botón.
+bool holding() {
+  return (learning() && frames > 0) || screen == Screen::Result ||
+         screen == Screen::Discard;
+}
 
 bool isPress(const Event &event, Id id) {
   return event.type == EventType::ButtonPressed &&
@@ -158,18 +171,44 @@ void stopLearning(const char *text, led_fx::Effect effect) {
   app_manager::invalidate();
 }
 
+// Nada se escribe hasta "Guardar": "Otra vez" o salir dejan el botón como
+// estaba.
 void finishLearning() {
+  code = ir_protocol::decode(durations, length);
+  LOG_I(TAG, "leido %u %u %s A=0x%lX C=0x%lX n=%u tramas=%u", brand, button,
+        code.variant->name, static_cast<unsigned long>(code.address),
+        static_cast<unsigned long>(code.command),
+        static_cast<unsigned>(length), frames);
+  screen = Screen::Result;
+  message[0] = '\0';
+  led_fx::tap(0, DONE_TAP);
+  app_manager::invalidate();
+}
+
+void saveCode() {
   if (!ir_remote::save(brand, button, durations, length)) {
     LOG_W(TAG, "no se guardó %u %u", brand, button);
-    stopLearning("No se pudo guardar", led_fx::Effect::Error);
-    return;
+    strlcpy(message, "No se pudo guardar", sizeof(message));
+    led_fx::play(led_fx::Effect::Error);
+    app_manager::invalidate();
+    return; // Sigue en Result: A lo intenta otra vez
   }
   masks[brand] |= 1u << button;
-  protocols[button] = ir_protocol::decode(durations, length).variant->name;
-  LOG_I(TAG, "aprendido %u %u %s n=%u tramas=%u", brand, button,
-        protocols[button], static_cast<unsigned>(length), frames);
+  protocols[button] = code.variant->name;
+  LOG_I(TAG, "guardado %u %u %s", brand, button, protocols[button]);
   stopLearning("", led_fx::Effect::Goal);
-  say("Aprendido");
+  say("Guardado");
+}
+
+// "Probar": la captura sale tal cual se guardaría (como Send en Flipper).
+void tryCode() {
+  if (ir_link::sendCode(durations, length, code.variant->carrierHz)) {
+    LOG_I(TAG, "probar %u %u %s", brand, button, code.variant->name);
+    say("Enviado");
+  } else {
+    strlcpy(message, "Espera un momento", sizeof(message));
+    app_manager::invalidate();
+  }
 }
 
 // Llega en el despacho de eventos (ir_link), antes que tick().
@@ -195,10 +234,10 @@ void onIrFrame(const uint16_t *d, size_t n, ir_frame::Status status,
     airUs += d[i];
   }
   if (length + (frames > 0) + n > cfg::remote::MAX_DURATIONS) {
-    frames = cfg::remote::MAX_FRAMES; // Lo que ya cabe es la pulsación
-    if (length == 0) {
-      stopLearning("Código muy largo", led_fx::Effect::Error);
-    }
+    // Como el OVERRUN de Flipper: se descarta la captura entera, nunca una
+    // pulsación recortada que la TV no reconocería.
+    LOG_I(TAG, "muy largo %u %u", brand, button);
+    stopLearning("Código muy largo", led_fx::Effect::Error);
     return;
   }
   if (frames > 0) {
@@ -218,6 +257,10 @@ void onIrFrame(const uint16_t *d, size_t n, ir_frame::Status status,
   ++frames;
   lastUs = endUs;
   lastMs = millis();
+  if (frames == 1 || lastMs - tapMs >= TAP_GAP_MS) {
+    tapMs = lastMs;
+    led_fx::tap(frames - 1, READ_TAP);
+  }
 }
 
 void tick() {
@@ -233,7 +276,8 @@ void tick() {
     finishLearning();
   } else if (frames == 0 && now - learnAt >= cfg::remote::LEARN_MS) {
     LOG_I(TAG, "sin código %u %u", brand, button);
-    stopLearning("No llegó ningún código", led_fx::Effect::Error);
+    stopLearning("No llegó ningún código\nAcerca el control y repite",
+                 led_fx::Effect::Error);
   }
 }
 
@@ -244,8 +288,10 @@ void onEnter() {
   loadBrands();
 }
 
+// B sostenido (al gafete) también sale de Result sin preguntar: el botón
+// conserva su código anterior.
 void onExit() {
-  if (learning()) {
+  if (learning() || holding()) {
     screen = Screen::Buttons;
     led_fx::stop();
   }
@@ -316,6 +362,33 @@ bool onButtonsEvent(const Event &event) {
   return true;
 }
 
+bool onResultEvent(const Event &event) {
+  if (isPress(event, Id::A)) {
+    saveCode();
+  } else if (isPress(event, Id::Right)) {
+    tryCode();
+  } else if (isPress(event, Id::B)) {
+    screen = Screen::Discard;
+    app_manager::invalidate();
+  } else {
+    return event.source == static_cast<uint8_t>(Id::A);
+  }
+  return true;
+}
+
+bool onDiscardEvent(const Event &event) {
+  if (isPress(event, Id::A)) {
+    LOG_I(TAG, "descartado %u %u", brand, button);
+    startLearning();
+  } else if (isPress(event, Id::B)) {
+    screen = Screen::Result;
+    app_manager::invalidate();
+  } else {
+    return event.source == static_cast<uint8_t>(Id::A);
+  }
+  return true;
+}
+
 bool onDeleteEvent(const Event &event) {
   if (isPress(event, Id::A)) {
     const bool ok = ir_remote::removeBrand(brand);
@@ -344,6 +417,10 @@ bool onEvent(const Event &event) {
     LOG_I(TAG, "cancelado %u %u", brand, button);
     stopLearning("Cancelado", led_fx::Effect::None);
     return true;
+  case Screen::Result:
+    return onResultEvent(event);
+  case Screen::Discard:
+    return onDiscardEvent(event);
   case Screen::Delete:
     return onDeleteEvent(event);
   case Screen::Buttons:
@@ -381,7 +458,14 @@ void drawRows(gfx::Framebuffer &fb, const Area &body, size_t count,
     fb.drawText(body.x + body.w - w - 4, textY, right, theme::FONT, ink);
   }
   const int16_t y = body.y + visible * row + line / 4;
-  theme::drawCentered(fb, body, y, message);
+  char first[sizeof(message)];
+  strlcpy(first, message, sizeof(first));
+  char *second = strchr(first, '\n');
+  if (second != nullptr) {
+    *second++ = '\0';
+    hint = second; // El qué hacer del mensaje va antes que la pista
+  }
+  theme::drawCentered(fb, body, y, first);
   theme::drawCentered(fb, body, y + line, hint);
 }
 
@@ -431,6 +515,40 @@ void drawLearn(gfx::Framebuffer &fb, const Area &area) {
               theme::FONT, Color::Black);
 }
 
+// Como learn_success de Flipper: protocolo y "A: 0x… C: 0x…" con un dígito
+// hexadecimal por cada 4 bits de la variante, u "Otro" y cuántos tiempos.
+void drawResult(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Código leído");
+  body = theme::drawSoftkeys(fb, body, "Guardar", "Otra vez");
+  const int16_t line = theme::FONT.lineHeight;
+  char text[48];
+  snprintf(text, sizeof(text), "%s: %s", ir_remote::brandName(brand),
+           ir_remote::buttonName(button));
+  theme::drawCentered(fb, body, body.y + line / 2, text);
+  const ir_protocol::Variant &v = *code.variant;
+  theme::drawCentered(fb, body, body.y + 2 * line, v.name, Color::Black,
+                      gfx::FONT_10X20B);
+  if (&v == &ir_protocol::UNKNOWN) {
+    snprintf(text, sizeof(text), "%u tiempos", static_cast<unsigned>(length));
+  } else {
+    snprintf(text, sizeof(text), "A: 0x%0*lX   C: 0x%0*lX",
+             (v.addressBits + 3) / 4, static_cast<unsigned long>(code.address),
+             (v.commandBits + 3) / 4, static_cast<unsigned long>(code.command));
+  }
+  theme::drawCentered(fb, body, body.y + 4 * line, text);
+  const int16_t y = body.y + body.h - 2 * line;
+  theme::drawCentered(fb, body, y, message);
+  theme::drawCentered(fb, body, y + line, "Derecha: probar");
+}
+
+void drawDiscard(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Otra vez");
+  body = theme::drawSoftkeys(fb, body, "Descartar", "Regresar");
+  const int16_t line = theme::FONT.lineHeight;
+  theme::drawCentered(fb, body, body.y + line, "¿Descartar este código?");
+  theme::drawCentered(fb, body, body.y + 2 * line, "Lo vas a leer de nuevo.");
+}
+
 void drawDelete(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Borrar marca");
   body = theme::drawSoftkeys(fb, body, "Borrar", "Cancelar");
@@ -447,6 +565,12 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   switch (screen) {
   case Screen::Learn:
     drawLearn(fb, area);
+    break;
+  case Screen::Result:
+    drawResult(fb, area);
+    break;
+  case Screen::Discard:
+    drawDiscard(fb, area);
     break;
   case Screen::Delete:
     drawDelete(fb, area);
@@ -471,8 +595,8 @@ void init() {
 }
 
 bool send(uint8_t b, uint8_t k) {
-  if (learning() && frames > 0) {
-    return false; // El búfer tiene una captura a medias
+  if (holding()) {
+    return false; // El búfer tiene una captura sin guardar
   }
   const size_t n = ir_remote::load(b, k, durations);
   if (n == 0) {
