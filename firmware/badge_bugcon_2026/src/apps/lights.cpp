@@ -19,11 +19,14 @@ namespace {
 using buttons::Id;
 
 // Color de cada villa, en el orden de card::teamName(): Hardware, RF,
-// Rookie, OT, Payments, BugBounty, WoSec, APT, Chaviza.
+// Rookie, OT, Payments, BugBounty, WoSec, APT, Chaviza, Nación Hacker, Live
+// Hacking.
 constexpr leds::Color COLORS[] = {{0, 255, 0},   {255, 200, 0},   {0, 255, 200},
                                   {255, 96, 0},  {0, 64, 255},    {255, 0, 0},
-                                  {160, 0, 255}, {255, 255, 255}, {255, 0, 96}};
+                                  {160, 0, 255}, {255, 255, 255}, {255, 0, 96},
+                                  {160, 255, 0}, {255, 0, 255}};
 constexpr size_t COUNT = sizeof(COLORS) / sizeof(COLORS[0]);
+static_assert(COUNT == card::TEAM_COUNT, "un color por villa");
 
 constexpr const char *HELP[] = {"Flechas: villa", "Sacude: porra",
                                 "Mantén B: salir"};

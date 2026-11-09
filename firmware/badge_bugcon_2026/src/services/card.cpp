@@ -26,12 +26,14 @@ constexpr uint16_t AVATAR_VERSION = 1;
 // Las villas del evento. El índice viaja en la estampa: una vez repartidos
 // los badges no se reordena, solo se agrega al final. La web usa la misma
 // tabla.
-const char *const TEAMS[] = {"Hardware", "RF",       "Rookie",
-                             "OT",       "Payments", "BugBounty",
-                             "WoSec",    "APT",      "Chaviza"};
+const char *const TEAMS[] = {
+    "Hardware",    "RF",    "Rookie", "OT",      "Payments",
+    "BugBounty",   "WoSec", "APT",    "Chaviza", "Nación Hacker",
+    "Live Hacking"};
 const char *const POSITIONS[] = {"Portero", "Defensa", "Medio", "Delantero",
                                  "Pentester"};
-constexpr uint8_t TEAM_COUNT = sizeof(TEAMS) / sizeof(TEAMS[0]);
+static_assert(sizeof(TEAMS) / sizeof(TEAMS[0]) == TEAM_COUNT,
+              "card::TEAM_COUNT");
 constexpr uint8_t POSITION_COUNT = sizeof(POSITIONS) / sizeof(POSITIONS[0]);
 const char *const RARITIES[RARITY_COUNT] = {"Común", "Plata", "Oro"};
 const char *const STATS[STAT_COUNT] = {"ATK", "DEF", "HAX", "SUE"};
