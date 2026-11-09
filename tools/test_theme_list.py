@@ -9,7 +9,8 @@ cfg::ui::LIST_ROW_H, el texto empieza en la misma x en todas, `top` sigue a
 la selección, la barra de desplazamiento sale solo si la lista no cabe (con el
 bloque arriba, abajo y de alto proporcional), ↑/↓ dan la vuelta, ↑/↓
 sostenidos saltan una página sin vuelta y un texto que no cabe termina en
-"...".
+"...". También los glifos de A y B en drawSoftkeys (con el peor caso de
+ancho) y la flecha centrada de drawHint.
 
 Uso (biblioteca estándar + un compilador de C++ en el PATH):
   python3 -m unittest tools/test_theme_list.py -v
@@ -26,6 +27,7 @@ CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
 
 PROGRAM = r"""
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "ui/theme.h" // Antes: badge_config.h usa los tipos de stdint.h
 #include "config/badge_config.h"
@@ -196,6 +198,45 @@ int main() {
   for (int16_t x = rightX - 5; x < rightX; ++x)
     for (int16_t y = y14; y < y14 + ROW; ++y) CHECK(!black(x, y));
   CHECK(firstInk(14 - top) == x0); // Pero sí se dibujó
+
+  // Teclas: el glifo de A a la izquierda y el de B a la derecha (cuadro de
+  // 9×11 con la letra en blanco) y, en el peor caso de ancho, ≥ 6 px en
+  // blanco entre las dos etiquetas.
+  fb.fill(gfx::Color::White);
+  const app_manager::Area above =
+      theme::drawSoftkeys(fb, {0, 0, 200, 200}, "Mantén: borrar", "Cancelar");
+  const int16_t bar = above.y + above.h + 2; // Arriba de glifos y texto
+  CHECK(black(1, bar) && black(9, bar + 10) && !black(10, bar));
+  CHECK(black(198, bar) && black(190, bar + 10) && !black(189, bar));
+  int letterA = 0, letterB = 0;
+  for (int16_t x = 2; x < 9; ++x)
+    for (int16_t y = bar; y < bar + 11; ++y) {
+      letterA += !black(x, y);
+      letterB += !black(x + 189, y);
+    }
+  CHECK(letterA > 5 && letterB > 5);
+  const int16_t endA = 13 + gfx::Framebuffer::textWidth("Mantén: borrar",
+                                                        theme::FONT);
+  const int16_t startB = 186 - gfx::Framebuffer::textWidth("Cancelar",
+                                                           theme::FONT);
+  CHECK(startB - endA >= 6);
+  for (int16_t x = endA; x < startB; ++x)
+    for (int16_t y = bar; y < bar + 12; ++y) CHECK(!black(x, y));
+
+  // Pista: flecha + texto, centrados (±1 px).
+  fb.fill(gfx::Color::White);
+  theme::drawHint(fb, {0, 0, 200, 200}, 50, "Opciones");
+  int16_t left = 200, right = -1;
+  for (int16_t x = 0; x < 200; ++x)
+    for (int16_t y = 50; y < 50 + theme::FONT.lineHeight; ++y)
+      if (black(x, y)) {
+        if (x < left) left = x;
+        right = x;
+      }
+  CHECK(left >= 0 && abs(left - (199 - right)) <= 1);
+  int16_t shaft = 50;
+  while (shaft < 62 && !black(left, shaft)) ++shaft;
+  CHECK(run(left, shaft) == 3); // El asta de la flecha, de 3 px
 
   printf(failures == 0 ? "ok\n" : "%d fallas\n", failures);
   return failures != 0;
