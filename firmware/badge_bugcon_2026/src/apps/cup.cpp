@@ -1120,16 +1120,20 @@ void irStatusLines(cup_link::State state, cup_link::Result result,
   }
 }
 
+const char *irOptionLabel(size_t i, char *) {
+  return i == 0 ? "Buscar otro badge" : "Esperar a otro badge";
+}
+
 void drawIrMenu(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Copa con otro badge");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
   const int16_t row = theme::FONT.lineHeight;
-  const char *const OPTIONS[] = {"Buscar otro badge", "Esperar a otro badge"};
-  int16_t y = body.y + row;
-  for (uint8_t i = 0; i < 2; ++i, y += row) {
-    fb.drawText(body.x + 2, y, OPTIONS[i], theme::FONT,
-                listRow(fb, body, y, i == irChoice));
-  }
+  size_t top = 0; // Caben las 2
+  const int16_t y = theme::drawList(fb,
+                                    {body.x, static_cast<int16_t>(body.y + row),
+                                     body.w, 2 * cfg::ui::LIST_ROW_H},
+                                    2, irChoice, top, irOptionLabel)
+                        .y;
   theme::drawCentered(fb, body, y + row, "Uno elige Buscar y el otro");
   theme::drawCentered(fb, body, y + 2 * row, "Esperar. Junten las puntas");
   theme::drawCentered(fb, body, y + 3 * row, "de arriba de los badges.");
