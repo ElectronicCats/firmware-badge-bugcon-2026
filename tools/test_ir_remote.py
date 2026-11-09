@@ -40,6 +40,7 @@ PROGRAM = r"""
 // --- storage:: sobre archivos de la PC ---------------------------------------
 static const char *dirPath = nullptr;
 static size_t fakeUsed = 0; // Lo que fsInfo() dice que está ocupado
+static bool failSave = false; // save() falla (flash llena o dañada)
 static const size_t TOTAL = 0x170000;
 
 static void path(char *out, const char *name) {
@@ -52,6 +53,7 @@ bool fsInfo(size_t &total, size_t &used) {
   return true;
 }
 bool save(const char *name, uint16_t version, const void *data, size_t n) {
+  if (failSave) return false;
   char p[512];
   path(p, name);
   FILE *f = fopen(p, "wb");
@@ -130,9 +132,12 @@ static void phase1() {
   // Marcas propias: sin espacios de más, nada vacío, repetido ni largo.
   const int tv = addBrand("  Mi TV  ");
   CHECK(tv == PRESET_BRANDS && strcmp(brandName(tv), "Mi TV") == 0);
-  CHECK(addBrand("") < 0 && addBrand("   ") < 0);
-  CHECK(addBrand("Mi TV") < 0 && addBrand("Samsung") < 0);
-  CHECK(addBrand("12345678901234567") < 0);       // 17 B
+  CHECK(addBrand("") == NAME_EMPTY && addBrand("   ") == NAME_EMPTY);
+  CHECK(addBrand("Mi TV") == NAME_TAKEN && addBrand("Samsung") == NAME_TAKEN);
+  CHECK(addBrand("12345678901234567") == NAME_EMPTY); // 17 B
+  failSave = true;
+  CHECK(addBrand("Barra") == NAME_NOT_SAVED && brandName(tv + 1) == nullptr);
+  failSave = false;
   const int pro = addBrand("Proyector Epson"); // 15 B
   CHECK(pro == PRESET_BRANDS + 1);
 
@@ -152,6 +157,19 @@ static void phase1() {
   CHECK(masks[tv] == (1u | 4u) && masks[pro] == 1u);
   for (uint8_t b = 1; b < BRANDS; ++b)
     if (b != tv && b != pro) CHECK(masks[b] == 0);
+
+  // Renombrar: sin espacios de más, sus botones se quedan; su mismo nombre
+  // vale, el de otra marca no; las fijas y los huecos no se renombran.
+  CHECK(renameBrand(tv, " Sala ") == tv && strcmp(brandName(tv), "Sala") == 0);
+  CHECK(holds(tv, 0, 7) && holds(tv, 2, 9));
+  CHECK(renameBrand(tv, "Sala") == tv && renameBrand(tv, "Samsung") == NAME_TAKEN);
+  CHECK(renameBrand(tv, " ") == NAME_EMPTY && strcmp(brandName(tv), "Sala") == 0);
+  CHECK(renameBrand(0, "X") == NAME_NOT_SAVED);
+  CHECK(renameBrand(PRESET_BRANDS + 2, "X") == NAME_NOT_SAVED);
+  failSave = true;
+  CHECK(renameBrand(tv, "Cuarto") == NAME_NOT_SAVED);
+  failSave = false;
+  CHECK(strcmp(brandName(tv), "Sala") == 0);
 
   // Volver a aprender un botón solo cambia ése.
   CHECK(learnCode(0, 1, 5));
@@ -215,14 +233,16 @@ static void phase1() {
 
   // Llenar los huecos propios.
   char name[16];
-  for (int i = 0; addBrand((snprintf(name, sizeof(name), "M%d", i), name)) >= 0; ++i) {}
+  int last = 0;
+  for (int i = 0; (last = addBrand((snprintf(name, sizeof(name), "M%d", i), name))) >= 0; ++i) {}
+  CHECK(last == NAME_FULL);
   for (uint8_t b = 0; b < BRANDS; ++b) CHECK(brandName(b) != nullptr);
   CHECK(removeBrand(BRANDS - 1));
 }
 
 // Segundo arranque: lo guardado sigue con su marca.
 static void phase2() {
-  CHECK(strcmp(brandName(PRESET_BRANDS), "Mi TV") == 0);
+  CHECK(strcmp(brandName(PRESET_BRANDS), "Sala") == 0);
   CHECK(strcmp(brandName(PRESET_BRANDS + 1), "Barra") == 0);
   CHECK(brandName(BRANDS - 1) == nullptr);
   CHECK(holds(0, 0, 0) && holds(0, 1, 5) && holds(0, 15, 6));
