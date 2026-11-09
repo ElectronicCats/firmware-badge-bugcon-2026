@@ -259,9 +259,9 @@ void drawClock(gfx::Framebuffer &fb, const Area &body) {
              MONTHS[now.tm_mon], now.tm_year + 1900);
     theme::drawCentered(fb, body, top + 72, text, Color::Black, font);
   } else {
-    theme::drawCentered(fb, body, top + 72, "Fija la hora por USB:");
+    theme::drawCentered(fb, body, top + 72, "Pídela en la mesa de soporte");
     theme::drawCentered(fb, body, top + 72 + theme::FONT.lineHeight,
-                        "badge_usb.py time");
+                        "o fíjala por USB (badge_usb.py)");
   }
 }
 

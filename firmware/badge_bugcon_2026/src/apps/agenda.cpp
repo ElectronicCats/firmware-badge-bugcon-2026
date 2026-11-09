@@ -63,13 +63,17 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   const int16_t row = font.lineHeight;
 
   const Now n = now();
-  const char *footer = !n.clock      ? "Reloj sin fijar"
+  // Sin hora no hay charla marcada: el pie dice qué hacer (2 renglones).
+  const char *footer = !n.clock      ? "El badge no tiene la hora."
                        : n.index < 0 ? "Terminó el programa"
                        : n.running   ? "> En curso"
                                      : "> Próxima";
-  const int16_t footerY = body.y + body.h - row;
+  const int16_t footerY = body.y + body.h - (n.clock ? 1 : 2) * row;
   fb.drawHLine(body.x, footerY - 2, body.w, Color::Black);
   theme::drawCentered(fb, body, footerY, footer);
+  if (!n.clock) {
+    theme::drawCentered(fb, body, footerY + row, "Pídela en la mesa de soporte.");
+  }
 
   const int16_t textX = body.x + 2 + gfx::Framebuffer::textWidth("> ", font);
   const size_t visible = (footerY - 2 - body.y) / row;
