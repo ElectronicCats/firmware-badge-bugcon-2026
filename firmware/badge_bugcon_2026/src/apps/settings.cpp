@@ -49,6 +49,7 @@ const Choice CHOICES[OPTION_COUNT] = {
 };
 
 size_t selected = 0;
+size_t top = 0;
 const char *notice = nullptr; // Resultado del último borrado
 bool armed = false;           // A se presionó ya en la confirmación
 
@@ -135,30 +136,21 @@ const app_manager::App CONFIRM = {"confirmar",   true,           onConfirmEnter,
 // --- Lista -------------------------------------------------------------------
 void onEnter() { notice = nullptr; }
 
+const char *label(size_t i, char *) { return CHOICES[i].label; }
+
 void draw(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Ajustes");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
-  const gfx::Font &font = theme::FONT;
-  const int16_t row = font.lineHeight;
-  for (size_t i = 0; i < OPTION_COUNT; ++i) {
-    const int16_t y = body.y + i * row;
-    Color ink = Color::Black;
-    if (i == selected) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
-      ink = Color::White;
-    }
-    fb.drawText(body.x + 2, y, CHOICES[i].label, font, ink);
-  }
+  theme::drawList(fb, body, OPTION_COUNT, selected, top, label);
   if (notice != nullptr) {
-    theme::drawCentered(fb, body, body.y + body.h - row, notice);
+    theme::drawCentered(fb, body, body.y + body.h - theme::FONT.lineHeight,
+                        notice);
   }
 }
 
 bool onEvent(const Event &event) {
-  if (isPress(event, Id::Up) || isPress(event, Id::Down)) {
-    selected = (selected + 1) % OPTION_COUNT; // Dos opciones
+  if (theme::listEvent(event, OPTION_COUNT, selected)) {
     notice = nullptr;
-    app_manager::invalidate();
   } else if (isPress(event, Id::A)) {
     app_manager::push(CONFIRM);
   } else {
