@@ -39,8 +39,8 @@ OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
 
 1. En la lista de marcas elige la de tu aparato con ↑/↓ y presiona **A**.
    Ves sus 16 botones; los vacíos dicen `Vacío` y los copiados `Guardado`.
-2. Elige el botón con ↑/↓ y presiona **A**. Si ya tiene un código, **mantén A
-   presionado** (~1 s) para copiar uno nuevo encima.
+2. Elige el botón con ↑/↓ y presiona **A**. Si ya tiene un código, presiona
+   **→ (Derecha)** para copiar uno nuevo encima.
 3. En la pantalla "Aprender \<botón\>", pon tu control **pegado al badge**
    (a unos centímetros, apuntando a la punta de arriba del badge, donde está el
    receptor) y presiona **una vez** ese
@@ -49,7 +49,9 @@ OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
 4. Sale **"Código leído"**: el protocolo y su dirección y comando
    (p. ej. `NEC` · `A: 0x04  C: 0x08`, los mismos números que muestra
    Flipper Zero) u `Otro` y cuántos tiempos, si el badge no reconoce el
-   protocolo (se copia igual, tal cual llegó). Ahí:
+   protocolo (se copia igual, tal cual llegó). Como Flipper Zero, de un
+   protocolo reconocido el badge guarda solo esos números y lo envía con los
+   tiempos exactos del protocolo, más limpio que lo que captó. Ahí:
    - **→ (Derecha)** lo prueba: lo envía sin guardarlo, para ver si tu
      aparato responde.
    - **A** ("Guardar") lo guarda: el botón pasa a `Guardado`, dice
@@ -71,11 +73,11 @@ descartas o sales, el botón conserva el que tenía.
 ### Usarlo
 
 - Abre la marca, elige el botón con ↑/↓ y presiona **A**: lo envía
-  ("Enviado: \<botón\>"). Para subir el volumen varias veces, presiona A
-  varias veces. **B** regresa a la lista de marcas, que muestra cuántos
-  botones tiene copiados cada una.
-- **No mantengas A presionado para repetir**: eso copia un código nuevo. Si
-  te pasa, presiona B y el botón se queda como estaba.
+  ("Enviado: \<botón\>") y los LEDs se encienden en morado mientras sale.
+  **Mantén A** para repetirlo, como en un control: el volumen sube mientras
+  lo sostienes y para al soltarlo. Por seguridad se detiene solo a los 30 s.
+  **B** regresa a la lista de marcas, que muestra cuántos botones tiene
+  copiados cada una.
 - El control remoto **se queda abierto** hasta que presiones B en la lista de
   marcas; no regresa solo al gafete. Así lo dejas en la mesa y lo usas cuando
   quieras.
@@ -89,10 +91,10 @@ infrarrojo; espera un momento y presiona A otra vez.
 - Copia el botón otra vez, con el control más cerca del badge y presionando
   el botón **una sola vez, corto**.
 - Las TVs Philips (RC5/RC6) distinguen una pulsación nueva de un botón
-  sostenido; el badge siempre manda la misma copia, así que dos "encender"
-  seguidos pueden tomarse como uno. Si te pasa, copia el mismo botón del
-  control en dos botones de la marca y altérnalos. (Sin probar todavía con
-  una TV Philips.)
+  sostenido: el badge las marca distinto, como el control original, así que
+  dos "encender" seguidos cuentan como dos. (Sin probar todavía con una TV
+  Philips; si un botón copiado como "Otro" no lo hace, cópialo otra vez más
+  cerca.)
 - Los controles de 56 kHz (algunos RCA) y los que salen como "Otro" se
   copian con menos precisión: el receptor del badge es de 36 kHz y "Otro"
   se repite a 38 kHz.
@@ -148,7 +150,7 @@ reconocidos, cómo agregar una marca a TV-Gone con `tools/ir_codes.py`) están
 en el [README del firmware](../README.md#enlace-infrarrojo-bugbeam-f3). Desde
 la consola USB: `ir remote` lista las marcas, `ir remote <b>` los botones de
 la marca `b` con el protocolo, la dirección y el comando que leería un
-Flipper Zero (`A=0x… C=0x…`), `ir remote <b> <k>` los tiempos capturados de
+Flipper Zero (`A=0x… C=0x…`), `ir remote <b> <k>` los tiempos que envía
 un botón, `irrx` muestra lo mismo (`CODE …`) para cada control que llega,
 `ir replay <b> <k>` lo envía sin tocar el badge e `ir brand add <nombre>` /
 `ir brand rm <b>` agregan o borran una marca propia.

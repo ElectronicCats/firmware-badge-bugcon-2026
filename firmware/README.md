@@ -352,7 +352,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = prueba de resistencia del panel (1000 cuadros; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles (`CODE <protocolo> A=0x… C=0x…`, como Flipper Zero) · igual con el volcado crudo en µs · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
-| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `k`, solo ése y sus tiempos (`RAW n …`) · repite el botón `k` de la marca `b` como A en la app · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos> [A=0x… C=0x…] parsed|raw`, `-` = vacío; `parsed` = guardado como protocolo, dirección y comando) / con `k`, solo ése y los tiempos que envía (`RAW n …`) · envía el botón `k` de la marca `b` como un toque de A en la app (solo la pulsación; `ERR` si el anterior sigue en el aire) · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
@@ -1326,7 +1326,15 @@ Capas, de abajo arriba:
   `sendCode()` manda un código de TV con su portadora, al 50 % de ciclo de
   trabajo (`cfg::ir::TV_CARRIER_DUTY`: la fundamental que filtra la TV es
   máxima ahí; el enlace sigue en 33 %), y regresa a la del enlace al terminar (con la del enlace en 0, el código también sale sin
-  portadora: así pasa por el puente del DevKit).
+  portadora: así pasa por el puente del DevKit). `startHeld()` /
+  `stopHeld()` son el botón sostenido del control remoto: la pulsación y,
+  hasta soltar, la repetición una y otra vez; cada envío lleva al final el
+  silencio que falta para la siguiente (`ir_transmitter::send(…,
+  trailingSpaceUs)`), así el periodo lo da el RMT y no el loop, y en
+  `IrTxDone` sale la siguiente con la misma portadora. Soltar deja terminar la
+  que está en el aire (con su silencio); se corta solo a
+  `cfg::ir::HOLD_MAX_MS` = 30 s (log `botón sostenido: tope`, VERIFICAR) y
+  mientras dura retiene `power::Hold::Ir` (sin sueño).
 - **`services/ir_codes`** — base propia de códigos de apagado de TV para
   TV-Gone, en orden de envío por probabilidad de éxito (lo
   que más se vende en México primero, los VERIFICAR después): Samsung,
@@ -1388,13 +1396,17 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   | Pantalla | Qué hace |
   |---|---|
   | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir: "Escribe un nombre" o "Ya existe o no hay lugar" sobre las teclas) y entra a la marca nueva. A abre la marca; Mantener A sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
-  | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con "Guardado" o "Vacío". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); mantener A lo aprende de nuevo; B ("Atrás") regresa a las marcas |
+  | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con "Guardado" o "Vacío". ↑/↓ elige; presionar A empieza a enviar el botón y soltarlo para, como un control y como la app de Flipper Zero (sostenido, repite; si está vacío, al soltar lo aprende); los LEDs en magenta tenue (`led_fx::fill`) mientras sale; → lo aprende de nuevo (pista "Derecha: aprender de nuevo"); B ("Atrás") para el envío y regresa a las marcas. Un A antes de `cfg::ir::CODE_GAP_MS` (50 ms) desde el fin del anterior se ignora sin mensaje, como en Flipper; "IR ocupado" solo si hay un intercambio en curso. Salir de la app (B sostenido) corta el envío y apaga los LEDs |
   | Aprender | "Apunta tu control a la punta de arriba del badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Cada trama da un destello cian (`led_fx::tap`, ≥ 80 ms entre destellos). Si una trama ya no cabe en `MAX_DURATIONS`, se descarta la captura entera ("Código muy largo"). Sin código en `LEARN_MS` = 15 s: "No llegó ningún código / Acerca el control y repite"; B cancela |
-  | Código leído | Como `learn_success` de Flipper: marca y botón, el protocolo de `ir_protocol::decode()` y "A: 0x… C: 0x…" con un dígito hexadecimal por cada 4 bits de la variante, u "Otro" y cuántos tiempos. A ("Guardar") lo escribe en crudo y regresa a los botones con "Guardado: <botón>" y gol en los LEDs; → lo envía sin guardar ("Enviado: <botón>"); B ("Otra vez") pregunta "¿Descartar este código?" (A vuelve a Aprender, B regresa). Nada se escribe en LittleFS antes de "Guardar": B sostenido (al gafete) también lo descarta Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
+  | Código leído | Como `learn_success` de Flipper: marca y botón, el protocolo de `ir_protocol::decode()` y "A: 0x… C: 0x…" con un dígito hexadecimal por cada 4 bits de la variante, u "Otro" y cuántos tiempos. A ("Guardar") lo escribe (reconocido: protocolo, dirección y comando; "Otro": en crudo) y regresa a los botones con "Guardado: <botón>" y gol en los LEDs; → lo envía sin guardar, tal como saldrá del botón ("Enviado: <botón>"); B ("Otra vez") pregunta "¿Descartar este código?" (A vuelve a Aprender, B regresa). Nada se escribe en LittleFS antes de "Guardar": B sostenido (al gafete) también lo descarta Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
 
-  **Archivos** (`services/ir_remote`): cada botón en `ir<marca>_<botón>.bin`
-  (los tiempos tal cual, versión 1 como los `remote<n>.bin` de antes), así que
-  se graba, repite y borra sin tocar los demás; los nombres de las marcas
+  **Archivos** (`services/ir_remote`): cada botón en `ir<marca>_<botón>.bin`,
+  como Flipper Zero: versión 2 si `ir_protocol::decode()` lo reconoce (el
+  nombre de Flipper del protocolo en 12 B, la dirección y el comando: 20 B) y
+  versión 1 si no ("Otro": los tiempos tal cual, como los `remote<n>.bin` de
+  antes; los botones aprendidos antes de la versión 2 se siguen leyendo así).
+  Otra versión, otro tamaño o un protocolo desconocido no se cargan (el botón
+  sale vacío). Se graba, repite y borra sin tocar los demás; los nombres de las marcas
   propias en `remote.bin`. El número de una marca es el nombre de sus archivos:
   las fijas solo se agregan al final de `PRESETS` y las propias ocupan un hueco
   que se libera al borrarlas (una marca nueva borra lo que hubiera quedado en
@@ -1419,6 +1431,22 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   que alargó la primera marca. El encabezado más parecido decide el protocolo
   (Pioneer, 8500/4225, no sale como NEC) y un espacio que no es bit cierra la
   trama (RCA repite tras ~8 ms). `ir remote <b>` agrega `A=0x… C=0x…`.
+  `ir_protocol::encode()` hace el camino de vuelta para un botón de versión 2:
+  los tiempos limpios de una pulsación corta, con los de `tools/ir_codes.py`
+  (Samsung32 a 560/1690 µs) y las repeticiones mínimas de Flipper (SIRC 3
+  tramas cada 45 ms, Pioneer 2 tras 26 ms; Sharp, su trama invertida tras
+  40 ms; los demás, una trama). El bit de toggle de RC5 y RC6 cambia en cada
+  envío (uno para todos los botones, como el encoder de Flipper), así que la
+  TV no toma dos pulsaciones seguidas como una sostenida; "Probar" ya manda lo
+  codificado. Hasta `ir_protocol::MAX_ENCODED` = 139 tiempos (2 tramas de
+  Pioneer). Sostenido, `ir_protocol::encodeRepeat()` da la repetición con el
+  ritmo de TV-Gone: NEC, su código de repetición (9000/2250/560) cada 108 ms;
+  SIRC y Pioneer, una trama (cada 45 ms / tras 26 ms); los demás, la trama
+  completa con el mismo toggle (Samsung32 108 ms, RC6 107, RC5 113.8,
+  Kaseikyo 130, RCA 64, Sharp su par tras 40 ms). Samsung32 repite la trama
+  completa, como su control original y TV-Gone, en lugar del código de
+  repetición de Flipper. Un botón en crudo repite la captura completa tras
+  `cfg::remote::RAW_REPEAT_GAP_US` = 180 ms, como Flipper.
   Hasta `MAX_DURATIONS` = 512
   tiempos por botón (un búfer de 1 KB para aprender y repetir).
   `cfg::remote::MARK_TRIM_US` resta lo que el TSOP alarga las marcas (0 en el
@@ -1426,15 +1454,22 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   `leido <b> <k> <protocolo> A=0x… C=0x… n=<tiempos> tramas=<t>`,
   `guardado <b> <k> <protocolo>`, `probar <b> <k> <protocolo>`,
   `descartado <b> <k>`, `muy largo <b> <k>`, `sin código <b> <k>`,
-  `cancelado <b> <k>`, `enviar <b> <k> <protocolo> <Hz> n=<tiempos>`,
+  `cancelado <b> <k>`, `enviar <b> <k> <protocolo> <Hz> n=<tiempos> parsed|raw`,
+  `fin <b> <k> <ms>|salir` (al terminar de enviar un botón de la app),
   `marca nueva <b> <nombre>` y `marca borrada <b> ok|error`. Probar en el
   DevKit: `ir carrier 0`, `ir loop 1` y, con la app aprendiendo, `ir tv <i>`
   (o `ir replay <b> <k>` de otro botón). La prueba de PC
   `tools/test_ir_remote.py` compila `services/ir_remote.cpp` con un `storage`
   sobre archivos de la PC y revisa, en dos "arranques", varias lecturas por
-  marca (fija y propia) con los códigos reales de TV-Gone, que cada botón
-  repita su propio código con su portadora, marcas repetidas/vacías/llenas,
-  la reserva, borrar una marca y "Borrar datos".
+  marca (fija y propia) con los códigos reales de TV-Gone, que cada botón se
+  guarde reconocido y repita una pulsación limpia de su código con su
+  portadora, que "Otro" y la versión 1 sigan en crudo, que una versión o un
+  protocolo desconocidos no se carguen, el toggle de RC6, marcas
+  repetidas/vacías/llenas, la reserva, borrar una marca y "Borrar datos".
+  `tools/test_ir_codes.py` compara `encode()` con los códigos de TV-Gone (sin
+  sus repeticiones extra) y la pulsación más dos repeticiones de
+  `encodeRepeat()` con el código completo de TV-Gone, y revisa que `decode(encode(m))` dé `m` en las 15
+  variantes, limpio y con la distorsión del TSOP.
 
 - **`apps/agenda`** — *Agenda*, el programa del evento. Los
   organizadores llenan `firmware/agenda.csv` (UTF-8, columnas `dia`
