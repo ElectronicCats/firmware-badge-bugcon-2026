@@ -33,7 +33,7 @@ firmware/
         │   ├── challenges.h/.cpp     App "Retos": etapas de N3, su estado y la pista de la elegida
         │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
-        │   ├── home.h/.cpp           App raíz: el gafete (nickname grande, villa, posición y dorsal); tras el cierre, la estampa de campeón
+        │   ├── home.h/.cpp           App raíz: el gafete (villa, mi estampa completa con el nickname grande y dorsal); tras el cierre, la estampa de campeón
         │   ├── games.h/.cpp          Lista "Juegos": Penales, Copa BugCon y Futbolito
         │   ├── penalty.h/.cpp        Penales contra la CPU (tanda de 5 y muerte súbita, Guante de Oro)
         │   ├── cup.h/.cpp            Copa BugCon: partido por tácticas con la plantilla del álbum
@@ -679,7 +679,7 @@ posición ni dorsal.
   (`cfg::card::AVATAR_*`) en `avatar.bin` y marca `FLAG_AVATAR`; `avatar()`
   lo lee. Al arrancar, la marca se alinea con la existencia del archivo (un
   corte entre los dos guardados no la deja desfasada). `FLAG_HANDLE` se pone
-  solo según el handle. Lo dibuja la app Mi Estampa; el gafete no.
+  solo según el handle. Lo dibujan la app Mi Estampa y el gafete.
 - Cada cambio se guarda de inmediato (atómico), solo se aplica si se guardó y
   publica `CardChanged`; `app_manager` redibuja (el servicio no conoce la UI).
 - **Firma y dorsal**: cada guardado firma la estampa con
@@ -854,7 +854,7 @@ estampa (Mi Estampa, abajo).
   (60 s) sin botones la UI regresa al gafete, así que no quedan encendidos.
 - **Colores** (orden de `card::teamName()`): Hardware verde, RF amarillo,
   Rookie cian, OT naranja, Payments azul, BugBounty rojo, WoSec morado, APT
-  blanco, Chaviza rosa.
+  blanco, Chaviza rosa, Nación Hacker lima, Live Hacking magenta.
 - **Por qué 3 lecturas:** con el LIS3DH del DevKit, una sacudida suave da
   3-5 lecturas de 1.6-1.9 g en ~1 s (una fuerte, hasta 2.9 g), pero levantar
   el badge da un pico solo de ~2 g, que con una lectura bastaba para una
@@ -1066,9 +1066,11 @@ Todas las funciones son opcionales.
   panel, la UI sigue sin pantalla (botones y LEDs).
 - **Gafete** (`apps/home`, la raíz): pantalla completa sin barra de estado
   (no muestra nada que caduque, como la hora). Franja negra con la villa
-  (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
-  (`theme::fitFont`, de 32 a 16 px; en dos renglones si así cabe una mayor) y
-  al pie la posición, "A: menú" (siempre) y el dorsal. Todo sale del área (probado en la PC también
+  (o "Copa BugCon 2026"), mi estampa completa (`ui/card_face`, como en Mi
+  Estampa: avatar, nickname, posición · rareza y estadísticas) y al pie
+  "A: menú" (siempre) y el dorsal. El nickname usa la fuente más grande que
+  quepa (`theme::fitFont`; en dos renglones si así cabe una mayor) y no baja
+  de 24 px: si no cabe junto al avatar, el avatar se achica o se omite. Todo sale del área (probado en la PC también
   a 250×122 y 122×250, por si cambia el panel). A abre el menú **al soltarlo**, para que A+B (en
   cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
   `app_manager::isHeld()` dice qué botones están presionados. El D-pad abre
@@ -1229,6 +1231,15 @@ Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
   transparente. La lista `ART` del script dice qué fuente da qué nombre en C
   y si sale girada. Tras cambiar un dibujo: `./tools/img2bitmap.py --all`;
   `tools/test_img2bitmap.py` falla si `icons.cpp` no está al día.
+- **Logos de las villas:** `tools/villa_logos.py` pasa los PNG a color (o
+  monocromos) del evento a `firmware/art/villas/<villa>_{96,24}.png` con
+  una receta por villa y tamaño (recorte, qué píxel es tinta y umbral, con
+  reducción por promedio de área). Los originales no se versionan: se dejan
+  en `firmware/art/sprites/` (o se pasan con `--src`) y `--preview` saca una
+  hoja para revisarlos a ojo. `theme::teamLogo(team, shield)` da el de 96 px
+  (Luces y el selector de villa) o el escudo de 24 px (`ui/card_face`: Mi
+  Estampa, el gafete, el álbum y la estampa recibida); `nullptr` si la villa
+  no tiene logo (hoy Chaviza) y la pantalla deja solo el nombre.
 - **Menú:** cuadrícula 3×3 debajo de la barra de estado; el título es el
   nombre de la sección elegida.
   Izquierda/derecha avanzan en orden, arriba/abajo cambian de fila; todo da la
