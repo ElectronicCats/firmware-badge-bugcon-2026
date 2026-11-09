@@ -301,10 +301,15 @@ bool listEvent(const Event &event, size_t count, size_t &selected) {
     selected = (selected + (up ? count - 1 : 1)) % count;
   } else {
     // Sostenido: el resto de la página (al presionar ya se movió uno), sin
-    // vuelta, para que se pueda llegar a la primera o a la última.
+    // vuelta, para que se pueda llegar a la primera o a la última. Quedar en
+    // el otro extremo solo pasa si la presión dio la vuelta: se deshace.
     const size_t step = listPage > 1 ? listPage - 1 : 1;
-    selected = up ? (selected > step ? selected - step : 0)
-                  : (selected + step < count ? selected + step : count - 1);
+    if (selected == (up ? count - 1 : 0)) {
+      selected = up ? 0 : count - 1;
+    } else {
+      selected = up ? (selected > step ? selected - step : 0)
+                    : (selected + step < count ? selected + step : count - 1);
+    }
   }
   if (selected != before) {
     app_manager::invalidate();
