@@ -114,20 +114,50 @@ Area drawTitle(gfx::Framebuffer &fb, const Area &area, const char *title) {
           static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
 }
 
+namespace {
+constexpr int16_t KEY_W = 9; // Glifo de la tecla A o B
+constexpr int16_t KEY_H = 11;
+constexpr int16_t KEY_GAP = 3; // Del glifo a su texto
+constexpr int16_t ARROW = 7;   // Flecha de la pista, cuadrada
+
+// La letra de la tecla en blanco sobre un cuadro negro. Es igual en todos los
+// cuadros, así que no deja fantasma.
+void drawKey(gfx::Framebuffer &fb, int16_t x, int16_t y, const char *letter) {
+  fb.fillRect(x, y, KEY_W, KEY_H, Color::Black);
+  fb.drawText(x + 2, y + 1, letter, gfx::FONT_6X10, Color::White);
+}
+} // namespace
+
 Area drawSoftkeys(gfx::Framebuffer &fb, const Area &area, const char *a,
                   const char *b) {
   const int16_t top = area.y + area.h - cfg::ui::BAR_HEIGHT;
   fb.drawHLine(area.x, top + 1, area.w, Color::Black);
   const int16_t textY = top + 2;
   if (a != nullptr) {
-    fb.drawText(area.x + 1, textY, a, FONT, Color::Black);
+    drawKey(fb, area.x + 1, textY, "A");
+    fb.drawText(area.x + 1 + KEY_W + KEY_GAP, textY, a, FONT, Color::Black);
   }
   if (b != nullptr) {
+    const int16_t key = area.x + area.w - 1 - KEY_W;
     const int16_t width = gfx::Framebuffer::textWidth(b, FONT);
-    fb.drawText(area.x + area.w - width - 1, textY, b, FONT, Color::Black);
+    drawKey(fb, key, textY, "B");
+    fb.drawText(key - KEY_GAP - width, textY, b, FONT, Color::Black);
   }
   return {area.x, area.y, area.w,
           static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
+}
+
+void drawHint(gfx::Framebuffer &fb, const Area &area, int16_t y,
+              const char *text) {
+  const int16_t width =
+      ARROW + KEY_GAP + gfx::Framebuffer::textWidth(text, FONT);
+  const int16_t x = area.x + (area.w - width) / 2;
+  const int16_t mid = y + FONT.lineHeight / 2 - 1;
+  fb.fillRect(x, mid - 1, ARROW - 3, 3, Color::Black); // Asta
+  for (int16_t i = 0; i < 4; ++i) {                    // Punta
+    fb.drawVLine(x + ARROW - 4 + i, mid - 3 + i, ARROW - 2 * i, Color::Black);
+  }
+  fb.drawText(x + ARROW + KEY_GAP, y, text, FONT, Color::Black);
 }
 
 void clip(char *text, size_t size, int16_t maxW, const gfx::Font &font) {

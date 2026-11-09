@@ -1194,8 +1194,10 @@ Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
   (texto grande centrado, en dos renglones si así cabe una fuente mayor: el
   nickname del gafete y del álbum), `drawCentered()`,
   `drawTitle()` (título con línea, del alto de la barra de estado) y
-  `drawSoftkeys()` (lo que hacen A y B, al pie). Las tres barras miden
-  `cfg::ui::BAR_HEIGHT` = 14 (12 px de texto + separador + aire).
+  `drawSoftkeys()` (lo que hacen A y B, al pie, cada uno junto al glifo de
+  su botón: la letra en negativo, de 9×11 px) y `drawHint()` (una flecha y
+  el texto de lo que hace →, como "Opciones" en el Control remoto). Las tres
+  barras miden `cfg::ui::BAR_HEIGHT` = 14 (12 px de texto + separador + aire).
 - **Listas:** `drawList()` dibuja todas las listas del badge igual: renglones
   de `cfg::ui::LIST_ROW_H` = 15 px, el elegido en negativo, una columna
   derecha opcional y el texto que no cabe recortado con "..." (`clip()`). Si

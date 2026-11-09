@@ -116,12 +116,20 @@ app_manager::Area drawTitle(gfx::Framebuffer &fb, const app_manager::Area &area,
 
 /**
  * Barra de teclas al pie, como las softkeys de los teléfonos SE: lo que hace
- * A a la izquierda y lo que hace B a la derecha (nullptr = nada). Devuelve el
- * área que queda arriba.
+ * A a la izquierda y lo que hace B a la derecha (nullptr = nada), cada uno
+ * junto al glifo de su botón (la letra en negativo). Devuelve el área que
+ * queda arriba.
  */
 app_manager::Area drawSoftkeys(gfx::Framebuffer &fb,
                                const app_manager::Area &area, const char *a,
                                const char *b);
+
+/**
+ * Pista de la tecla →: una flecha y `text`, centrados en el ancho de `area`
+ * con su parte superior en y (un renglón de FONT).
+ */
+void drawHint(gfx::Framebuffer &fb, const app_manager::Area &area, int16_t y,
+              const char *text);
 
 /**
  * Recorta `text` (UTF-8, en un búfer de `size` bytes) para que mida a lo más
