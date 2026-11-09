@@ -137,6 +137,8 @@ Los detalles (archivos `ir<marca>_<botón>.bin` y `remote.bin`, protocolos
 reconocidos, cómo agregar una marca a TV-Gone con `tools/ir_codes.py`) están
 en el [README del firmware](../README.md#enlace-infrarrojo-bugbeam-f3). Desde
 la consola USB: `ir remote` lista las marcas, `ir remote <b>` los botones de
-la marca `b`, `ir remote <b> <k>` los tiempos capturados de un botón,
+la marca `b` con el protocolo, la dirección y el comando que leería un
+Flipper Zero (`A=0x… C=0x…`), `ir remote <b> <k>` los tiempos capturados de
+un botón, `irrx` muestra lo mismo (`CODE …`) para cada control que llega,
 `ir replay <b> <k>` lo envía sin tocar el badge e `ir brand add <nombre>` /
 `ir brand rm <b>` agregan o borran una marca propia.
