@@ -595,32 +595,6 @@ bool onEvent(const Event &event) {
   }
 }
 
-// Lista con el mensaje y `hint` en los dos renglones de abajo; con `arrow`,
-// la pista es la de la tecla → (theme::drawHint).
-void drawRows(gfx::Framebuffer &fb, const Area &body, size_t count,
-              size_t selected, size_t &top, theme::ListLabel label,
-              const char *hint, bool arrow = false) {
-  const int16_t line = theme::FONT.lineHeight;
-  const Area rest = theme::drawList(
-      fb, {body.x, body.y, body.w, static_cast<int16_t>(body.h - 2 * line)},
-      count, selected, top, label);
-  const int16_t y = rest.y + line / 4;
-  char first[sizeof(message)];
-  strlcpy(first, message, sizeof(first));
-  char *second = strchr(first, '\n');
-  if (second != nullptr) {
-    *second++ = '\0';
-    hint = second; // El qué hacer del mensaje va antes que la pista
-    arrow = false;
-  }
-  theme::drawCentered(fb, body, y, first);
-  if (arrow) {
-    theme::drawHint(fb, body, y + line, hint);
-  } else {
-    theme::drawCentered(fb, body, y + line, hint);
-  }
-}
-
 const char *brandLabel(size_t i, char *right) {
   if (rows[i] == ADD_ROW) {
     return "+ Agregar marca";
@@ -642,8 +616,9 @@ void drawBrands(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(fb, body, row == ADD_ROW ? "Agregar" : "Abrir",
                              "Atrás");
   const bool options = row != ADD_ROW && ir_remote::isUserBrand(row);
-  drawRows(fb, body, rowCount, brandRow, brandTop, brandLabel,
-           options ? "Opciones" : "", options);
+  body =
+      theme::drawFooter(fb, body, message, options ? "Opciones" : "", options);
+  theme::drawList(fb, body, rowCount, brandRow, brandTop, brandLabel);
 }
 
 const char *optionLabel(size_t i, char *) {
@@ -662,17 +637,20 @@ void drawOptions(gfx::Framebuffer &fb, const Area &area) {
   const bool erasing = !brandOptions && option == 1;
   body = theme::drawSoftkeys(fb, body, erasing ? "Mantén: borrar" : "Elegir",
                              "Atrás");
+  body = theme::drawFooter(fb, body, message,
+                           erasing ? "Mantén A para borrar" : "");
   size_t top = 0;
-  drawRows(fb, body, OPTIONS, option, top, optionLabel,
-           erasing ? "Mantén A para borrar" : "");
+  theme::drawList(fb, body, OPTIONS, option, top, optionLabel);
 }
 
 void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, ir_remote::brandName(brand));
   body = theme::drawSoftkeys(
       fb, body, protocols[button] ? "Enviar" : "Aprender", "Atrás");
-  drawRows(fb, body, BUTTONS, button, buttonTop, buttonLabel,
-           protocols[button] ? "Opciones" : "", protocols[button]);
+  body =
+      theme::drawFooter(fb, body, message, protocols[button] ? "Opciones" : "",
+                        protocols[button]);
+  theme::drawList(fb, body, BUTTONS, button, buttonTop, buttonLabel);
 }
 
 void drawLearn(gfx::Framebuffer &fb, const Area &area) {
@@ -709,9 +687,7 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
              (v.commandBits + 3) / 4, static_cast<unsigned long>(code.command));
   }
   theme::drawCentered(fb, body, body.y + 4 * line, text);
-  const int16_t y = body.y + body.h - 2 * line;
-  theme::drawCentered(fb, body, y, message);
-  theme::drawHint(fb, body, y + line, "Probar");
+  theme::drawFooter(fb, body, message, "Probar", true);
 }
 
 void drawDiscard(gfx::Framebuffer &fb, const Area &area) {
