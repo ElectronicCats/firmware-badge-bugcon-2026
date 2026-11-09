@@ -10,7 +10,7 @@
  *  - Botones de la marca (Encender, Vol+, …) con el protocolo que aprendió
  *    cada uno o "(vacío)". ↑/↓ elige; A lo repite (si está vacío, lo
  *    aprende) y A sostenido lo aprende de nuevo; B regresa a las marcas.
- *  - Aprender: "Apunta el control al badge" con el radar en los LEDs. La
+ *  - Aprender: "Apunta tu control a la punta de arriba del badge" con el radar en los LEDs. La
  *    primera trama del sniffer (ir_link::setObserver) que no es
  *    BugBeam abre la captura; sus repeticiones entran hasta
  *    cfg::remote::MAX_FRAMES tramas o END_MS sin otra, con el silencio medido

@@ -425,8 +425,8 @@ void drawLearn(gfx::Framebuffer &fb, const Area &area) {
   const int16_t line = theme::FONT.lineHeight;
   theme::drawCentered(fb, body, body.y + line / 2, ir_remote::brandName(brand));
   fb.drawText(body.x + 2, body.y + 2 * line,
-              "Apunta tu control al badge,\nde cerca, y presiona el\nbotón que "
-              "quieres copiar.",
+              "Apunta tu control a la punta\nde arriba del badge, de\ncerca, y "
+              "presiona el botón\nque quieres copiar.",
               theme::FONT, Color::Black);
 }
 
