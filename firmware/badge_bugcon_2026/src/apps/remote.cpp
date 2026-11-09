@@ -388,12 +388,12 @@ void onExit() {
 
 // ↑/↓ con vuelta; false si no era una flecha vertical.
 bool move(const Event &event, uint8_t count, uint8_t &selected) {
-  if (!isPress(event, Id::Up) && !isPress(event, Id::Down)) {
+  size_t row = selected;
+  if (!theme::listEvent(event, count, row)) {
     return false;
   }
-  selected = (selected + (isPress(event, Id::Up) ? count - 1 : 1)) % count;
+  selected = row;
   message[0] = '\0';
-  app_manager::invalidate();
   return true;
 }
 
@@ -595,34 +595,15 @@ bool onEvent(const Event &event) {
   }
 }
 
-// Lista con desplazamiento: `label(i, right)` da el texto de la izquierda y
-// llena `right` (alineado a la derecha). Debajo, el mensaje y `hint`.
+// Lista con el mensaje y `hint` en los dos renglones de abajo.
 void drawRows(gfx::Framebuffer &fb, const Area &body, size_t count,
-              size_t selected, size_t &top,
-              const char *(*label)(size_t i, char *right), const char *hint) {
+              size_t selected, size_t &top, theme::ListLabel label,
+              const char *hint) {
   const int16_t line = theme::FONT.lineHeight;
-  const int16_t row = line + 3;
-  const size_t visible = max<int16_t>((body.h - 2 * line) / row, 1);
-  if (selected < top) {
-    top = selected;
-  } else if (selected >= top + visible) {
-    top = selected - visible + 1;
-  }
-  char right[24];
-  for (size_t i = top; i < count && i < top + visible; ++i) {
-    const int16_t y = body.y + (i - top) * row;
-    Color ink = Color::Black;
-    if (i == selected) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
-      ink = Color::White;
-    }
-    right[0] = '\0';
-    const int16_t textY = y + (row - line) / 2;
-    fb.drawText(body.x + 4, textY, label(i, right), theme::FONT, ink);
-    const int16_t w = gfx::Framebuffer::textWidth(right, theme::FONT);
-    fb.drawText(body.x + body.w - w - 4, textY, right, theme::FONT, ink);
-  }
-  const int16_t y = body.y + visible * row + line / 4;
+  const Area rest = theme::drawList(
+      fb, {body.x, body.y, body.w, static_cast<int16_t>(body.h - 2 * line)},
+      count, selected, top, label);
+  const int16_t y = rest.y + line / 4;
   char first[sizeof(message)];
   strlcpy(first, message, sizeof(first));
   char *second = strchr(first, '\n');
