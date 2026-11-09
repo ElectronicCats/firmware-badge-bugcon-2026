@@ -61,6 +61,9 @@ uint32_t frameStartedAt = 0;
 // copa del arranque, el menú, un juego) alrededor del nickname.
 bool rootShown = false;
 bool fullFrame = false; // invalidate(true): el próximo cuadro es completo
+// Se abrió o cerró una pantalla desde el último cuadro: si ya van muchos
+// parciales, ese cuadro sale completo (la persona ya espera que cambie todo).
+bool screenChanged = false;
 
 // Barra de estado.
 int8_t battery = -1;
@@ -238,6 +241,7 @@ bool push(const App &app) {
     app.onEnter();
   }
   dirty = true;
+  screenChanged = true;
   return true;
 }
 
@@ -277,6 +281,7 @@ void pop() {
     app.onExit();
   }
   dirty = true;
+  screenChanged = true;
   if (&app == noticeShown) { // Sigue el siguiente aviso, si hay
     noticeShown = nullptr;
     if (noticeCount > 0) {
@@ -441,8 +446,15 @@ void update() {
   render();
   // Dentro de una app basta el parcial; al llegar al gafete, uno completo.
   const bool isRoot = app == stack[0];
-  sending = epaper::show(pixels, (isRoot && !rootShown) || fullFrame);
+  const bool atChange = screenChanged && epaper::partialsSinceFull() >=
+                                             cfg::ui::FULL_AT_SCREEN_CHANGE;
+  if (atChange) {
+    LOG_D(TAG, "completo: cambio de pantalla");
+  }
+  sending =
+      epaper::show(pixels, (isRoot && !rootShown) || fullFrame || atChange);
   fullFrame = false;
+  screenChanged = false;
   rootShown = isRoot && (sending || rootShown);
 }
 
