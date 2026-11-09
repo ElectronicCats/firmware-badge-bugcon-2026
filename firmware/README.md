@@ -1004,7 +1004,7 @@ Una app es una tabla de funciones (`app_manager::App`), igual que `MODULES[]`.
 | Campo | Para qué |
 |---|---|
 | `name` | Nombre corto: `app_manager::open("menu")`, consola (`ui`) y logs |
-| `statusBar` | `false` = pantalla completa (gafete) |
+| `statusBar` | `true` en toda pantalla con título; `false` = pantalla completa (gafete, juegos, Luces, Herramientas, QA, teclado) |
 | `onEnter` / `onExit` | Al abrir y al cerrar la app (tapada por otra no recibe nada) |
 | `onEvent` | Botones, `MotionDetected` y `Tap`, solo la app de arriba; `true` = atendido |
 | `draw(fb, area)` | Dibuja en `area` (sin la barra de estado), tinta negra sobre blanco |
@@ -1077,7 +1077,7 @@ Todas las funciones son opcionales.
     primera fila es "Última: <nickname>": la que llegó al final (mayor
     `order`); A abre su estampa, dentro de la página de su villa (así sirve
     para cualquier dorsal) y B regresa a la portada.
-  - *Página:* cuadrícula a pantalla completa con el título "<sección>
+  - *Página:* cuadrícula debajo de la barra de estado, con el título "<sección>
     página/total". En Todas hay un hueco por dorsal: los vacíos llevan su
     número chico con borde punteado; los llenos, el número con borde completo
     (en huecos grandes, también el nickname); el mío dice "Tú". En una
@@ -1196,6 +1196,13 @@ Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
   `drawTitle()` (título con línea, del alto de la barra de estado) y
   `drawSoftkeys()` (lo que hacen A y B, al pie). Las tres barras miden
   `cfg::ui::BAR_HEIGHT` = 14 (12 px de texto + separador + aire).
+- **Listas:** `drawList()` dibuja todas las listas del badge igual: renglones
+  de `cfg::ui::LIST_ROW_H` = 15 px, el elegido en negativo, una columna
+  derecha opcional y el texto que no cabe recortado con "..." (`clip()`). Si
+  no caben todos los renglones, una barra de desplazamiento de
+  `cfg::ui::SCROLLBAR_W` = 4 px en el borde derecho (pista punteada y un
+  bloque del tamaño de lo visible) avisa que hay más. `listEvent()`: ↑/↓
+  mueven con vuelta; ↑/↓ sostenidos completan una página, sin vuelta.
 - **Iconos** de 16×16: un `uint16_t` por fila (bit 15 = izquierda, 1 =
   tinta). `drawIcon(fb, x, y, icono, escala, color)`.
 - **Sprites** (`theme::Sprite`): tinta y máscara de papel en el formato de
@@ -1211,8 +1218,8 @@ Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
   transparente. La lista `ART` del script dice qué fuente da qué nombre en C
   y si sale girada. Tras cambiar un dibujo: `./tools/img2bitmap.py --all`;
   `tools/test_img2bitmap.py` falla si `icons.cpp` no está al día.
-- **Menú:** cuadrícula 3×3 a pantalla completa (el título de la sección
-  elegida ocupa el lugar de la barra de estado).
+- **Menú:** cuadrícula 3×3 debajo de la barra de estado; el título es el
+  nombre de la sección elegida.
   Izquierda/derecha avanzan en orden, arriba/abajo cambian de fila; todo da la
   vuelta. La selección se conserva al regresar.
 
