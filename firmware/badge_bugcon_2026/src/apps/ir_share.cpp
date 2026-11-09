@@ -63,9 +63,10 @@ enum Item : uint8_t {
   ITEM_REMOTE,
   ITEM_COUNT
 };
-uint8_t selected = 0;
+size_t selected = 0;
+size_t first = 0; // Primer renglón visible
 
-const char *itemText(uint8_t item) {
+const char *itemText(size_t item, char *) {
   switch (item) {
   case ITEM_SEND:
     return "Enviar mi estampa";
@@ -84,27 +85,14 @@ const char *itemText(uint8_t item) {
 void drawMenu(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Infrarrojo");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
-  const int16_t line = theme::FONT.lineHeight;
-  const int16_t row =
-      constrain(static_cast<int16_t>(body.h / ITEM_COUNT), line, 2 * line);
-  for (uint8_t i = 0; i < ITEM_COUNT; ++i) {
-    const int16_t y = body.y + i * row;
-    Color ink = Color::Black;
-    if (i == selected) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
-      ink = Color::White;
-    }
-    fb.drawText(body.x + 2, y + (row - line) / 2, itemText(i), theme::FONT,
-                ink);
-  }
+  theme::drawList(fb, body, ITEM_COUNT, selected, first, itemText);
 }
 
 bool onMenuEvent(const Event &event) {
-  if (isPress(event, Id::Up) || isPress(event, Id::Down)) {
-    const int step = isPress(event, Id::Up) ? ITEM_COUNT - 1 : 1;
-    selected = (selected + step) % ITEM_COUNT;
-    app_manager::invalidate();
-  } else if (isPress(event, Id::A)) {
+  if (theme::listEvent(event, ITEM_COUNT, selected)) {
+    return true;
+  }
+  if (isPress(event, Id::A)) {
     if (selected == ITEM_SEND) {
       card_app::exchange(SEND);
     } else if (selected == ITEM_RECEIVE) {
