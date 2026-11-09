@@ -8,13 +8,23 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ir_protocol.h"
 #include "storage.h"
 
 namespace ir_remote {
 namespace {
 
-constexpr uint16_t BUTTON_VERSION =
-    1; // Mismo formato que el antiguo remote<n>.bin
+// Botón: versión 1 = los tiempos en crudo (como el antiguo remote<n>.bin);
+// versión 2 = Parsed, un código reconocido que se repite con tiempos limpios.
+constexpr uint16_t RAW_VERSION = 1;
+constexpr uint16_t PARSED_VERSION = 2;
+struct Parsed {
+  char protocol[12]; // Nombre de Flipper (ir_protocol::byName)
+  uint32_t address;
+  uint32_t command;
+};
+static_assert(cfg::remote::MAX_DURATIONS >= ir_protocol::MAX_ENCODED, "");
+static_assert(sizeof(Parsed) <= cfg::remote::MAX_DURATIONS * 2, "");
 constexpr uint16_t BRANDS_VERSION = 1;
 constexpr const char *BRANDS_FILE = "remote.bin";
 constexpr uint8_t USER = cfg::remote::USER_BRANDS;
@@ -170,11 +180,23 @@ bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n) {
   }
   char name[16];
   fileName(brand, button, name, sizeof(name));
-  return storage::save(name, BUTTON_VERSION, durations,
-                       n * sizeof(durations[0]));
+  // Como Flipper: reconocido = protocolo, dirección y comando; si no, crudo.
+  const ir_protocol::Message m = ir_protocol::decode(durations, n);
+  if (m.variant != &ir_protocol::UNKNOWN && !m.repeat) {
+    Parsed parsed = {};
+    snprintf(parsed.protocol, sizeof(parsed.protocol), "%s", m.variant->name);
+    parsed.address = m.address;
+    parsed.command = m.command;
+    return storage::save(name, PARSED_VERSION, &parsed, sizeof(parsed));
+  }
+  return storage::save(name, RAW_VERSION, durations, n * sizeof(durations[0]));
 }
 
-size_t load(uint8_t brand, uint8_t button, uint16_t *out) {
+size_t load(uint8_t brand, uint8_t button, uint16_t *out, bool toggle,
+            bool *parsed) {
+  if (parsed != nullptr) {
+    *parsed = false;
+  }
   if (brand >= BRANDS || button >= BUTTONS) {
     return 0;
   }
@@ -183,8 +205,21 @@ size_t load(uint8_t brand, uint8_t button, uint16_t *out) {
   uint16_t version = 0;
   const int32_t bytes = storage::load(
       name, version, out, cfg::remote::MAX_DURATIONS * sizeof(out[0]));
+  if (version == PARSED_VERSION && bytes == sizeof(Parsed)) {
+    Parsed p;
+    memcpy(&p, out, sizeof(p));
+    p.protocol[sizeof(p.protocol) - 1] = '\0';
+    const ir_protocol::Variant *v = ir_protocol::byName(p.protocol);
+    const size_t n =
+        v ? ir_protocol::encode({v, p.address, p.command, false}, toggle, out)
+          : 0;
+    if (parsed != nullptr) {
+      *parsed = n > 0;
+    }
+    return n;
+  }
   // Un número impar de tiempos: empieza y termina con marca.
-  return bytes > 0 && bytes % 4 == 2 ? bytes / 2 : 0;
+  return version == RAW_VERSION && bytes > 0 && bytes % 4 == 2 ? bytes / 2 : 0;
 }
 
 bool erase(uint8_t brand, uint8_t button) {

@@ -3,9 +3,10 @@
  * @brief Marcas y botones del control remoto universal (apps/remote).
  *
  * Cada marca es una categoría con los botones de BUTTON_NAMES (Encender,
- * Vol+, …); cada botón guarda una lectura IR propia (los tiempos en crudo
- * del sniffer, como los aprende apps/remote) en `ir<marca>_<botón>.bin`, así
- * que se graba, se repite y se borra sin tocar los demás.
+ * Vol+, …); cada botón guarda una lectura IR propia en
+ * `ir<marca>_<botón>.bin` (el protocolo, la dirección y el comando si se
+ * reconoce, o los tiempos en crudo del sniffer), así que se graba, se repite
+ * y se borra sin tocar los demás.
  *
  * Marcas: las fijas (PRESET_BRANDS, las de TV-Gone y las que más se venden en
  * México) y hasta cfg::remote::USER_BRANDS que agrega el usuario, con su
@@ -53,12 +54,20 @@ bool removeBrand(uint8_t brand);
 /**
  * Guarda la lectura de un botón (`n` tiempos, cfg::remote::MAX_DURATIONS
  * como máximo, impar: empieza y termina con marca) reemplazando la anterior.
+ * Como Flipper Zero: si ir_protocol::decode() la reconoce, se guarda su
+ * protocolo, dirección y comando; si no ("Otro"), los tiempos en crudo.
  * false si la marca no existe, no hay lugar (hasRoom) o no se pudo escribir.
  */
 bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n);
 
-/** Tiempos del botón en `out`; 0 si está vacío o el archivo no es válido. */
-size_t load(uint8_t brand, uint8_t button, uint16_t *out);
+/**
+ * Tiempos para enviar el botón en `out` (cfg::remote::MAX_DURATIONS): los
+ * crudos o, si se guardó reconocido, los de ir_protocol::encode() con ese
+ * `toggle` (`*parsed` = true). 0 si está vacío o el archivo no es válido. La
+ * portadora es la de ir_protocol::decode() de los tiempos.
+ */
+size_t load(uint8_t brand, uint8_t button, uint16_t *out, bool toggle = false,
+            bool *parsed = nullptr);
 
 /** Borra la lectura de un botón (true si ya no existe). */
 bool erase(uint8_t brand, uint8_t button);
