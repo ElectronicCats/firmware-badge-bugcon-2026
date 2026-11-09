@@ -1389,7 +1389,8 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   |---|---|
   | Marcas | Las 12 fijas (Samsung, LG, Hisense, TCL, Sony, Roku, Sharp, Philips, Panasonic, Toshiba, RCA, Vizio) y las propias, con cuántos botones tiene aprendidos cada una, y "+ Agregar marca" mientras quepa otra (`cfg::remote::USER_BRANDS` = 8): abre el teclado en pantalla (`ui/keyboard`, el del nickname; nombre de 16 B, sin repetir: "Escribe un nombre" o "Ya existe o no hay lugar" sobre las teclas) y entra a la marca nueva. A abre la marca; Mantener A sobre una propia pide "Borrar marca" (A borra la marca y sus botones, B cancela); las fijas no se borran. B = atrás. No regresa al gafete tras `IDLE_ROOT_MS` (`holdOpen()`): se queda hasta B, así que con la app abierta solo hay light sleep, no deep sleep |
   | Botones | Los 16 botones de la marca (Encender, Vol+, Vol-, Silencio, Canal+, Canal-, Entrada, Menú, Arriba, Abajo, Izquierda, Derecha, OK, Atrás, Inicio, Play/Pausa) con "Guardado" o "Vacío". ↑/↓ elige; A repite el botón (si está vacío, lo aprende); mantener A lo aprende de nuevo; B ("Atrás") regresa a las marcas |
-  | Aprender | "Apunta tu control a la punta de arriba del badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Se guarda en crudo y la lista dice "Aprendido: <botón>" con gol en los LEDs. Sin código en `LEARN_MS` = 15 s: "No llegó ningún código"; B cancela. Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
+  | Aprender | "Apunta tu control a la punta de arriba del badge, de cerca" con la marca y el botón, y el radar en los LEDs. La primera trama del sniffer (`ir_link::setObserver`) que no es BugBeam íntegro y tiene ≥ `MIN_DURATIONS` tiempos abre la captura; sus repeticiones entran hasta `MAX_FRAMES` = 4 tramas o `END_MS` = 200 ms sin otra, con el silencio entre ellas medido con `ir_receiver::lastFrameEndUs()` (recortado a 65.5 ms). Cada trama da un destello cian (`led_fx::tap`, ≥ 80 ms entre destellos). Si una trama ya no cabe en `MAX_DURATIONS`, se descarta la captura entera ("Código muy largo"). Sin código en `LEARN_MS` = 15 s: "No llegó ningún código / Acerca el control y repite"; B cancela |
+  | Código leído | Como `learn_success` de Flipper: marca y botón, el protocolo de `ir_protocol::decode()` y "A: 0x… C: 0x…" con un dígito hexadecimal por cada 4 bits de la variante, u "Otro" y cuántos tiempos. A ("Guardar") lo escribe en crudo y regresa a los botones con "Guardado: <botón>" y gol en los LEDs; → lo envía sin guardar ("Enviado: <botón>"); B ("Otra vez") pregunta "¿Descartar este código?" (A vuelve a Aprender, B regresa). Nada se escribe en LittleFS antes de "Guardar": B sostenido (al gafete) también lo descarta Si LittleFS ya no tiene lugar fuera de la reserva, "Memoria llena" sin abrir la captura |
 
   **Archivos** (`services/ir_remote`): cada botón en `ir<marca>_<botón>.bin`
   (los tiempos tal cual, versión 1 como los `remote<n>.bin` de antes), así que
@@ -1422,7 +1423,9 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   tiempos por botón (un búfer de 1 KB para aprender y repetir).
   `cfg::remote::MARK_TRIM_US` resta lo que el TSOP alarga las marcas (0 en el
   DevKit; VERIFICAR en la PCB). Logs `[remote] aprender <b> <k>`,
-  `aprendido <b> <k> <protocolo> n=<tiempos> tramas=<t>`, `sin código <b> <k>`,
+  `leido <b> <k> <protocolo> A=0x… C=0x… n=<tiempos> tramas=<t>`,
+  `guardado <b> <k> <protocolo>`, `probar <b> <k> <protocolo>`,
+  `descartado <b> <k>`, `muy largo <b> <k>`, `sin código <b> <k>`,
   `cancelado <b> <k>`, `enviar <b> <k> <protocolo> <Hz> n=<tiempos>`,
   `marca nueva <b> <nombre>` y `marca borrada <b> ok|error`. Probar en el
   DevKit: `ir carrier 0`, `ir loop 1` y, con la app aprendiendo, `ir tv <i>`
