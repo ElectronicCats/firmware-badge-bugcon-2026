@@ -160,6 +160,29 @@ void drawHint(gfx::Framebuffer &fb, const Area &area, int16_t y,
   fb.drawText(x + ARROW + KEY_GAP, y, text, FONT, Color::Black);
 }
 
+Area drawFooter(gfx::Framebuffer &fb, const Area &area, const char *message,
+                const char *hint, bool arrow) {
+  const int16_t line = FONT.lineHeight;
+  const int16_t y = area.y + area.h - 2 * line;
+  char first[64];
+  strlcpy(first, message != nullptr ? message : "", sizeof(first));
+  char *second = strchr(first, '\n');
+  if (second != nullptr) {
+    *second++ = '\0';
+    hint = second; // El qué hacer del mensaje va antes que la pista
+    arrow = false;
+  }
+  drawCentered(fb, area, y, first);
+  if (hint != nullptr && *hint != '\0') {
+    if (arrow) {
+      drawHint(fb, area, y + line, hint);
+    } else {
+      drawCentered(fb, area, y + line, hint);
+    }
+  }
+  return {area.x, area.y, area.w, static_cast<int16_t>(area.h - 2 * line)};
+}
+
 void clip(char *text, size_t size, int16_t maxW, const gfx::Font &font) {
   if (gfx::Framebuffer::textWidth(text, font) <= maxW) {
     return;

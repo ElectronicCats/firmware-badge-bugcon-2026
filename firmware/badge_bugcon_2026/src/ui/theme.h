@@ -132,6 +132,17 @@ void drawHint(gfx::Framebuffer &fb, const app_manager::Area &area, int16_t y,
               const char *text);
 
 /**
+ * Los dos renglones del pie de `area`, arriba de las teclas: el resultado de
+ * la última acción (`message`) y abajo la pista (`hint`; con `arrow`, la de la
+ * tecla →, con drawHint). Un '\n' en `message` pone su 2.ª parte (qué hacer)
+ * en lugar de la pista. nullptr o "" = renglón en blanco. Devuelve el área de
+ * arriba.
+ */
+app_manager::Area drawFooter(gfx::Framebuffer &fb,
+                             const app_manager::Area &area, const char *message,
+                             const char *hint, bool arrow = false);
+
+/**
  * Recorta `text` (UTF-8, en un búfer de `size` bytes) para que mida a lo más
  * maxW px en `font`; si hubo que cortar, termina en "...".
  */

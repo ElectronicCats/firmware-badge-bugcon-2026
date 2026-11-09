@@ -1198,6 +1198,12 @@ Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
   su botón: la letra en negativo, de 9×11 px) y `drawHint()` (una flecha y
   el texto de lo que hace →, como "Opciones" en el Control remoto). Las tres
   barras miden `cfg::ui::BAR_HEIGHT` = 14 (12 px de texto + separador + aire).
+- **Pie:** `drawFooter()` dibuja los dos renglones de arriba de las teclas:
+  el resultado de la última acción ("Guardado: Vol+", "Progreso borrado") y
+  abajo la pista (con flecha si es la de →). Un `\n` en el resultado pone
+  su segunda parte, lo que hay que hacer, en lugar de la pista. Las apps
+  borran el resultado con la siguiente tecla; sin popups que se cierran
+  solos (cada uno costaría dos refrescos).
 - **Listas:** `drawList()` dibuja todas las listas del badge igual: renglones
   de `cfg::ui::LIST_ROW_H` = 15 px, el elegido en negativo, una columna
   derecha opcional y el texto que no cabe recortado con "..." (`clip()`). Si
