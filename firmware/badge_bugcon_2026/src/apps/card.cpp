@@ -79,12 +79,7 @@ void drawView(gfx::Framebuffer &fb, const Area &area) {
   }
   Area body = theme::drawTitle(fb, area, title);
   body = softkeys(fb, body, "Editar", "Atrás");
-  if (avatarStale) {
-    avatarLoaded =
-        (mine.flags & card::FLAG_AVATAR) != 0 && card::avatar(avatarImage);
-    avatarStale = false;
-  }
-  card_face::draw(fb, body, mine, avatarLoaded ? avatarImage : nullptr);
+  card_face::draw(fb, body, mine, avatar());
 }
 
 bool onViewEvent(const Event &event) {
@@ -426,6 +421,15 @@ void invite() {
   if (card::defaultNickname()) {
     app_manager::notify(INVITE); // Tras los avisos que esperan
   }
+}
+
+const uint8_t *avatar() {
+  if (avatarStale) {
+    avatarLoaded = (card::get().flags & card::FLAG_AVATAR) != 0 &&
+                   card::avatar(avatarImage);
+    avatarStale = false;
+  }
+  return avatarLoaded ? avatarImage : nullptr;
 }
 
 bool exchange(const app_manager::App &app) {

@@ -57,6 +57,12 @@ void invite();
  */
 bool exchange(const app_manager::App &app);
 
+/**
+ * Mi avatar (el que subió AVTR) para card_face::draw, o nullptr si no hay.
+ * Se lee de LittleFS solo la primera vez y tras un CardChanged.
+ */
+const uint8_t *avatar();
+
 /** Se suscribe a CardChanged: la vista vuelve a leer el avatar. */
 bool init();
 

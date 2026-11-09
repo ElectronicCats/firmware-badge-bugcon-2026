@@ -2,14 +2,16 @@
  * @file home.cpp
  * @brief Gafete: la pantalla de reposo.
  *
- * De arriba abajo, como una estampa:
+ * De arriba abajo:
  *  - franja negra con la selección ("Copa BugCon 2026" si no hay);
- *  - el nickname con la fuente más grande que quepa (theme::fitFont), en dos
- *    renglones si así cabe una más grande (p. ej. con el panel de pie);
- *  - al pie, la posición a la izquierda, "A: menú" al centro y el dorsal a
- *    la derecha (posición y dorsal, si hay).
+ *  - mi estampa completa (ui/card_face, como en Mi Estampa): el avatar y el
+ *    nickname, la posición con la rareza y las estadísticas. El nickname no
+ *    baja de NICK_FONT: si no cabe junto al avatar, el avatar se achica o
+ *    se omite;
+ *  - al pie, "A: menú" al centro y el dorsal a la derecha (si hay).
  * Tras el cierre del evento (services/champion) es la estampa de
- * campeón: la copa arriba y las estadísticas congeladas sobre el pie.
+ * campeón: la copa arriba, el nickname y las estadísticas congeladas sobre
+ * el pie (en lugar de las de la estampa).
  *
  * Todo sale del área, así que sirve con el panel acostado o de pie. Sin barra
  * de estado ni animaciones: es la imagen que se queda en la e-paper al dormir o
@@ -25,6 +27,7 @@
 #include "../peripherals/buttons.h"
 #include "../services/card.h"
 #include "../services/champion.h"
+#include "../ui/card_face.h"
 #include "../ui/theme.h"
 #include "card.h"
 #include "ir_share.h"
@@ -39,6 +42,9 @@ constexpr const char *EVENT = "Copa BugCon 2026";
 // Siempre al pie: sin la tarjeta, nada más dice que A abre el menú.
 constexpr const char *MENU_HINT = "A: menú";
 constexpr int16_t MARGIN = 2; // A los lados del texto
+// El nickname más chico del gafete: lo que importa es leer el nombre de lejos.
+// Con 16 caracteres mide 192 px, así que cabe en el panel de 200.
+const gfx::Font &NICK_FONT = gfx::FONT_12X24B;
 
 // Estampa de campeón: copa y renglones de estadísticas pegados al
 // pie. Achica [top, bottom) al hueco que queda para el nickname.
@@ -86,14 +92,10 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, area, area.y + 1, team != nullptr ? team : EVENT,
                       Color::White);
 
-  // Pie: posición, cómo abrir el menú y dorsal.
+  // Pie: cómo abrir el menú y dorsal (la posición va en la estampa).
   int16_t bottom = area.y + area.h - bar;
   fb.drawHLine(area.x, bottom + 1, area.w, Color::Black);
   theme::drawCentered(fb, area, bottom + 2, MENU_HINT);
-  const char *position = card::positionName(mine.position);
-  if (position != nullptr) {
-    fb.drawText(area.x + MARGIN, bottom + 2, position, font, Color::Black);
-  }
   if (mine.badgeNo != 0) {
     char number[8];
     snprintf(number, sizeof(number), "#%u", mine.badgeNo);
@@ -103,12 +105,16 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   }
 
   int16_t top = area.y + bar;
+  const champion::Stats *final = champion::get();
+  if (final == nullptr) {
+    card_face::draw(fb,
+                    {area.x, top, area.w, static_cast<int16_t>(bottom - top)},
+                    mine, card_app::avatar(), NICK_FONT);
+    return;
+  }
+  drawChampion(fb, area, top, bottom, *final);
   char nick[card::NICK_BYTES + 1];
   card::nickname(nick, sizeof(nick));
-  const champion::Stats *final = champion::get();
-  if (final != nullptr) {
-    drawChampion(fb, area, top, bottom, *final);
-  }
   theme::drawBigText(fb,
                      {static_cast<int16_t>(area.x + MARGIN), top,
                       static_cast<int16_t>(area.w - 2 * MARGIN),

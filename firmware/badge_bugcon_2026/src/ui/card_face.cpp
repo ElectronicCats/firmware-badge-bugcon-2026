@@ -81,7 +81,7 @@ const gfx::Font &statsLine(const uint8_t *stats, int16_t maxW, char *out,
 }
 
 void draw(gfx::Framebuffer &fb, const Area &area, const card::Card &c,
-          const uint8_t *avatar) {
+          const uint8_t *avatar, const gfx::Font &nickFont) {
   // Las especiales no tienen estadísticas: al pie va su descripción
   // (campo handle).
   char stats[40];
@@ -117,11 +117,11 @@ void draw(gfx::Framebuffer &fb, const Area &area, const card::Card &c,
   nick[length] = '\0';
 
   // Franja del nickname, con el avatar a la izquierda: a lo más la mitad y
-  // dejando que el nickname quepa al menos con theme::FONT.
+  // dejando que el nickname quepa al menos con nickFont.
   Area band = {static_cast<int16_t>(area.x + 2), area.y,
                static_cast<int16_t>(area.w - 4),
                static_cast<int16_t>(bottom - area.y)};
-  const int16_t nickW = gfx::Framebuffer::textWidth(nick, theme::FONT);
+  const int16_t nickW = gfx::Framebuffer::textWidth(nick, nickFont);
   const int16_t side =
       min<int16_t>(min<int16_t>(max(AVATAR_W, AVATAR_H), band.h),
                    min<int16_t>(band.w / 2, band.w - 2 - nickW));

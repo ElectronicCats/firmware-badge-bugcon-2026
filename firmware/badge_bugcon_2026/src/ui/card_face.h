@@ -16,16 +16,20 @@
 #include "../gfx/framebuffer.h"
 #include "../services/card.h"
 #include "app_manager.h"
+#include "theme.h"
 
 namespace card_face {
 
 /**
  * Dibuja la estampa `c` en `area`. `avatar` (cfg::card::AVATAR_BYTES en el
  * formato de los slots, 1 = blanco) va a la izquierda del nickname, reducido
- * si no cabe 1:1; nullptr = sin avatar (las del álbum: no viaja por IR).
+ * si no cabe 1:1; nullptr = sin avatar (las del álbum: no viaja por IR). El
+ * avatar se achica (o se omite) para que el nickname quepa al menos con
+ * `nickFont`: el gafete pide una grande para que el nombre se lea de lejos.
  */
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area,
-          const card::Card &c, const uint8_t *avatar = nullptr);
+          const card::Card &c, const uint8_t *avatar = nullptr,
+          const gfx::Font &nickFont = theme::FONT);
 
 /**
  * Avatar en un cuadro de side×side con la esquina en (x, y): 1:1 si cabe; si
