@@ -27,8 +27,9 @@ using buttons::Id;
 using gfx::Color;
 
 enum class View : uint8_t { Clock, Frame, Timer, Tokens, Count };
-constexpr const char *VIEW_TITLES[] = {"< Reloj >", "< Marco >",
-                                       "< Temporizador >", "< Tokens de IA >"};
+// El título lleva "< 1/4 >": dice que hay más vistas y que ←/→ las recorren.
+constexpr const char *VIEW_TITLES[] = {"Reloj", "Marco", "Temporizador",
+                                       "Tokens de IA"};
 constexpr const char *VIEW_NAMES[] = {"reloj", "marco", "temporizador",
                                       "tokens"};
 
@@ -375,8 +376,11 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     }
     return;
   }
-  Area body =
-      theme::drawTitle(fb, area, VIEW_TITLES[static_cast<uint8_t>(view)]);
+  const uint8_t n = static_cast<uint8_t>(view);
+  char title[32];
+  snprintf(title, sizeof(title), "< %s %u/%u >", VIEW_TITLES[n], n + 1,
+           static_cast<unsigned>(View::Count));
+  Area body = theme::drawTitle(fb, area, title);
   const char *a = "Luz";
   if (view == View::Tokens) {
     a = "Medidor";

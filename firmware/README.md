@@ -1433,7 +1433,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
 
 - **`apps/desk`** — *Herramientas*, el modo Escritorio para el badge
   conectado por USB en la mesa de trabajo. ←/→ cambian de vista (con un
-  refresco completo); B sale y apaga los LEDs:
+  refresco completo; el título dice "< Reloj 1/4 >"); B sale y apaga los LEDs:
 
   | Vista | Qué hace |
   |---|---|
