@@ -123,4 +123,35 @@ app_manager::Area drawSoftkeys(gfx::Framebuffer &fb,
                                const app_manager::Area &area, const char *a,
                                const char *b);
 
+/**
+ * Recorta `text` (UTF-8, en un búfer de `size` bytes) para que mida a lo más
+ * maxW px en `font`; si hubo que cortar, termina en "...".
+ */
+void clip(char *text, size_t size, int16_t maxW, const gfx::Font &font);
+
+// --- Listas ------------------------------------------------------------------
+/**
+ * Texto de un renglón: devuelve el de la izquierda y puede escribir en
+ * `right` (LIST_RIGHT bytes, vacío al llamar) el de la derecha.
+ */
+constexpr size_t LIST_RIGHT = 24;
+using ListLabel = const char *(*)(size_t i, char *right);
+
+/**
+ * Lista con desplazamiento en `body`: renglones de cfg::ui::LIST_ROW_H, el
+ * elegido en negativo, texto de la izquierda recortado con clip() si se
+ * encima con el de la derecha. `top` (primer renglón visible) es de la app y
+ * se ajusta aquí para que se vea `selected`. Devuelve el área debajo de los
+ * renglones que caben.
+ */
+app_manager::Area drawList(gfx::Framebuffer &fb, const app_manager::Area &body,
+                           size_t count, size_t selected, size_t &top,
+                           ListLabel label);
+
+/**
+ * ↑/↓ presionados mueven `selected` con vuelta (de la última a la primera) y
+ * piden un cuadro. false si el evento no era ↑/↓ presionado.
+ */
+bool listEvent(const Event &event, size_t count, size_t &selected);
+
 } // namespace theme

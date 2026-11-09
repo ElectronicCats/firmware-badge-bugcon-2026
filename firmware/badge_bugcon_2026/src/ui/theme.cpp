@@ -130,4 +130,70 @@ Area drawSoftkeys(gfx::Framebuffer &fb, const Area &area, const char *a,
           static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
 }
 
+void clip(char *text, size_t size, int16_t maxW, const gfx::Font &font) {
+  if (gfx::Framebuffer::textWidth(text, font) <= maxW) {
+    return;
+  }
+  const int16_t dots = gfx::Framebuffer::textWidth("...", font);
+  size_t length = strlen(text);
+  while (length > 0 &&
+         (length + 4 > size ||
+          gfx::Framebuffer::textWidth(text, font) + dots > maxW)) {
+    do { // Sin partir un carácter UTF-8
+      --length;
+    } while (length > 0 && (static_cast<uint8_t>(text[length]) & 0xC0) == 0x80);
+    text[length] = '\0';
+  }
+  strlcat(text, "...", size);
+}
+
+namespace {
+constexpr int16_t LIST_PAD = 4; // Del borde al texto, a cada lado
+constexpr int16_t LIST_GAP = 6; // Entre el texto de la izquierda y el de la
+                                // derecha
+} // namespace
+
+Area drawList(gfx::Framebuffer &fb, const Area &body, size_t count,
+              size_t selected, size_t &top, ListLabel label) {
+  const int16_t row = cfg::ui::LIST_ROW_H;
+  const size_t visible = body.h >= row ? body.h / row : 1;
+  if (selected < top) {
+    top = selected;
+  } else if (selected >= top + visible) {
+    top = selected - visible + 1;
+  }
+  const int16_t textDy = (row - FONT.lineHeight) / 2;
+  for (size_t i = top; i < count && i < top + visible; ++i) {
+    const int16_t y = body.y + (i - top) * row;
+    Color ink = Color::Black;
+    if (i == selected) {
+      fb.fillRect(body.x, y, body.w, row, Color::Black);
+      ink = Color::White;
+    }
+    char right[LIST_RIGHT] = "";
+    char left[48];
+    strlcpy(left, label(i, right), sizeof(left));
+    const int16_t rightW = gfx::Framebuffer::textWidth(right, FONT);
+    clip(left, sizeof(left),
+         body.w - 2 * LIST_PAD - (rightW > 0 ? rightW + LIST_GAP : 0), FONT);
+    fb.drawText(body.x + LIST_PAD, y + textDy, left, FONT, ink);
+    fb.drawText(body.x + body.w - rightW - LIST_PAD, y + textDy, right, FONT,
+                ink);
+  }
+  const int16_t used = visible * row;
+  return {body.x, static_cast<int16_t>(body.y + used), body.w,
+          static_cast<int16_t>(body.h - used)};
+}
+
+bool listEvent(const Event &event, size_t count, size_t &selected) {
+  const bool up = event.source == static_cast<uint8_t>(buttons::Id::Up);
+  if (event.type != EventType::ButtonPressed || count == 0 ||
+      (!up && event.source != static_cast<uint8_t>(buttons::Id::Down))) {
+    return false;
+  }
+  selected = (selected + (up ? count - 1 : 1)) % count;
+  app_manager::invalidate();
+  return true;
+}
+
 } // namespace theme

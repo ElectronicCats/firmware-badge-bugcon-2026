@@ -124,6 +124,9 @@ constexpr size_t MAX_APPS = 23;    // APPS[] del .ino (tiempo por app)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
+// Alto de cada renglón de las listas (theme::drawList): una línea de
+// theme::FONT + 3 px. VERIFICAR a 30 cm en la PCB.
+constexpr int16_t LIST_ROW_H = 15;
 // Pantalla de arranque: dos pasadas de la ola de LEDs (o hasta un botón).
 constexpr uint32_t BOOT_MS = 2400;
 // Sin botones durante este tiempo, la UI regresa al gafete: si el
