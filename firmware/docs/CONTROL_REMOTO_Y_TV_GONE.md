@@ -45,8 +45,18 @@ OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
    (a unos centímetros, apuntando a la punta de arriba del badge, donde está el
    receptor) y presiona **una vez** ese
    botón del control. Tienes 15 s; **B** cancela.
-4. El badge dice "Aprendido: \<botón\>", el botón pasa a `Guardado` y los LEDs
-   festejan.
+   Un LED parpadea en cian con cada trama que llega.
+4. Sale **"Código leído"**: el protocolo y su dirección y comando
+   (p. ej. `NEC` · `A: 0x04  C: 0x08`, los mismos números que muestra
+   Flipper Zero) u `Otro` y cuántos tiempos, si el badge no reconoce el
+   protocolo (se copia igual, tal cual llegó). Ahí:
+   - **→ (Derecha)** lo prueba: lo envía sin guardarlo, para ver si tu
+     aparato responde.
+   - **A** ("Guardar") lo guarda: el botón pasa a `Guardado`, dice
+     "Guardado: \<botón\>" y los LEDs festejan.
+   - **B** ("Otra vez") pregunta "¿Descartar este código?": **A** lo descarta
+     y vuelve a esperar el código; **B** regresa sin perderlo.
+   - **Mantén B** para salir al gafete sin guardar.
 
 Repite con los demás botones que quieras; cada uno es independiente.
 
@@ -55,8 +65,8 @@ Si dice "No llegó ningún código", acerca más el control o revisa sus pilas.
 mandan todo su estado en cada botón: ese no cabe. "Memoria llena" quiere
 decir que ya no caben más botones (son unos 250): borra una marca tuya.
 
-Copiar encima no borra nada hasta que llega el código nuevo: si cancelas,
-el botón conserva el que tenía.
+Copiar encima no borra nada hasta que eliges "Guardar": si cancelas,
+descartas o sales, el botón conserva el que tenía.
 
 ### Usarlo
 
