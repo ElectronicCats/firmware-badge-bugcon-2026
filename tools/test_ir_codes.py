@@ -3,13 +3,16 @@
 test_ir_codes.py — Pruebas en la PC de tools/ir_codes.py: que
 src/services/ir_codes.cpp esté al día y que cada código, decodificado con un
 lector independiente de los codificadores, devuelva sus datos. También
-compila src/services/ir_protocol.h (control remoto universal) y revisa
-que reconozca cada código con la portadora de la base.
+compila src/services/ir_protocol.cpp (control remoto universal) y revisa
+que cada código dé el protocolo, la dirección y el comando que muestra
+Flipper Zero, con la portadora de la base, también con la distorsión del
+TSOP, y que ninguna trama BugBeam pase por un control.
 
 Uso (biblioteca estándar; un compilador de C++ en el PATH para ir_protocol):
   python3 -m unittest tools/test_ir_codes.py -v
 """
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -140,24 +143,100 @@ class IrCodesTest(unittest.TestCase):
 
 
 CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
-# Lee "<n> <tiempos…>" por línea; imprime "<nombre> <portadora>".
+STUBS = Path(__file__).resolve().parent / "pc_stubs"
+# Lee "<n> <tiempos…>" por línea; imprime "<nombre> <portadora> <dirección>
+# <comando> <repetición>". Con "beam", decodifica 20 000 tramas BugBeam al
+# azar e imprime cuántas salieron como un protocolo de control.
 PROGRAM = r"""
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "services/ir_frame.h"
 #include "services/ir_protocol.h"
 
-int main() {
+using namespace ir_protocol;
+
+int main(int argc, char **argv) {
+  static uint16_t d[ir_frame::MAX_DURATIONS];
+  if (argc > 1 && strcmp(argv[1], "beam") == 0) {
+    srand(1);
+    unsigned hits = 0;
+    for (int i = 0; i < 20000; ++i) {
+      ir_frame::Frame f{};
+      f.type = static_cast<ir_frame::Type>(rand() % 12);
+      f.seq = rand();
+      f.length = i % 8 ? rand() % (ir_frame::MAX_PAYLOAD + 1) : rand() % 4;
+      for (unsigned j = 0; j < f.length; ++j) f.payload[j] = rand();
+      const size_t n = ir_frame::encode(f, ir_frame::DEFAULT_TIMING, d,
+                                        ir_frame::MAX_DURATIONS);
+      hits += n == 0 || decode(d, n).variant != &UNKNOWN;
+    }
+    printf("%u\n", hits);
+    return 0;
+  }
+  if (argc > 1 && strcmp(argv[1], "names") == 0) {
+    bool ok = byName("Otro") == nullptr && byName("nec") == nullptr;
+    for (size_t i = 0; i < VARIANT_COUNT; ++i)
+      ok = ok && byName(VARIANTS[i].name) == &VARIANTS[i];
+    puts(ok ? "ok" : "fail");
+    return 0;
+  }
   unsigned n;
-  while (scanf("%u", &n) == 1) {
-    uint16_t d[2048];
+  while (scanf("%u", &n) == 1 && n <= ir_frame::MAX_DURATIONS) {
     for (unsigned i = 0; i < n; ++i) scanf("%hu", &d[i]);
-    const ir_protocol::Protocol &p = ir_protocol::recognize(d, n);
-    printf("%s %u\n", p.name, (unsigned)p.carrierHz);
+    const Message m = decode(d, n);
+    printf("%s %u %lu %lu %d\n", m.variant->name,
+           (unsigned)m.variant->carrierHz, (unsigned long)m.address,
+           (unsigned long)m.command, m.repeat);
   }
 }
 """
-NAMES = {"nec": "NEC", "samsung32": "Samsung", "sirc12": "Sony",
-         "kaseikyo": "Panasonic", "rc5": "RC5", "rc6": "RC6",
-         "sharp": "Sharp", "rca": "RCA"}
+# Lo que la app Infrarrojo de Flipper Zero muestra para cada código de la
+# base (protocolo, dirección, comando), calculado a mano con su interpret().
+FLIPPER = {
+    "Samsung": ("Samsung32", 0x07, 0x02),
+    "LG/Vizio": ("NEC", 0x04, 0x08),
+    "Roku TV": ("NECext", 0xC7EA, 0xE817),
+    "Sony": ("SIRC", 0x01, 0x15),
+    "Hisense": ("NECext", 0xBF00, 0xF20D),
+    "Toshiba": ("NEC", 0x40, 0x12),
+    "Panasonic": ("Kaseikyo", 0x200280, 0x3D0),
+    "Philips": ("RC6", 0x00, 0x0C),
+    "Sharp": ("Sharp", 0x01, 0x16),  # No está en Flipper
+    "RCA": ("RCA", 0xF, 0x2A),
+    "Philips RC5": ("RC5", 0x00, 0x0C),
+}
+
+
+def random_data(protocol, r):
+    """Datos válidos al azar, en el orden de ir_codes.CODES."""
+    if protocol == "nec":  # NEC o NECext según la dirección
+        c = r.getrandbits(8)
+        return r.getrandbits(16) << 16 | c << 8 | c ^ 0xFF
+    if protocol == "samsung32":
+        a, c = r.getrandbits(8), r.getrandbits(8)
+        return a << 24 | a << 16 | c << 8 | c ^ 0xFF
+    if protocol == "kaseikyo":  # Fabricante y género de Panasonic
+        b3, b4 = r.getrandbits(8), r.getrandbits(8)
+        return int.from_bytes(bytes([0x40, 0x04, 0x01, b3, b4, 1 ^ b3 ^ b4]),
+                              "big")
+    if protocol == "sharp":  # Expansión 1, verificación 0
+        return r.getrandbits(13) << 2 | 0b10
+    if protocol == "rca":
+        x = r.getrandbits(12)
+        return x << 12 | x ^ 0xFFF
+    return r.getrandbits(m.PROTOCOLS[protocol][1])
+
+
+def pioneer(data):  # 40 kHz; Flipper: 8500/4225, 500/500/1500
+    return m.pulse_distance(data, 32, (8500, 4225), 500, 500, 1500)
+
+
+def bend(d, r):
+    """El TSOP: marcas ±150 µs (y el espacio al revés) y jitter de ±40."""
+    s = r.randint(-150, 150)
+    return [min(max(1, x + (s if i % 2 == 0 else -s) + r.randint(-40, 40)),
+                0xFFFF) for i, x in enumerate(d)]
 
 
 @unittest.skipIf(CXX is None, "sin compilador de C++")
@@ -168,57 +247,91 @@ class IrProtocolTest(unittest.TestCase):
         src = Path(cls.tmp.name) / "t.cpp"
         src.write_text(PROGRAM)
         cls.exe = Path(cls.tmp.name) / "t"
-        subprocess.run([CXX, "-std=c++17", "-Wall", "-Werror",
-                        f"-I{m.OUTPUT.parent.parent}", str(src), "-o",
-                        str(cls.exe)], check=True)
+        services = m.OUTPUT.parent
+        subprocess.run([CXX, "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                        f"-I{STUBS}", f"-I{services.parent}", str(src),
+                        str(services / "ir_protocol.cpp"),
+                        str(services / "ir_frame.cpp"), "-o", str(cls.exe)],
+                       check=True)
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def recognize(self, *codes):
-        lines = "".join(f"{len(d)} {' '.join(map(str, d))}\n" for d in codes)
-        out = subprocess.run([str(self.exe)], check=True, text=True,
-                             capture_output=True, input=lines).stdout
-        return [(name, int(hz)) for name, hz in
-                (line.split() for line in out.splitlines())]
+    def run_exe(self, *args, stdin=""):
+        return subprocess.run([str(self.exe), *args], check=True, text=True,
+                              capture_output=True, input=stdin).stdout
 
-    def test_every_tv_code(self):
-        codes = [(protocol, m.encode(protocol, data))
-                 for _, protocol, data, _ in m.CODES]
-        for (protocol, _), got in zip(codes,
-                                      self.recognize(*(d for _, d in codes))):
-            with self.subTest(protocol=protocol):
-                self.assertEqual(got, (NAMES[protocol],
-                                       m.PROTOCOLS[protocol][0]))
+    def decode(self, *codes):
+        lines = "".join(f"{len(d)} {' '.join(map(str, d))}\n" for d in codes)
+        return [(name, int(hz), int(a), int(c), r == "1") for name, hz, a, c, r
+                in (line.split() for line in self.run_exe(stdin=lines)
+                    .splitlines())]
+
+    def test_every_tv_code_like_flipper(self):
+        got = self.decode(*(m.encode(p, d) for _, p, d, _ in m.CODES))
+        for (brand, protocol, _, _), result in zip(m.CODES, got):
+            with self.subTest(brand=brand):
+                self.assertEqual(result, (*FLIPPER[brand][:1],
+                                          m.PROTOCOLS[protocol][0],
+                                          *FLIPPER[brand][1:], False))
 
     def test_tsop_distortion(self):
-        # Marcas ~6 ciclos más largas o más cortas que lo que mandó el
-        # control; Sharp (marca de 320 µs) puede salir como "Otro".
-        for protocol in sorted(set(p for _, p, _, _ in m.CODES) - {"sharp"}):
-            data = next(d for _, p, d, _ in m.CODES if p == protocol)
-            d = m.encode(protocol, data)
-            for delta in (170, -170):
-                bent = [x + (delta if i % 2 == 0 else -delta)
-                        for i, x in enumerate(d)]
-                with self.subTest(protocol=protocol, delta=delta):
-                    self.assertEqual(self.recognize(bent)[0][0],
-                                     NAMES[protocol])
+        # 20 000 tramas al azar: con el TSOP dan lo mismo que limpias.
+        r = random.Random(1)
+        protocols = sorted(m.PROTOCOLS) + ["pioneer"]
+        clean = []
+        for i in range(20000):
+            protocol = protocols[i % len(protocols)]
+            if protocol == "pioneer":  # Dirección y comando con su inverso
+                a, c = r.getrandbits(8), r.getrandbits(8)
+                clean.append(pioneer(a << 24 | (a ^ 0xFF) << 16 | c << 8 |
+                                     c ^ 0xFF))
+            else:
+                clean.append(m.encode(protocol, random_data(protocol, r)))
+        want = self.decode(*clean)
+        got = self.decode(*(bend(d, r) for d in clean))
+        self.assertNotIn("Otro", {w[0] for w in want})
+        wrong = [(w, g) for w, g in zip(want, got) if w != g]
+        self.assertEqual(wrong, [], f"{len(wrong)} distintas")
 
-    def test_rc5_first_bits(self):
-        def rc5(bits):  # Inicio, campo, toggle…: 1 = espacio y marca
+    def test_pioneer_is_not_nec(self):
+        # Los bytes de un NEC (LG) y de un NECext (Roku): el segundo no es
+        # Pioneer válido y Flipper no lo toma como NEC (preámbulo distinto).
+        self.assertEqual(self.decode(pioneer(0x20DF10EF),
+                                     pioneer(0x57E3E817)),
+                         [("Pioneer", 40000, 0x04, 0x08, False),
+                          ("Otro", 38000, 0, 0, False)])
+
+    def test_rc5_and_rc5x(self):
+        def rc5(bits):  # 1 = espacio y marca
             halves = []
             for b in bits:
                 halves += [(0, 1), (1, 1)] if b else [(1, 1), (0, 1)]
             return m.biphase(halves, 889)
+        body = [0, 1, 0, 1, 0] + [0, 0, 1, 1, 0, 0]  # A 0x0A, C 0x0C
         for first in ([1, 1, 0], [1, 1, 1], [1, 0, 0], [1, 0, 1]):
             with self.subTest(first=first):
-                self.assertEqual(self.recognize(rc5(first + [0, 1] * 5))[0],
-                                 ("RC5", 36000))
+                self.assertEqual(self.decode(rc5(first + body))[0],
+                                 ("RC5" if first[1] else "RC5X", 36000, 0x0A,
+                                  0x0C, False))
+
+    def test_repeat_codes(self):
+        self.assertEqual(self.decode(m.NEC_REPEAT,
+                                     [4500, 4500, 550, 1650, 550]),
+                         [("NEC", 38000, 0, 0, True),
+                          ("Samsung32", 38000, 0, 0, True)])
+
+    def test_bugbeam_is_never_a_remote(self):
+        self.assertEqual(self.run_exe("beam").strip(), "0")
+
+    def test_by_name(self):
+        self.assertEqual(self.run_exe("names").strip(), "ok")
 
     def test_unknown_is_raw_at_38k(self):
-        self.assertEqual(self.recognize([1000, 300, 500], [9000], []),
-                         [("Otro", 38000)] * 3)
+        self.assertEqual(self.decode([1000, 300, 500], [9000], [],
+                                     m.encode("nec", 0x20DF10EF)[:40]),
+                         [("Otro", 38000, 0, 0, False)] * 4)
 
 
 if __name__ == "__main__":

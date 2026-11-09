@@ -105,7 +105,7 @@ static bool holds(uint8_t brand, uint8_t button, size_t c) {
   const size_t n = load(brand, button, d);
   return n == code(c).length &&
          memcmp(d, code(c).durations, n * 2) == 0 &&
-         ir_protocol::recognize(d, n).carrierHz == code(c).carrierHz;
+         ir_protocol::decode(d, n).variant->carrierHz == code(c).carrierHz;
 }
 static bool learnCode(uint8_t brand, uint8_t button, size_t c) {
   return save(brand, button, code(c).durations, code(c).length);
@@ -225,6 +225,7 @@ class IrRemoteTest(unittest.TestCase):
             subprocess.run([CXX, "-std=c++17", "-Wall", "-Werror",
                             f"-I{SRC}", f"-I{STUBS}", str(src),
                             str(SRC / "services/ir_remote.cpp"),
+                            str(SRC / "services/ir_protocol.cpp"),
                             str(SRC / "services/ir_codes.cpp"), "-o",
                             str(exe)], check=True)
             fs = Path(tmp) / "fs"
