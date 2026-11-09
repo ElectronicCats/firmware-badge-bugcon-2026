@@ -59,6 +59,17 @@ ART = [
     ("sprites/doll.txt", "SPRITE_DOLL", "sprite", None),
     ("sprites/doll_cpu.txt", "SPRITE_DOLL_CPU", "sprite", None),
     ("sprites/logo.png", "SPRITE_LOGO", "sprite", None),
+] + [
+    # Logos de las villas, de tools/villa_logos.py.
+    (f"villas/{villa}_{side}.png", f"SPRITE_VILLA_{villa.upper()}_{side}",
+     "sprite", None)
+    for villa, side in [
+        ("hardware", 96), ("hardware", 24), ("rf", 96), ("rf", 24),
+        ("rookie", 96), ("rookie", 24), ("ot", 96), ("ot", 24),
+        ("payments", 96), ("payments", 24), ("bugbounty", 96),
+        ("bugbounty", 24), ("wosec", 96), ("wosec", 24), ("apt", 96),
+        ("apt", 24), ("nacionhacker", 96), ("nacionhacker", 24),
+        ("livehacking", 96), ("livehacking", 24)]
 ]
 
 
@@ -71,8 +82,9 @@ def read_txt(path):
     ]
 
 
-def read_png(path):
-    data = path.read_bytes()
+def decode_png(path):
+    """(ancho, alto, canales, filas): cada fila son los bytes sin filtro."""
+    data = Path(path).read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError(f"{path}: no es un PNG")
     pos, idat, header = 8, b"", None
@@ -91,18 +103,30 @@ def read_png(path):
             f"{path}: exporta en gris, RGB o RGBA de 8 bits sin entrelazar")
     raw = zlib.decompress(idat)
     stride = width * channels
-    rows, prev = [], bytes(stride)
+    # Up suma byte a byte sin acarreo: en un entero largo, rápido aun en los
+    # logos de 4 000 px.
+    low = int.from_bytes(b"\x7f" * stride, "big")
+    high = int.from_bytes(b"\x80" * stride, "big")
+    lines, prev = [], bytes(stride)
     for y in range(height):
         start = y * (stride + 1)
         kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        if kind == 0:
+            prev = bytes(line)
+            lines.append(prev)
+            continue
+        if kind == 2:
+            a, b = int.from_bytes(line, "big"), int.from_bytes(prev, "big")
+            prev = (((a & low) + (b & low)) ^ ((a ^ b) & high)).to_bytes(
+                stride, "big")
+            lines.append(prev)
+            continue
         for i in range(stride):
             left = line[i - channels] if i >= channels else 0
             up = prev[i]
             corner = prev[i - channels] if i >= channels else 0
             if kind == 1:
                 line[i] = (line[i] + left) & 0xFF
-            elif kind == 2:
-                line[i] = (line[i] + up) & 0xFF
             elif kind == 3:
                 line[i] = (line[i] + (left + up) // 2) & 0xFF
             elif kind == 4:
@@ -112,6 +136,14 @@ def read_png(path):
                     up if pb <= pc else corner)
                 line[i] = (line[i] + pred) & 0xFF
         prev = bytes(line)
+        lines.append(prev)
+    return width, height, channels, lines
+
+
+def read_png(path):
+    width, _, channels, lines = decode_png(path)
+    rows = []
+    for line in lines:
         row = []
         for x in range(width):
             px = line[x * channels:(x + 1) * channels]
