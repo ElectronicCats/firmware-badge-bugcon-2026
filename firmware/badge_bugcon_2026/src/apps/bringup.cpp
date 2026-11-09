@@ -164,7 +164,8 @@ constexpr const char *HELP =
     "                    para ver fantasmas\r\n"
     "  irrx [s]          escucha IR s segundos (20): tramas BugBeam, CRC, "
     "pérdidas,\r\n"
-    "                    glitches y otros controles\r\n"
+    "                    glitches y otros controles (protocolo, A y C como\r\n"
+    "                    Flipper Zero)\r\n"
     "  sniff [s]         como irrx, con el volcado crudo de cada trama (us)\r\n"
     "  irtx [n] [B]      envía n tramas PING (20) de B bytes (16) para 'irrx' "
     "en\r\n"
@@ -1098,6 +1099,14 @@ void onIrFrameInRx(const uint16_t *d, size_t n, ir_frame::Status status,
     Serial.printf("  %s n=%u:", ir_frame::statusName(status),
                   static_cast<unsigned>(n));
     printDurations(d, n, 16);
+    // Lo que diría Flipper Zero de un control remoto.
+    const ir_protocol::Message m = ir_protocol::decode(d, n);
+    if (m.variant != &ir_protocol::UNKNOWN) {
+      Serial.printf("  CODE %s A=0x%lX C=0x%lX%s\r\n", m.variant->name,
+                    static_cast<unsigned long>(m.address),
+                    static_cast<unsigned long>(m.command),
+                    m.repeat ? " repeticion" : "");
+    }
   }
   if (irSniff) {
     Serial.printf("RAW %u", static_cast<unsigned>(n));
