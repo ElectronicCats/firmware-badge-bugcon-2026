@@ -78,6 +78,12 @@ bool show(const uint8_t *frame, bool full = false);
 bool busy();
 
 /**
+ * Parciales seguidos desde el último completo. Con el siguiente show() en
+ * cfg::epaper::PARTIALS_PER_FULL, ese cuadro sale completo.
+ */
+uint8_t partialsSinceFull();
+
+/**
  * Refrescos iniciados desde el encendido o un reset (sobreviven al deep sleep
  * del badge). Incluyen los de la consola. Las duraciones van del
  * MASTER_ACTIVATION a que BUSY baja (métrica de salud: muy largas = BUSY o

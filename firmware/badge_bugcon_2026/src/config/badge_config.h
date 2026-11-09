@@ -108,9 +108,10 @@ constexpr uint32_t RESET_PULSE_MS = 10;
 constexpr uint32_t BUSY_TIMEOUT_MS = 5000;
 constexpr uint32_t POLL_PERIOD_MS = 20;
 // Refrescos parciales seguidos antes de forzar uno completo, que limpia los
-// fantasmas. Revisado en el DevKit con `epd 1007` (el cuadro en blanco del
-// final cae en el 20.º parcial).
-constexpr uint8_t PARTIALS_PER_FULL = 20;
+// fantasmas. Revisado en la PCB con `epd 30` (el cuadro en blanco del final
+// cae en el 30.º parcial, sin fantasmas). La UI pide el completo antes, al
+// cambiar de pantalla (cfg::ui::FULL_AT_SCREEN_CHANGE): esta es la red.
+constexpr uint8_t PARTIALS_PER_FULL = 30;
 } // namespace epaper
 
 // ---------------------------------------------------------------------------

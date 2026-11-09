@@ -302,6 +302,8 @@ bool show(const uint8_t *frame, bool full) {
 
 bool busy() { return refreshing; }
 
+uint8_t partialsSinceFull() { return partials; }
+
 Stats stats() { return stats_; }
 
 // Al terminar cada refresco el panel entra en deep sleep. Despertarlo
