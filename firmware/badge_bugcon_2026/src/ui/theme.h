@@ -100,6 +100,27 @@ extern const Sprite SPRITE_LOGO;     // Logo de Electronic Cats (Acerca de)
 void drawSprite(gfx::Framebuffer &fb, int16_t cx, int16_t cy,
                 const Sprite &sprite);
 
+// Logos de las villas (tools/villa_logos.py): cabe en LOGO_BIG o LOGO_SHIELD
+// por lado, sin deformar. Los usa teamLogo().
+extern const Sprite SPRITE_VILLA_HARDWARE_96, SPRITE_VILLA_HARDWARE_24,
+    SPRITE_VILLA_RF_96, SPRITE_VILLA_RF_24, SPRITE_VILLA_ROOKIE_96,
+    SPRITE_VILLA_ROOKIE_24, SPRITE_VILLA_OT_96, SPRITE_VILLA_OT_24,
+    SPRITE_VILLA_PAYMENTS_96, SPRITE_VILLA_PAYMENTS_24,
+    SPRITE_VILLA_BUGBOUNTY_96, SPRITE_VILLA_BUGBOUNTY_24, SPRITE_VILLA_WOSEC_96,
+    SPRITE_VILLA_WOSEC_24, SPRITE_VILLA_APT_96, SPRITE_VILLA_APT_24,
+    SPRITE_VILLA_NACIONHACKER_96, SPRITE_VILLA_NACIONHACKER_24,
+    SPRITE_VILLA_LIVEHACKING_96, SPRITE_VILLA_LIVEHACKING_24;
+
+constexpr int16_t LOGO_BIG = 96;    // Luces y el selector de villa
+constexpr int16_t LOGO_SHIELD = 24; // Escudo de la estampa
+
+/**
+ * Logo de la villa `team` (índice de card::teamName()) de LOGO_BIG o, con
+ * `shield`, de LOGO_SHIELD. nullptr si esa villa no tiene logo de ese tamaño
+ * o es card::NONE: la pantalla deja solo el nombre en texto.
+ */
+const Sprite *teamLogo(uint8_t team, bool shield = false);
+
 // --- Texto y barras ----------------------------------------------------------
 /** Texto centrado en el ancho de `area`, con su parte superior en y. */
 void drawCentered(gfx::Framebuffer &fb, const app_manager::Area &area,

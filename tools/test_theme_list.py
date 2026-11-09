@@ -288,7 +288,7 @@ class ThemeListTest(unittest.TestCase):
             src.write_text(PROGRAM)
             subprocess.run([CXX, "-std=c++17", "-Wall", "-Werror",
                             f"-I{SRC}", f"-I{STUBS}", str(src),
-                            str(SRC / "ui/theme.cpp"),
+                            str(SRC / "ui/theme.cpp"), str(SRC / "ui/icons.cpp"),
                             str(SRC / "gfx/framebuffer.cpp"),
                             *map(str, sorted((SRC / "gfx/fonts").glob("*.cpp"))),
                             "-o", str(exe)], check=True)

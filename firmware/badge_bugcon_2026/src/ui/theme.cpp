@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "../config/badge_config.h"
+#include "../services/card.h"
 
 namespace theme {
 
@@ -97,6 +98,25 @@ void drawSprite(gfx::Framebuffer &fb, int16_t cx, int16_t cy,
     fb.drawBitmap(x, y, sprite.paper, sprite.w, sprite.h, Color::White);
   }
   fb.drawBitmap(x, y, sprite.ink, sprite.w, sprite.h, Color::Black);
+}
+
+namespace {
+// En el orden de card::teamName(); nullptr = sin logo (Chaviza no lo ha
+// entregado).
+const Sprite *const LOGOS[][card::TEAM_COUNT] = {
+    {&SPRITE_VILLA_HARDWARE_96, &SPRITE_VILLA_RF_96, &SPRITE_VILLA_ROOKIE_96,
+     &SPRITE_VILLA_OT_96, &SPRITE_VILLA_PAYMENTS_96, &SPRITE_VILLA_BUGBOUNTY_96,
+     &SPRITE_VILLA_WOSEC_96, &SPRITE_VILLA_APT_96, nullptr,
+     &SPRITE_VILLA_NACIONHACKER_96, &SPRITE_VILLA_LIVEHACKING_96},
+    {&SPRITE_VILLA_HARDWARE_24, &SPRITE_VILLA_RF_24, &SPRITE_VILLA_ROOKIE_24,
+     &SPRITE_VILLA_OT_24, &SPRITE_VILLA_PAYMENTS_24, &SPRITE_VILLA_BUGBOUNTY_24,
+     &SPRITE_VILLA_WOSEC_24, &SPRITE_VILLA_APT_24, nullptr,
+     &SPRITE_VILLA_NACIONHACKER_24, &SPRITE_VILLA_LIVEHACKING_24},
+};
+} // namespace
+
+const Sprite *teamLogo(uint8_t team, bool shield) {
+  return team < card::TEAM_COUNT ? LOGOS[shield][team] : nullptr;
 }
 
 void drawCentered(gfx::Framebuffer &fb, const Area &area, int16_t y,

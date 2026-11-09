@@ -108,8 +108,24 @@ void draw(gfx::Framebuffer &fb, const Area &area, const card::Card &c,
   } else {
     snprintf(info, sizeof(info), "%s", rarity);
   }
-  bottom -= theme::FONT.lineHeight;
-  theme::drawCentered(fb, area, bottom, info);
+  // Con logo, el escudo de la villa a la izquierda de la posición, como en
+  // una estampa de fútbol; el renglón crece al alto del escudo.
+  const theme::Sprite *shield = theme::teamLogo(c.team, true);
+  if (shield == nullptr) {
+    bottom -= theme::FONT.lineHeight;
+    theme::drawCentered(fb, area, bottom, info);
+  } else {
+    constexpr int16_t SIDE = theme::LOGO_SHIELD;
+    constexpr int16_t GAP = 4;
+    bottom -= SIDE;
+    const int16_t x =
+        area.x +
+        (area.w - SIDE - GAP - gfx::Framebuffer::textWidth(info, theme::FONT)) /
+            2;
+    theme::drawSprite(fb, x + SIDE / 2, bottom + SIDE / 2, *shield);
+    fb.drawText(x + SIDE + GAP, bottom + (SIDE - theme::FONT.lineHeight) / 2,
+                info, theme::FONT, Color::Black);
+  }
 
   char nick[card::NICK_BYTES + 1];
   const size_t length = strnlen(c.nickname, card::NICK_BYTES);

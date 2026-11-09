@@ -202,6 +202,16 @@ void onPickerEnter() {
 void drawPicker(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, pickingTeam ? "Villa" : "Posición");
   body = theme::drawSoftkeys(fb, body, "Guardar", "Atrás");
+  if (pickingTeam) {
+    // A la derecha, el logo de la villa elegida (el hueco se queda aunque
+    // no tenga, para que la lista no cambie de ancho).
+    body.w -= theme::LOGO_BIG + 2;
+    const theme::Sprite *logo = theme::teamLogo(choiceValue(choice));
+    if (logo != nullptr) {
+      theme::drawSprite(fb, body.x + body.w + 2 + theme::LOGO_BIG / 2,
+                        body.y + body.h / 2, *logo);
+    }
+  }
   theme::drawList(fb, body, catalogCount() + 1, choice, choiceTop, choiceLabel);
 }
 

@@ -70,10 +70,17 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
   const char *team = chosen ? card::teamName(selected) : nullptr;
   const char *headline =
       touched ? "Prueba las flechas" : "Presiona cualquier botón";
-  theme::drawBigText(fb,
-                     {static_cast<int16_t>(body.x + MARGIN), body.y,
-                      static_cast<int16_t>(body.w - 2 * MARGIN), body.h},
-                     team != nullptr ? team : headline);
+  app_manager::Area text = {static_cast<int16_t>(body.x + MARGIN), body.y,
+                            static_cast<int16_t>(body.w - 2 * MARGIN), body.h};
+  // El logo de la villa arriba de su nombre.
+  const theme::Sprite *logo = chosen ? theme::teamLogo(selected) : nullptr;
+  if (logo != nullptr) {
+    theme::drawSprite(fb, body.x + body.w / 2, body.y + theme::LOGO_BIG / 2,
+                      *logo);
+    text.y += theme::LOGO_BIG;
+    text.h -= theme::LOGO_BIG;
+  }
+  theme::drawBigText(fb, text, team != nullptr ? team : headline);
 }
 
 bool onEvent(const Event &event) {
