@@ -1425,7 +1425,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   caracteres fuera de Latin-1 (la fuente) y títulos que no caben en la
   pantalla. La lista marca con `>` la charla en curso o la próxima según
   `app_manager::localTime()` (el reloj de `TIME`; pie "> En curso",
-  "> Próxima", "Terminó el programa" o "Reloj sin fijar") y la deja elegida
+  "> Próxima", "Terminó el programa"; sin hora dice "El badge no tiene la hora. Pídela en la mesa de soporte.") y la deja elegida
   al abrir; ↑/↓ recorren y A muestra día, hora, sala, ponente y título. La
   barra de estado redibuja cada minuto, así que `>` avanza sola. Las charlas
   sin día u hora van al final y nunca son la próxima.
@@ -1437,7 +1437,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
 
   | Vista | Qué hace |
   |---|---|
-  | Reloj | Hora en grande y fecha; se redibuja cada minuto. Se fija con `TIME` (`tools/badge_usb.py time`); hasta entonces dice cómo |
+  | Reloj | Hora en grande y fecha; se redibuja cada minuto. Se fija con `TIME` (`tools/badge_usb.py time`); hasta entonces dice que la pidas en la mesa de soporte o por USB |
   | Marco | Un slot a pantalla completa (`frame::show()`/`frame::draw()`); ↑/↓ pasan a la imagen anterior/siguiente que exista. Al entrar, "Luz"/"Salir" tapan el pie de la imagen hasta el siguiente botón (que también hace lo suyo). `UPLD`/`SHOW`/`CLR` con el escritorio abierto caen aquí, no en `apps/frame` |
   | Temporizador | `cfg::desk::TIMER_MIN` = 25 min (↑/↓ de 1 a `TIMER_MAX_MIN`), A inicia o para; los LEDs bajan como medidor y al terminar, "¡Tiempo!" (desde cualquier vista) con la ola hasta un botón: A = "OK" la calla y B = "Salir" sale |
   | Tokens de IA | Una página por nombre de `TOKENS` (solo RAM, `usb_protocol::tokenPages()`/`tokens(i)`), en orden de llegada; ↑/↓ las recorren (dan la vuelta) con un parcial y "Nombre (i/N)" arriba. De la página: el total de hoy en grande (`488k`, `1.2M`, hacia abajo) con "hoy, act. HH:MM", y entrada, salida, caché de lectura y de escritura y 7 días. Sin datos todavía: "Sin datos / Conecta la PC / ai_tokens.py" (también tras un reset). "Sin actualizar desde HH:MM" si pasan `cfg::desk::TOKENS_STALE_MIN` = 10 min del reloj del badge; solo con el reloj fijado (sin `TIME` no se puede saber si los datos son viejos y no se avisa). Lo primero se dibuja ya; después, un parcial como mucho cada `TOKENS_REDRAW_MS` = 60 s y solo si cambió algún número. Con meta, USB y el temporizador parado, los LEDs son el medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y apaga; sin meta, apagados. Al cambiar a otra vista vuelve la luz ambiental |
