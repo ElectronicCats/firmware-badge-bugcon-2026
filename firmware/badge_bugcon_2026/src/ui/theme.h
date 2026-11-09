@@ -150,8 +150,10 @@ app_manager::Area drawList(gfx::Framebuffer &fb, const app_manager::Area &body,
                            ListLabel label);
 
 /**
- * ↑/↓ presionados mueven `selected` con vuelta (de la última a la primera) y
- * piden un cuadro. false si el evento no era ↑/↓ presionado.
+ * ↑/↓ presionados mueven `selected` con vuelta (de la última a la primera);
+ * sostenidos, completan una página de la última lista dibujada, sin vuelta.
+ * Piden un cuadro si la selección cambió. false si el evento no era ↑/↓
+ * presionado o sostenido.
  */
 bool listEvent(const Event &event, size_t count, size_t &selected);
 

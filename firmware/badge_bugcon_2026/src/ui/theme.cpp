@@ -154,6 +154,10 @@ constexpr int16_t LIST_GAP = 6; // Entre el texto de la izquierda y el de la
 // Alto mínimo del bloque de la barra de desplazamiento.
 constexpr int16_t SCROLL_MIN_H = 8;
 
+// Renglones que cupieron en la última lista dibujada: la página de ↑/↓
+// sostenidos. En pantalla hay una sola lista a la vez.
+size_t listPage = 1;
+
 // Barra de desplazamiento en la columna x..x+SCROLLBAR_W-1: pista punteada de
 // 1 px y un bloque proporcional a la parte visible de la lista.
 void drawScrollbar(gfx::Framebuffer &fb, int16_t x, int16_t y, int16_t h,
@@ -176,6 +180,7 @@ Area drawList(gfx::Framebuffer &fb, const Area &body, size_t count,
               size_t selected, size_t &top, ListLabel label) {
   const int16_t row = cfg::ui::LIST_ROW_H;
   const size_t visible = body.h >= row ? body.h / row : 1;
+  listPage = visible;
   if (selected < top) {
     top = selected;
   } else if (selected >= top + visible) {
@@ -213,12 +218,24 @@ Area drawList(gfx::Framebuffer &fb, const Area &body, size_t count,
 
 bool listEvent(const Event &event, size_t count, size_t &selected) {
   const bool up = event.source == static_cast<uint8_t>(buttons::Id::Up);
-  if (event.type != EventType::ButtonPressed || count == 0 ||
+  const bool pressed = event.type == EventType::ButtonPressed;
+  if ((!pressed && event.type != EventType::ButtonLongPress) || count == 0 ||
       (!up && event.source != static_cast<uint8_t>(buttons::Id::Down))) {
     return false;
   }
-  selected = (selected + (up ? count - 1 : 1)) % count;
-  app_manager::invalidate();
+  const size_t before = selected;
+  if (pressed) {
+    selected = (selected + (up ? count - 1 : 1)) % count;
+  } else {
+    // Sostenido: el resto de la página (al presionar ya se movió uno), sin
+    // vuelta, para que se pueda llegar a la primera o a la última.
+    const size_t step = listPage > 1 ? listPage - 1 : 1;
+    selected = up ? (selected > step ? selected - step : 0)
+                  : (selected + step < count ? selected + step : count - 1);
+  }
+  if (selected != before) {
+    app_manager::invalidate();
+  }
   return true;
 }
 
