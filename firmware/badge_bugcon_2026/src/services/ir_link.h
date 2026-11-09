@@ -35,6 +35,7 @@
 
 #include "cup_link.h"
 #include "ir_frame.h"
+#include "ir_protocol.h"
 #include "ir_session.h"
 
 namespace ir_link {
@@ -114,6 +115,24 @@ bool sendRaw(const uint16_t *durationsUs, size_t length);
  * DevKit), el código también sale sin portadora. false si está ocupado.
  */
 bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz);
+/**
+ * Un botón del control remoto sostenido, como la app de Flipper Zero
+ * (presionar = empezar, soltar = parar): envía `press` como sendCode() y,
+ * hasta stopHeld(), `repeat` una y otra vez con los silencios de `timing`
+ * (el de cada una va al final de la anterior, en el RMT: el periodo no
+ * depende del loop). Soltar deja terminar la que está en el aire; `press` ya
+ * trae las repeticiones mínimas del protocolo. Se corta solo a
+ * cfg::ir::HOLD_MAX_MS. Mientras dura, el badge no duerme.
+ * `press` se copia; `repeat` debe vivir mientras heldActive(). false, sin
+ * enviar nada, si el IR está ocupado o no han pasado cfg::ir::CODE_GAP_MS
+ * desde el último botón.
+ */
+bool startHeld(const uint16_t *press, size_t pressLength,
+               const uint16_t *repeat, const ir_protocol::Repeat &timing,
+               uint32_t carrierHz);
+void stopHeld();
+/** Un botón sostenido sigue en el aire (aunque ya lo hayan soltado). */
+bool heldActive();
 /** Hay una transmisión en curso. */
 bool transmitting();
 

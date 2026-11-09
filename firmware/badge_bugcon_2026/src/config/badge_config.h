@@ -176,6 +176,13 @@ constexpr float CARRIER_DUTY = 0.33f; // Fracción del ciclo con el LED encendid
 // enlace se queda en 33 %: su alcance corto es a propósito. VERIFICAR
 // con TVs reales.
 constexpr float TV_CARRIER_DUTY = 0.50f;
+// Control remoto sostenido (ir_link::startHeld): una pulsación nueva no sale
+// antes de CODE_GAP_MS desde el fin de la anterior (Flipper:
+// INFRARED_TX_MIN_INTERVAL_MS) y una sostenida se corta sola a HOLD_MAX_MS
+// (un botón atorado en la funda o en una bolsa no gasta las pilas).
+// VERIFICAR el tope en las pruebas con personas usuarias.
+constexpr uint32_t CODE_GAP_MS = 50;
+constexpr uint32_t HOLD_MAX_MS = 30000;
 constexpr uint32_t RMT_RESOLUTION_HZ = 1000000; // 1 tick = 1 µs
 // RX (peripherals/ir_receiver): duraciones guardadas por trama. Cabe la trama
 // BugBeam más larga (ir_frame::MAX_DURATIONS = 1619) y sobra para los
@@ -613,6 +620,9 @@ constexpr uint32_t LEARN_MS = 15000; // Esperando el control
 // portadora: se restan al capturar para repetir lo que mandó el control.
 // VERIFICAR con el TSOP de la PCB; 0 = tal cual (DevKit).
 constexpr int16_t MARK_TRIM_US = 0;
+// Sostener un botón guardado en crudo ("Otro"): la captura completa otra vez
+// tras este silencio (Flipper: INFRARED_RAW_TX_TIMING_DELAY_US).
+constexpr uint32_t RAW_REPEAT_GAP_US = 180000;
 } // namespace remote
 
 // ---------------------------------------------------------------------------

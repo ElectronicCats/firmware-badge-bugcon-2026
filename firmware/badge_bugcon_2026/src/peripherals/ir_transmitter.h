@@ -39,9 +39,12 @@ uint32_t carrier();
  * y empezando por marca. No bloquea: la secuencia se copia, así que el búfer
  * se puede reutilizar al regresar. Las duraciones de más de 32767 µs se
  * parten solas. false si no está listo, si hay otra transmisión en curso o si
- * la secuencia no cabe (cfg::ir::MAX_PULSES).
+ * la secuencia no cabe (cfg::ir::MAX_PULSES). Con `trailingSpaceUs`, un
+ * silencio más al final (IrTxDone llega después de él): así una repetición
+ * sale con su periodo exacto aunque el loop tarde en mandarla.
  */
-bool send(const uint16_t *durationsUs, size_t length);
+bool send(const uint16_t *durationsUs, size_t length,
+          uint32_t trailingSpaceUs = 0);
 
 /** Hay una transmisión en curso. */
 bool busy();

@@ -28,7 +28,14 @@ using ir_session::State;
 
 // Quién transmite: de qué sesión salió la trama en curso (para el lazo:
 // cada quien oye al que no mandó) o la consola (PING suelto, sin sesión).
-enum class Origin : uint8_t { Console, CardMine, CardEcho, CupMine, CupEcho };
+enum class Origin : uint8_t {
+  Console,
+  CardMine,
+  CardEcho,
+  CupMine,
+  CupEcho,
+  Held
+};
 
 Session mine;
 Session echo;             // Par virtual del lazo (setLoopback con echo)
@@ -73,6 +80,17 @@ bool restoreCarrier = false; // Tras un código de TV, la del enlace
 uint32_t linkCarrier = 0;
 bool portActive_ = false;
 uint32_t portUntil = 0;
+// Botón sostenido (startHeld): la repetición vive en el búfer de quien llama.
+struct Held {
+  const uint16_t *repeat;
+  size_t length;
+  uint32_t silenceUs; // Al final de cada repetición
+  uint32_t untilMs;   // cfg::ir::HOLD_MAX_MS
+  bool active;        // En el aire
+  bool stopping;      // Ya lo soltaron: termina la que está en el aire
+};
+Held held = {};
+uint32_t codeQuietUntil = 0; // cfg::ir::CODE_GAP_MS tras un botón
 Observer observer_ = nullptr;
 Stats counters = {};
 
@@ -86,7 +104,8 @@ bool reached(uint32_t now, uint32_t at) {
   return static_cast<int32_t>(now - at) >= 0;
 }
 
-bool startTx(const uint16_t *durations, size_t length, Origin from) {
+bool startTx(const uint16_t *durations, size_t length, Origin from,
+             uint32_t trailingUs = 0) {
   if (transmitting_) {
     return false;
   }
@@ -94,7 +113,7 @@ bool startTx(const uint16_t *durations, size_t length, Origin from) {
     ir_receiver::setEnabled(false); // Sin eco propio
   }
   const uint32_t begin = micros();
-  if (!ir_transmitter::send(durations, length)) {
+  if (!ir_transmitter::send(durations, length, trailingUs)) {
     ir_receiver::setEnabled(true);
     return false;
   }
@@ -118,7 +137,7 @@ bool inProgress(State s) {
   return s == State::Searching || s == State::Exchanging;
 }
 void updateIrHold() {
-  if (inProgress(mine.state()) || inProgress(cup_.state())) {
+  if (inProgress(mine.state()) || inProgress(cup_.state()) || held.active) {
     power::holdAwake(power::Hold::Ir);
   } else {
     power::release(power::Hold::Ir);
@@ -229,13 +248,28 @@ void onTxDone(const Event &event, void *) {
   }
   transmitting_ = false;
   counters.lastAirtimeMs = event.value;
+  const uint32_t now = millis();
+  if (txFrom == Origin::Held && held.active) {
+    // Sostenido: la siguiente sale ya, con la misma portadora y el RX apagado.
+    const bool expired = reached(now, held.untilMs);
+    if (!held.stopping && !expired &&
+        startTx(held.repeat, held.length, Origin::Held, held.silenceUs)) {
+      return;
+    }
+    if (expired && !held.stopping) {
+      LOG_W(TAG, "botón sostenido: tope de %lu ms",
+            static_cast<unsigned long>(cfg::ir::HOLD_MAX_MS));
+    }
+    held.active = false;
+    codeQuietUntil = now + cfg::ir::CODE_GAP_MS;
+    updateIrHold();
+  }
   ir_receiver::setEnabled(true);
   if (restoreCarrier) {
     restoreCarrier = false;
     ir_transmitter::setCarrier(linkCarrier, cfg::ir::CARRIER_DUTY);
   }
   heardFrom = txFrom;
-  const uint32_t now = millis();
   quietUntil = now + cfg::ir::TX_GAP_MS;
   switch (txFrom) {
   case Origin::CardMine:
@@ -382,14 +416,16 @@ bool sendRaw(const uint16_t *durationsUs, size_t length) {
          startTx(durationsUs, length, Origin::Console);
 }
 
-bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz) {
+namespace {
+bool startCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz,
+               Origin from, uint32_t trailingUs) {
   const uint32_t link = ir_transmitter::carrier();
   if (transmitting_ || ir_transmitter::busy() ||
       !ir_transmitter::setCarrier(link == 0 ? 0 : carrierHz,
                                   cfg::ir::TV_CARRIER_DUTY)) {
     return false;
   }
-  if (!startTx(durationsUs, length, Origin::Console)) {
+  if (!startTx(durationsUs, length, from, trailingUs)) {
     ir_transmitter::setCarrier(link, cfg::ir::CARRIER_DUTY);
     return false;
   }
@@ -397,6 +433,33 @@ bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz) {
   linkCarrier = link;
   return true;
 }
+} // namespace
+
+bool sendCode(const uint16_t *durationsUs, size_t length, uint32_t carrierHz) {
+  return startCode(durationsUs, length, carrierHz, Origin::Console, 0);
+}
+
+bool startHeld(const uint16_t *press, size_t pressLength,
+               const uint16_t *repeat, const ir_protocol::Repeat &timing,
+               uint32_t carrierHz) {
+  if (held.active || !reached(millis(), codeQuietUntil) ||
+      !startCode(press, pressLength, carrierHz, Origin::Held,
+                 timing.length > 0 ? timing.afterPressUs : 0)) {
+    return false;
+  }
+  held = {repeat,
+          timing.length,
+          timing.afterRepeatUs,
+          millis() + cfg::ir::HOLD_MAX_MS,
+          true,
+          timing.length == 0};
+  updateIrHold();
+  return true;
+}
+
+void stopHeld() { held.stopping = true; }
+
+bool heldActive() { return held.active; }
 
 bool transmitting() { return transmitting_; }
 

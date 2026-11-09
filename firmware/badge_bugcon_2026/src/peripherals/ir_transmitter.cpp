@@ -73,14 +73,16 @@ bool setCarrier(uint32_t hz, float duty) {
 
 uint32_t carrier() { return carrierHz; }
 
-bool send(const uint16_t *durationsUs, size_t length) {
+bool send(const uint16_t *durationsUs, size_t length,
+          uint32_t trailingSpaceUs) {
   if (!ready || sending || durationsUs == nullptr || length == 0) {
     return false;
   }
   halves = 0;
-  for (size_t i = 0; i < length; ++i) {
+  const size_t total = length + (length % 2 == 1 && trailingSpaceUs > 0);
+  for (size_t i = 0; i < total; ++i) {
     const uint8_t level = i % 2 == 0 ? HIGH : LOW;
-    uint32_t remaining = durationsUs[i];
+    uint32_t remaining = i < length ? durationsUs[i] : trailingSpaceUs;
     while (remaining > 0) {
       const uint16_t ticks = min<uint32_t>(remaining, MAX_HALF_TICKS);
       if (!pushHalf(level, ticks)) {
