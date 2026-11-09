@@ -30,9 +30,11 @@ OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
 
 1. Abre **Menú › Infrarrojo › Control remoto**. Baja hasta el último renglón,
    **+ Agregar marca**, y presiona **A**.
-2. Escribe el nombre con el teclado (flechas para moverte, **A** escribe la
-   letra; `Aa` mayúsculas, `123` números, `«` borra) y elige **OK**. Si los
-   LEDs marcan error, el nombre está vacío o ya existe.
+2. El teclado abre con un nombre propuesto, "Aparato 1" (o el primer número
+   libre). Déjalo o cámbialo (flechas para moverte, **A** escribe la letra;
+   `Aa` mayúsculas, `123` números, `«` borra, mantenerlo borra todo) y elige
+   **OK**. Si algo falla lo dice encima de las teclas: "Escribe un nombre",
+   "Ese nombre ya existe" o "Ya hay 8 marcas tuyas".
 3. Entras directo a los botones de tu marca nueva, listos para copiarse.
 
 ### Copiar un botón
@@ -40,7 +42,7 @@ OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
 1. En la lista de marcas elige la de tu aparato con ↑/↓ y presiona **A**.
    Ves sus 16 botones; los vacíos dicen `Vacío` y los copiados `Guardado`.
 2. Elige el botón con ↑/↓ y presiona **A**. Si ya tiene un código, presiona
-   **→ (Derecha)** para copiar uno nuevo encima.
+   **→ (Derecha)** y elige **Aprender de nuevo** para copiar uno nuevo encima.
 3. En la pantalla "Aprender \<botón\>", pon tu control **pegado al badge**
    (a unos centímetros, apuntando a la punta de arriba del badge, donde está el
    receptor) y presiona **una vez** ese
@@ -65,7 +67,8 @@ Repite con los demás botones que quieras; cada uno es independiente.
 Si dice "No llegó ningún código", acerca más el control o revisa sus pilas.
 "Código muy largo" sale con algunos controles de aire acondicionado, que
 mandan todo su estado en cada botón: ese no cabe. "Memoria llena" quiere
-decir que ya no caben más botones (son unos 250): borra una marca tuya.
+decir que ya no caben más botones (son unos 250): borra botones o una marca
+tuya (ver abajo).
 
 Copiar encima no borra nada hasta que eliges "Guardar": si cancelas,
 descartas o sales, el botón conserva el que tenía.
@@ -84,6 +87,20 @@ descartas o sales, el botón conserva el que tenía.
 
 Si sale "IR ocupado", el badge está intercambiando una estampa por
 infrarrojo; espera un momento y presiona A otra vez.
+
+### Opciones: aprender de nuevo, borrar, renombrar
+
+Presiona **→ (Derecha)** sobre un botón `Guardado` o sobre una marca tuya
+(abajo lo recuerda: "Derecha: opciones"). Elige con ↑/↓ y **A**; **B**
+regresa.
+
+- **En un botón:** **Aprender de nuevo** (copia otro código encima, igual que
+  arriba) o **Borrar botón**: este se borra **manteniendo A** (un toque no
+  hace nada) y el botón queda `Vacío`.
+- **En una marca tuya:** **Renombrar** abre el teclado con su nombre (sus
+  botones no cambian) y **Borrar marca** pregunta antes de borrarla con todos
+  sus botones. Mantener **A** sobre una marca tuya en la lista también lleva
+  a esa pregunta. Las 12 marcas que ya vienen no se renombran ni se borran.
 
 ### Si el aparato no responde
 
