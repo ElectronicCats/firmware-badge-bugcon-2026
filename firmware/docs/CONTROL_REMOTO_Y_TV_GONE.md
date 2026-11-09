@@ -91,7 +91,7 @@ infrarrojo; espera un momento y presiona A otra vez.
 ### Opciones: aprender de nuevo, borrar, renombrar
 
 Presiona **→ (Derecha)** sobre un botón `Guardado` o sobre una marca tuya
-(abajo lo recuerda: "Derecha: opciones"). Elige con ↑/↓ y **A**; **B**
+(abajo lo recuerda una flecha con "Opciones"). Elige con ↑/↓ y **A**; **B**
 regresa.
 
 - **En un botón:** **Aprender de nuevo** (copia otro código encima, igual que

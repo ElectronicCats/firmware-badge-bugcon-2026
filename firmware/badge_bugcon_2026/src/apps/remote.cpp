@@ -595,10 +595,11 @@ bool onEvent(const Event &event) {
   }
 }
 
-// Lista con el mensaje y `hint` en los dos renglones de abajo.
+// Lista con el mensaje y `hint` en los dos renglones de abajo; con `arrow`,
+// la pista es la de la tecla → (theme::drawHint).
 void drawRows(gfx::Framebuffer &fb, const Area &body, size_t count,
               size_t selected, size_t &top, theme::ListLabel label,
-              const char *hint) {
+              const char *hint, bool arrow = false) {
   const int16_t line = theme::FONT.lineHeight;
   const Area rest = theme::drawList(
       fb, {body.x, body.y, body.w, static_cast<int16_t>(body.h - 2 * line)},
@@ -610,9 +611,14 @@ void drawRows(gfx::Framebuffer &fb, const Area &body, size_t count,
   if (second != nullptr) {
     *second++ = '\0';
     hint = second; // El qué hacer del mensaje va antes que la pista
+    arrow = false;
   }
   theme::drawCentered(fb, body, y, first);
-  theme::drawCentered(fb, body, y + line, hint);
+  if (arrow) {
+    theme::drawHint(fb, body, y + line, hint);
+  } else {
+    theme::drawCentered(fb, body, y + line, hint);
+  }
 }
 
 const char *brandLabel(size_t i, char *right) {
@@ -635,9 +641,9 @@ void drawBrands(gfx::Framebuffer &fb, const Area &area) {
   const uint8_t row = rows[brandRow];
   body = theme::drawSoftkeys(fb, body, row == ADD_ROW ? "Agregar" : "Abrir",
                              "Atrás");
+  const bool options = row != ADD_ROW && ir_remote::isUserBrand(row);
   drawRows(fb, body, rowCount, brandRow, brandTop, brandLabel,
-           row != ADD_ROW && ir_remote::isUserBrand(row) ? "Derecha: opciones"
-                                                         : "");
+           options ? "Opciones" : "", options);
 }
 
 const char *optionLabel(size_t i, char *) {
@@ -666,7 +672,7 @@ void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(
       fb, body, protocols[button] ? "Enviar" : "Aprender", "Atrás");
   drawRows(fb, body, BUTTONS, button, buttonTop, buttonLabel,
-           protocols[button] ? "Derecha: opciones" : "");
+           protocols[button] ? "Opciones" : "", protocols[button]);
 }
 
 void drawLearn(gfx::Framebuffer &fb, const Area &area) {
@@ -705,7 +711,7 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, body, body.y + 4 * line, text);
   const int16_t y = body.y + body.h - 2 * line;
   theme::drawCentered(fb, body, y, message);
-  theme::drawCentered(fb, body, y + line, "Derecha: probar");
+  theme::drawHint(fb, body, y + line, "Probar");
 }
 
 void drawDiscard(gfx::Framebuffer &fb, const Area &area) {
