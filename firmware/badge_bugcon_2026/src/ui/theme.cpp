@@ -151,6 +151,25 @@ namespace {
 constexpr int16_t LIST_PAD = 4; // Del borde al texto, a cada lado
 constexpr int16_t LIST_GAP = 6; // Entre el texto de la izquierda y el de la
                                 // derecha
+// Alto mínimo del bloque de la barra de desplazamiento.
+constexpr int16_t SCROLL_MIN_H = 8;
+
+// Barra de desplazamiento en la columna x..x+SCROLLBAR_W-1: pista punteada de
+// 1 px y un bloque proporcional a la parte visible de la lista.
+void drawScrollbar(gfx::Framebuffer &fb, int16_t x, int16_t y, int16_t h,
+                   size_t count, size_t visible, size_t top) {
+  const int16_t w = cfg::ui::SCROLLBAR_W;
+  for (int16_t dy = 0; dy < h; dy += 2) {
+    fb.setPixel(x + w / 2, y + dy, Color::Black);
+  }
+  int16_t blockH = static_cast<int16_t>(h * visible / count);
+  if (blockH < SCROLL_MIN_H) {
+    blockH = SCROLL_MIN_H;
+  }
+  const int16_t blockY =
+      y + static_cast<int16_t>((h - blockH) * top / (count - visible));
+  fb.fillRect(x, blockY, w, blockH, Color::Black);
+}
 } // namespace
 
 Area drawList(gfx::Framebuffer &fb, const Area &body, size_t count,
@@ -162,12 +181,15 @@ Area drawList(gfx::Framebuffer &fb, const Area &body, size_t count,
   } else if (selected >= top + visible) {
     top = selected - visible + 1;
   }
+  const bool scrolls = count > visible;
+  // Con barra, los renglones dejan su columna y 1 px de aire.
+  const int16_t width = scrolls ? body.w - cfg::ui::SCROLLBAR_W - 1 : body.w;
   const int16_t textDy = (row - FONT.lineHeight) / 2;
   for (size_t i = top; i < count && i < top + visible; ++i) {
     const int16_t y = body.y + (i - top) * row;
     Color ink = Color::Black;
     if (i == selected) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
+      fb.fillRect(body.x, y, width, row, Color::Black);
       ink = Color::White;
     }
     char right[LIST_RIGHT] = "";
@@ -175,12 +197,16 @@ Area drawList(gfx::Framebuffer &fb, const Area &body, size_t count,
     strlcpy(left, label(i, right), sizeof(left));
     const int16_t rightW = gfx::Framebuffer::textWidth(right, FONT);
     clip(left, sizeof(left),
-         body.w - 2 * LIST_PAD - (rightW > 0 ? rightW + LIST_GAP : 0), FONT);
+         width - 2 * LIST_PAD - (rightW > 0 ? rightW + LIST_GAP : 0), FONT);
     fb.drawText(body.x + LIST_PAD, y + textDy, left, FONT, ink);
-    fb.drawText(body.x + body.w - rightW - LIST_PAD, y + textDy, right, FONT,
+    fb.drawText(body.x + width - rightW - LIST_PAD, y + textDy, right, FONT,
                 ink);
   }
   const int16_t used = visible * row;
+  if (scrolls) {
+    drawScrollbar(fb, body.x + body.w - cfg::ui::SCROLLBAR_W, body.y, used,
+                  count, visible, top);
+  }
   return {body.x, static_cast<int16_t>(body.y + used), body.w,
           static_cast<int16_t>(body.h - used)};
 }

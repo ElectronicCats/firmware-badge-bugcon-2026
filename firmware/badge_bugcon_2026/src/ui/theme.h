@@ -140,9 +140,10 @@ using ListLabel = const char *(*)(size_t i, char *right);
 /**
  * Lista con desplazamiento en `body`: renglones de cfg::ui::LIST_ROW_H, el
  * elegido en negativo, texto de la izquierda recortado con clip() si se
- * encima con el de la derecha. `top` (primer renglón visible) es de la app y
- * se ajusta aquí para que se vea `selected`. Devuelve el área debajo de los
- * renglones que caben.
+ * encima con el de la derecha y, solo si no caben todos, una barra de
+ * desplazamiento de cfg::ui::SCROLLBAR_W en el borde derecho. `top` (primer
+ * renglón visible) es de la app y se ajusta aquí para que se vea `selected`.
+ * Devuelve el área debajo de los renglones que caben.
  */
 app_manager::Area drawList(gfx::Framebuffer &fb, const app_manager::Area &body,
                            size_t count, size_t selected, size_t &top,

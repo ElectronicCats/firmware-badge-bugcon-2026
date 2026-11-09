@@ -127,6 +127,9 @@ constexpr int16_t BAR_HEIGHT = 14;
 // Alto de cada renglón de las listas (theme::drawList): una línea de
 // theme::FONT + 3 px. VERIFICAR a 30 cm en la PCB.
 constexpr int16_t LIST_ROW_H = 15;
+// Ancho de la barra de desplazamiento de las listas que no caben (pista
+// punteada de 1 px y bloque de este ancho). VERIFICAR a 30 cm en la PCB.
+constexpr int16_t SCROLLBAR_W = 4;
 // Pantalla de arranque: dos pasadas de la ola de LEDs (o hasta un botón).
 constexpr uint32_t BOOT_MS = 2400;
 // Sin botones durante este tiempo, la UI regresa al gafete: si el
