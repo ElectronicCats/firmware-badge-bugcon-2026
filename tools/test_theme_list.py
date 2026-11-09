@@ -10,7 +10,8 @@ la selección, la barra de desplazamiento sale solo si la lista no cabe (con el
 bloque arriba, abajo y de alto proporcional), ↑/↓ dan la vuelta, ↑/↓
 sostenidos saltan una página sin vuelta y un texto que no cabe termina en
 "...". También los glifos de A y B en drawSoftkeys (con el peor caso de
-ancho) y la flecha centrada de drawHint.
+ancho), la flecha centrada de drawHint y el pie de drawFooter (resultado y
+pista, y el '\n' que reemplaza la pista).
 
 Uso (biblioteca estándar + un compilador de C++ en el PATH):
   python3 -m unittest tools/test_theme_list.py -v
@@ -67,6 +68,14 @@ static bool black(int16_t x, int16_t y) { return !fb.getPixel(x, y); }
 static int run(int16_t x, int16_t y) {
   int n = 0;
   while (y + n < 200 && black(x, y + n)) ++n;
+  return n;
+}
+
+// Píxeles negros en las filas [y0, y1).
+static int ink(int16_t y0, int16_t y1) {
+  int n = 0;
+  for (int16_t y = y0; y < y1; ++y)
+    for (int16_t x = 0; x < 200; ++x) n += black(x, y);
   return n;
 }
 
@@ -237,6 +246,32 @@ int main() {
   int16_t shaft = 50;
   while (shaft < 62 && !black(left, shaft)) ++shaft;
   CHECK(run(left, shaft) == 3); // El asta de la flecha, de 3 px
+
+  // Pie: resultado y pista en los dos últimos renglones del área; un '\n'
+  // en el resultado reemplaza la pista (sin flecha) y "" no dibuja nada.
+  const app_manager::Area box = {0, 20, 200, 100};
+  const int16_t line = theme::FONT.lineHeight;
+  fb.fill(gfx::Color::White);
+  const app_manager::Area upper =
+      theme::drawFooter(fb, box, "Guardado: Vol+", "Opciones", true);
+  CHECK(upper.y == box.y && upper.h == box.h - 2 * line);
+  CHECK(ink(0, 200) == ink(upper.y + upper.h, box.y + box.h)); // Solo el pie
+  CHECK(ink(box.y + box.h - 2 * line, box.y + box.h - line) > 0);
+  const int withArrow = ink(box.y + box.h - line, box.y + box.h);
+  fb.fill(gfx::Color::White);
+  theme::drawHint(fb, box, box.y + box.h - line, "Opciones");
+  CHECK(withArrow == ink(0, 200)); // La pista es la de drawHint
+  fb.fill(gfx::Color::White);
+  theme::drawFooter(fb, box, "Memoria llena\nBorra una marca tuya", "Opciones",
+                    true);
+  const int replaced = ink(box.y + box.h - line, box.y + box.h);
+  fb.fill(gfx::Color::White);
+  theme::drawCentered(fb, box, box.y + box.h - line, "Borra una marca tuya");
+  CHECK(replaced == ink(0, 200));
+  fb.fill(gfx::Color::White);
+  theme::drawFooter(fb, box, "", "", true);
+  theme::drawFooter(fb, box, nullptr, nullptr);
+  CHECK(ink(0, 200) == 0);
 
   printf(failures == 0 ? "ok\n" : "%d fallas\n", failures);
   return failures != 0;
