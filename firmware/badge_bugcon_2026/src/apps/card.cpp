@@ -335,12 +335,12 @@ bool onStatsEvent(const Event &event) {
   return true;
 }
 
-const app_manager::App EDIT = {"cardedit",  false,    nullptr, nullptr,
+const app_manager::App EDIT = {"cardedit",  true,     nullptr, nullptr,
                                onEditEvent, drawEdit, nullptr};
-const app_manager::App PICKER = {"cardpick", false,         onPickerEnter,
+const app_manager::App PICKER = {"cardpick", true,          onPickerEnter,
                                  nullptr,    onPickerEvent, drawPicker,
                                  nullptr};
-const app_manager::App STATS = {"cardstat",   false,     onStatsEnter, nullptr,
+const app_manager::App STATS = {"cardstat",   true,      onStatsEnter, nullptr,
                                 onStatsEvent, drawStats, nullptr};
 
 // --- Invitación y recordatorio ----------------------------------------------
@@ -377,7 +377,7 @@ bool onInviteEvent(const Event &event) {
   return true;
 }
 
-const app_manager::App INVITE = {"invite",      false,      nullptr, nullptr,
+const app_manager::App INVITE = {"invite",      true,       nullptr, nullptr,
                                  onInviteEvent, drawInvite, nullptr};
 
 // Recordatorio: en lugar del intercambio; B ("Seguir") lo abre.
@@ -414,12 +414,12 @@ bool onRemindEvent(const Event &event) {
   return true;
 }
 
-const app_manager::App REMIND = {"remind",      false,      nullptr, nullptr,
+const app_manager::App REMIND = {"remind",      true,       nullptr, nullptr,
                                  onRemindEvent, drawRemind, nullptr};
 
 } // namespace
 
-const app_manager::App APP = {"card",      false,    onViewEnter, nullptr,
+const app_manager::App APP = {"card",      true,     onViewEnter, nullptr,
                               onViewEvent, drawView, nullptr};
 
 void invite() {

@@ -175,7 +175,7 @@ void tick() {
 } // namespace
 
 // Sin barra de estado: deja más lugar al QR.
-const app_manager::App APP = {"wifi",  false, onEnter, onExit,
-                              onEvent, draw,  tick};
+const app_manager::App APP = {"wifi",  true, onEnter, onExit,
+                              onEvent, draw, tick};
 
 } // namespace wifi_setup

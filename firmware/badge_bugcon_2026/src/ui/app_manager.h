@@ -58,7 +58,9 @@ struct Area {
  */
 struct App {
   const char *name; // Corto y sin espacios: open(), consola y logs
-  bool statusBar;   // false = pantalla completa (p. ej. el gafete)
+  // Hora, IR y pilas arriba: en toda pantalla con título. false = pantalla
+  // completa (gafete, juegos, Luces, Herramientas y su Marco, QA, teclado).
+  bool statusBar;
   void (*onEnter)();
   void (*onExit)();
   // true = la app atendió el evento (B ya no regresa).

@@ -259,8 +259,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 
 } // namespace
 
-const app_manager::App APP = {"tvgone", false, onEnter, onExit,
-                              onEvent,  draw,  tick};
+const app_manager::App APP = {"tvgone", true, onEnter, onExit,
+                              onEvent,  draw, tick};
 
 bool reset() {
   return !storage::exists(FILE_NAME) || storage::remove(FILE_NAME);

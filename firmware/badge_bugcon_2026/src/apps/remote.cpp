@@ -760,8 +760,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 
 } // namespace
 
-const app_manager::App APP = {"remote", false, onEnter, onExit,
-                              onEvent,  draw,  tick};
+const app_manager::App APP = {"remote", true, onEnter, onExit,
+                              onEvent,  draw, tick};
 
 void init() {
   previous = ir_link::observer();

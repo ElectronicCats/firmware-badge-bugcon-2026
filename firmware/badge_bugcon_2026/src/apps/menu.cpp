@@ -132,7 +132,7 @@ bool onEvent(const Event &event) {
 
 } // namespace
 
-const app_manager::App APP = {"menu",  false, nullptr, nullptr,
-                              onEvent, draw,  nullptr};
+const app_manager::App APP = {"menu",  true, nullptr, nullptr,
+                              onEvent, draw, nullptr};
 
 } // namespace menu

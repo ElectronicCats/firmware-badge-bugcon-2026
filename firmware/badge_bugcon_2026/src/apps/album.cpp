@@ -487,9 +487,8 @@ bool onNoticeEvent(const Event &event) {
   return true;
 }
 
-const app_manager::App NOTICE = {"special",    false,         nullptr,
-                                 onNoticeExit, onNoticeEvent, drawNotice,
-                                 nullptr};
+const app_manager::App NOTICE = {
+    "special", true, nullptr, onNoticeExit, onNoticeEvent, drawNotice, nullptr};
 
 void onSpecialAwarded(const Event &event, void *) {
   if (app_manager::paused()) {
@@ -511,9 +510,9 @@ void onSpecialAwarded(const Event &event, void *) {
   app_manager::invalidate();
 }
 
-const app_manager::App PAGE = {"albumpag",  false,    nullptr, nullptr,
+const app_manager::App PAGE = {"albumpag",  true,     nullptr, nullptr,
                                onPageEvent, drawPage, nullptr};
-const app_manager::App DETAIL = {"albumest",    false,      nullptr, nullptr,
+const app_manager::App DETAIL = {"albumest",    true,       nullptr, nullptr,
                                  onDetailEvent, drawDetail, nullptr};
 
 } // namespace
@@ -522,7 +521,7 @@ bool init() {
   return event_bus::subscribe(EventType::SpecialAwarded, onSpecialAwarded);
 }
 
-const app_manager::App APP = {"album",      false,     nullptr, nullptr,
+const app_manager::App APP = {"album",      true,      nullptr, nullptr,
                               onIndexEvent, drawIndex, nullptr};
 
 } // namespace album_app

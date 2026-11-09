@@ -299,7 +299,7 @@ bool init() {
   return event_bus::subscribe(EventType::IrLinkChanged, onLinkChanged);
 }
 
-const app_manager::App MENU = {"ir",        false,    nullptr, nullptr,
+const app_manager::App MENU = {"ir",        true,     nullptr, nullptr,
                                onMenuEvent, drawMenu, nullptr};
 const app_manager::App SEND = {"irxchg",    true,     onSendEnter, onSendExit,
                                onSendEvent, drawSend, nullptr};
