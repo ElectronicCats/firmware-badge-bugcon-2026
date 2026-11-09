@@ -6,7 +6,10 @@ test_theme_list.py — Prueba en la PC de la lista común de las pantallas
 Compila theme.cpp y gfx/ tal cual, dibuja listas de 3, 9 y 16 renglones en
 un Framebuffer de 200×200 y revisa los píxeles: el renglón elegido mide
 cfg::ui::LIST_ROW_H, el texto empieza en la misma x en todas, `top` sigue a
-la selección, ↑/↓ dan la vuelta y un texto que no cabe termina en "...".
+la selección, la barra de desplazamiento sale solo si la lista no cabe (con el
+bloque arriba, abajo y de alto proporcional), ↑/↓ dan la vuelta, ↑/↓
+sostenidos saltan una página sin vuelta y un texto que no cabe termina en
+"...".
 
 Uso (biblioteca estándar + un compilador de C++ en el PATH):
   python3 -m unittest tools/test_theme_list.py -v
@@ -53,7 +56,7 @@ static const char *NAMES[16] = {
     "Info"};
 static const char *label(size_t i, char *right) {
   if (i % 2 == 0) strcpy(right, "Guardado");
-  return NAMES[i];
+  return NAMES[i % 16];
 }
 
 static bool black(int16_t x, int16_t y) { return !fb.getPixel(x, y); }
@@ -124,10 +127,24 @@ int main() {
   CHECK(theme::listEvent(down, 16, sel) && sel == 0);
   CHECK(theme::listEvent(down, 16, sel) && sel == 1);
   CHECK(invalidations == 3);
-  CHECK(!theme::listEvent(a, 16, sel) && !theme::listEvent(held, 16, sel) &&
-        !theme::listEvent(released, 16, sel) && sel == 1);
+  CHECK(!theme::listEvent(a, 16, sel) && !theme::listEvent(released, 16, sel) &&
+        sel == 1);
   CHECK(!theme::listEvent(down, 0, sel)); // Lista vacía
   CHECK(invalidations == 3);
+
+  // Sostenido: completa la página de la última lista dibujada (presionar ya
+  // movió uno) y se detiene en los extremos, sin vuelta ni cuadro de más.
+  Event heldUp = {EventType::ButtonLongPress, (uint8_t)buttons::Id::Up, 0, 0};
+  top = 0;
+  draw(16, 0, top);
+  sel = 1;
+  CHECK(theme::listEvent(held, 16, sel) && sel == visible);
+  CHECK(theme::listEvent(held, 16, sel) && sel == 15);
+  CHECK(invalidations == 5);
+  CHECK(theme::listEvent(held, 16, sel) && sel == 15 && invalidations == 5);
+  CHECK(theme::listEvent(heldUp, 16, sel) && sel == 15 - (visible - 1));
+  sel = 2;
+  CHECK(theme::listEvent(heldUp, 16, sel) && sel == 0);
 
   // clip: corta en caracteres completos y termina en "...".
   char text[48] = "Un nombre larguísimo que no cabe";
@@ -144,14 +161,38 @@ int main() {
   theme::clip(tiny, sizeof(tiny), 1, theme::FONT);
   CHECK(strcmp(tiny, "...") == 0);
 
+  // Barra: sin ella si la lista cabe; con ella, el renglón elegido deja la
+  // columna de la barra y 1 px, y el bloque va arriba, abajo y mide
+  // max(8, pista × visibles / total).
+  const int16_t barX = 200 - cfg::ui::SCROLLBAR_W;
+  const int16_t trackH = (int16_t)(visible * ROW);
+  top = 0;
+  draw(3, 0, top);
+  CHECK(black(199, BODY.y)); // Sin barra, el elegido llega al borde
+  for (int16_t y = BODY.y + ROW; y < BODY.y + BODY.h; ++y)
+    CHECK(!black(barX + 1, y));
+  draw(16, 0, top);
+  CHECK(black(barX - 2, BODY.y) && !black(barX - 1, BODY.y));
+  int blockH = (int)(trackH * visible / 16);
+  if (blockH < 8) blockH = 8;
+  CHECK(run(barX, BODY.y) == blockH);
+  CHECK(!black(barX, BODY.y + blockH));
+  CHECK(black(barX + cfg::ui::SCROLLBAR_W / 2, BODY.y + trackH - 2)); // Pista
+  draw(16, 15, top);
+  CHECK(run(barX, BODY.y + trackH - blockH) == blockH);
+  CHECK(!black(barX, BODY.y + trackH - blockH - 1));
+  top = 0;
+  draw(200, 0, top); // Lista larga: bloque de alto mínimo
+  CHECK(run(barX, BODY.y) == 8);
+
   // El renglón largo (14, con "Guardado" a la derecha) se recorta: queda un
-  // hueco blanco antes de la columna derecha.
+  // hueco blanco antes de la columna derecha (corrida por la barra).
   top = 5;
   draw(16, 13, top);
   CHECK(top == 5);
   const int16_t y14 = BODY.y + (int16_t)((14 - top) * ROW);
-  const int16_t rightX =
-      200 - 4 - gfx::Framebuffer::textWidth("Guardado", theme::FONT);
+  const int16_t rightX = barX - 1 - 4 -
+                         gfx::Framebuffer::textWidth("Guardado", theme::FONT);
   for (int16_t x = rightX - 5; x < rightX; ++x)
     for (int16_t y = y14; y < y14 + ROW; ++y) CHECK(!black(x, y));
   CHECK(firstInk(14 - top) == x0); // Pero sí se dibujó
