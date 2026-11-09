@@ -153,9 +153,16 @@ int main() {
   CHECK(theme::listEvent(held, 16, sel) && sel == 15);
   CHECK(invalidations == 5);
   CHECK(theme::listEvent(held, 16, sel) && sel == 15 && invalidations == 5);
-  CHECK(theme::listEvent(heldUp, 16, sel) && sel == 15 - (visible - 1));
+  CHECK(theme::listEvent(up, 16, sel) && sel == 14); // Siempre llega antes
+  CHECK(theme::listEvent(heldUp, 16, sel) && sel == 14 - (visible - 1));
   sel = 2;
   CHECK(theme::listEvent(heldUp, 16, sel) && sel == 0);
+  // Sostener en un extremo hacia afuera: la presión da la vuelta y lo
+  // sostenido la deshace (no termina a media lista).
+  CHECK(theme::listEvent(up, 16, sel) && sel == 15);
+  CHECK(theme::listEvent(heldUp, 16, sel) && sel == 0);
+  CHECK(theme::listEvent(down, 16, sel = 15) && sel == 0);
+  CHECK(theme::listEvent(held, 16, sel) && sel == 15);
 
   // clip: corta en caracteres completos y termina en "...".
   char text[48] = "Un nombre larguísimo que no cabe";
