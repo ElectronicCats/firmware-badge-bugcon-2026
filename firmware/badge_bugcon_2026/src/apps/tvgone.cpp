@@ -200,7 +200,8 @@ void drawReady(gfx::Framebuffer &fb, const Area &body) {
   theme::drawCentered(fb, body, body.y + 5 * row, text);
   snprintf(text, sizeof(text), "%u códigos", countInRegion());
   theme::drawCentered(fb, body, body.y + 6 * row, text);
-  theme::drawCentered(fb, body, body.y + 8 * row, "Región: dónde se compró la TV.");
+  theme::drawCentered(fb, body, body.y + 8 * row,
+                      "Región: dónde se compró la TV.");
   theme::drawCentered(fb, body, body.y + 9 * row, "Si no sabes, elige Todas.");
 }
 

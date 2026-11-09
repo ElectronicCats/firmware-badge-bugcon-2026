@@ -72,7 +72,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   fb.drawHLine(body.x, footerY - 2, body.w, Color::Black);
   theme::drawCentered(fb, body, footerY, footer);
   if (!n.clock) {
-    theme::drawCentered(fb, body, footerY + row, "Pídela en la mesa de soporte.");
+    theme::drawCentered(fb, body, footerY + row,
+                        "Pídela en la mesa de soporte.");
   }
 
   const int16_t textX = body.x + 2 + gfx::Framebuffer::textWidth("> ", font);
