@@ -106,7 +106,8 @@ void openBrand(uint8_t b) {
   buttonTop = 0;
   for (uint8_t i = 0; i < BUTTONS; ++i) {
     const size_t n = (masks[b] >> i) & 1 ? ir_remote::load(b, i, durations) : 0;
-    protocols[i] = n > 0 ? ir_protocol::recognize(durations, n).name : nullptr;
+    protocols[i] =
+        n > 0 ? ir_protocol::decode(durations, n).variant->name : nullptr;
   }
   screen = Screen::Buttons;
   message[0] = '\0';
@@ -164,7 +165,7 @@ void finishLearning() {
     return;
   }
   masks[brand] |= 1u << button;
-  protocols[button] = ir_protocol::recognize(durations, length).name;
+  protocols[button] = ir_protocol::decode(durations, length).variant->name;
   LOG_I(TAG, "aprendido %u %u %s n=%u tramas=%u", brand, button,
         protocols[button], static_cast<unsigned>(length), frames);
   stopLearning("", led_fx::Effect::Goal);
@@ -477,7 +478,8 @@ bool send(uint8_t b, uint8_t k) {
   if (n == 0) {
     return false;
   }
-  const ir_protocol::Protocol &protocol = ir_protocol::recognize(durations, n);
+  const ir_protocol::Variant &protocol =
+      *ir_protocol::decode(durations, n).variant;
   if (!ir_link::sendCode(durations, n, protocol.carrierHz)) {
     return false;
   }

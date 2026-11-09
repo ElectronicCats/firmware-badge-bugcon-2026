@@ -1612,8 +1612,9 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
       }
     }
   } else if (strcmp(mode, "remote") == 0 && argc <= 4) {
-    // REMOTE <b> <k> <botón> <protocolo|-> <Hz> n=<tiempos> (n=0 = vacío)
-    // de cada botón de la marca b; con k, solo ése y además RAW.
+    // REMOTE <b> <k> <botón> <protocolo|-> <Hz> n=<tiempos> [A=0x… C=0x…] de
+    // cada botón de la marca b (n=0 = vacío; dirección y comando como en
+    // Flipper Zero, si se reconoce); con k, solo ése y además RAW.
     // El búfer de irloop: `ir` no corre con una prueba en curso.
     static_assert(ir_frame::MAX_DURATIONS >= cfg::remote::MAX_DURATIONS, "");
     uint16_t *d = irExpectedDurations;
@@ -1625,11 +1626,16 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
          last <= ir_remote::BUTTONS;
     for (long k = first; ok && k < last; ++k) {
       const size_t n = ir_remote::load(b, k, d);
-      const ir_protocol::Protocol &p = ir_protocol::recognize(d, n);
-      Serial.printf("REMOTE %ld %ld %s %s %luHz n=%u\r\n", b, k,
-                    ir_remote::buttonName(k), n ? p.name : "-",
-                    static_cast<unsigned long>(n ? p.carrierHz : 0),
+      const ir_protocol::Message m = ir_protocol::decode(d, n);
+      Serial.printf("REMOTE %ld %ld %s %s %luHz n=%u", b, k,
+                    ir_remote::buttonName(k), n ? m.variant->name : "-",
+                    static_cast<unsigned long>(n ? m.variant->carrierHz : 0),
                     static_cast<unsigned>(n));
+      if (n > 0 && m.variant != &ir_protocol::UNKNOWN) {
+        Serial.printf(" A=0x%lX C=0x%lX", static_cast<unsigned long>(m.address),
+                      static_cast<unsigned long>(m.command));
+      }
+      Serial.print("\r\n");
       if (argc == 4) {
         Serial.printf("RAW %u", static_cast<unsigned>(n));
         printDurations(d, n, n);
