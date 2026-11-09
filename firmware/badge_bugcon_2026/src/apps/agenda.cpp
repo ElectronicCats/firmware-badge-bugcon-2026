@@ -55,6 +55,16 @@ void onEnter() {
   first = 0;
 }
 
+// ">" marca la charla en curso o la próxima.
+int current = -1;
+
+const char *label(size_t i, char *) {
+  static char text[48];
+  snprintf(text, sizeof(text), "%s%s",
+           static_cast<int>(i) == current ? "> " : "  ", agenda::TALKS[i].row);
+  return text;
+}
+
 // La barra de estado redibuja cada minuto: ">" avanza sola.
 void draw(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Agenda");
@@ -76,39 +86,18 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
                         "Pídela en la mesa de soporte.");
   }
 
-  const int16_t textX = body.x + 2 + gfx::Framebuffer::textWidth("> ", font);
-  const size_t visible = (footerY - 2 - body.y) / row;
-  if (selected < first) {
-    first = selected;
-  } else if (selected >= first + visible) {
-    first = selected - visible + 1;
-  }
-  for (size_t i = first; i < agenda::COUNT && i < first + visible; ++i) {
-    const int16_t y = body.y + (i - first) * row;
-    Color ink = Color::Black;
-    if (i == selected) {
-      fb.fillRect(body.x, y, body.w, row, Color::Black);
-      ink = Color::White;
-    }
-    if (static_cast<int>(i) == n.index) {
-      fb.drawText(body.x + 2, y, ">", font, ink);
-    }
-    fb.drawText(textX, y, agenda::TALKS[i].row, font, ink);
-  }
+  current = n.index;
+  theme::drawList(
+      fb, {body.x, body.y, body.w, static_cast<int16_t>(footerY - 2 - body.y)},
+      agenda::COUNT, selected, first, label);
 }
 
 bool onEvent(const Event &event) {
-  if (event.type != EventType::ButtonPressed) {
-    return false;
-  }
-  const auto id = static_cast<Id>(event.source);
-  if (id == Id::Up || id == Id::Down) {
-    selected =
-        (selected + (id == Id::Up ? agenda::COUNT - 1 : 1)) % agenda::COUNT;
-    app_manager::invalidate();
+  if (theme::listEvent(event, agenda::COUNT, selected)) {
     return true;
   }
-  if (id == Id::A) {
+  if (event.type == EventType::ButtonPressed &&
+      event.source == static_cast<uint8_t>(Id::A)) {
     app_manager::push(TALK);
     return true;
   }
