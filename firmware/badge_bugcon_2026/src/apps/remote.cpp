@@ -38,17 +38,26 @@ enum class Screen : uint8_t { Brands, Buttons, Learn, Result, Discard, Delete };
 constexpr leds::Color READ_TAP = {0, 255, 255}; // Cian por trama, como Flipper
 constexpr leds::Color DONE_TAP = {0, 255, 0};   // Verde: ya se leyó
 constexpr uint32_t TAP_GAP_MS = 80;             // Entre destellos
+constexpr leds::Color SEND_FILL = {48, 0, 48};  // Magenta tenue al enviar
 
 // Un solo búfer para aprender y para repetir: ir_transmitter::send() copia
 // los tiempos al RMT, así que queda libre en cuanto sendCode() regresa.
 uint16_t durations[cfg::remote::MAX_DURATIONS];
-size_t length = 0;  // Tiempos capturados
-uint8_t frames = 0; // Tramas capturadas
+// Lo que se repite al sostener un botón reconocido (en crudo: `durations`,
+// así que nada lo toca mientras ir_link::heldActive()).
+uint16_t repeatDurations[ir_protocol::MAX_ENCODED];
+bool sending = false;  // LEDs de envío encendidos
+uint32_t sentAtMs = 0; // Inicio del envío, para el log
+size_t length = 0;     // Tiempos capturados
+uint8_t frames = 0;    // Tramas capturadas
 uint32_t lastUs = 0;
 uint32_t lastMs = 0;
 uint32_t learnAt = 0;
 uint32_t tapMs = 0;
 ir_protocol::Message code = {}; // De la captura (pantalla Result)
+// Toggle de RC5/RC6: cambia en cada pulsación nueva, como el encoder de
+// Flipper (uno para todos los botones). La TV no toma dos seguidas como una.
+bool toggle = false;
 
 Screen screen = Screen::Brands;
 uint8_t rows[BRANDS + 1]; // Marcas existentes y, si cabe otra, ADD_ROW
@@ -60,7 +69,7 @@ uint8_t brand = 0; // La marca abierta
 uint8_t button = 0;
 size_t brandTop = 0; // Primer renglón visible de cada lista
 size_t buttonTop = 0;
-bool aDown = false; // A se presionó en esta pantalla (no al abrirla)
+bool aDown = false;    // A se presionó en esta pantalla (no al abrirla)
 char message[64] = ""; // Un '\n' pone la 2.ª parte en el renglón de abajo
 ir_link::Observer previous = nullptr; // La QA (y detrás, la consola)
 
@@ -177,8 +186,8 @@ void finishLearning() {
   code = ir_protocol::decode(durations, length);
   LOG_I(TAG, "leido %u %u %s A=0x%lX C=0x%lX n=%u tramas=%u", brand, button,
         code.variant->name, static_cast<unsigned long>(code.address),
-        static_cast<unsigned long>(code.command),
-        static_cast<unsigned>(length), frames);
+        static_cast<unsigned long>(code.command), static_cast<unsigned>(length),
+        frames);
   screen = Screen::Result;
   message[0] = '\0';
   led_fx::tap(0, DONE_TAP);
@@ -200,9 +209,14 @@ void saveCode() {
   say("Guardado");
 }
 
-// "Probar": la captura sale tal cual se guardaría (como Send en Flipper).
+// "Probar": sale lo que se guardaría (como Send en Flipper): un código
+// reconocido, con los tiempos limpios de su protocolo (reemplazan la captura:
+// Guardar los reconoce igual); "Otro", la captura tal cual.
 void tryCode() {
+  const size_t n = ir_protocol::encode(code, toggle, durations);
+  length = n > 0 ? n : length;
   if (ir_link::sendCode(durations, length, code.variant->carrierHz)) {
+    toggle = !toggle;
     LOG_I(TAG, "probar %u %u %s", brand, button, code.variant->name);
     say("Enviado");
   } else {
@@ -267,6 +281,12 @@ void tick() {
   // Uso diario: como un control de verdad, se queda abierto hasta B;
   // con la app arriba no hay deep sleep, solo light sleep.
   app_manager::holdOpen();
+  if (sending && !ir_link::heldActive()) {
+    sending = false;
+    led_fx::stop();
+    LOG_I(TAG, "fin %u %u %lums", brand, button,
+          static_cast<unsigned long>(millis() - sentAtMs));
+  }
   if (!learning()) {
     return;
   }
@@ -291,6 +311,13 @@ void onEnter() {
 // B sostenido (al gafete) también sale de Result sin preguntar: el botón
 // conserva su código anterior.
 void onExit() {
+  // Nada se queda transmitiendo ni encendido sin la app (tick() ya no corre).
+  ir_link::stopHeld();
+  if (sending) {
+    sending = false;
+    led_fx::stop();
+    LOG_I(TAG, "fin %u %u salir", brand, button);
+  }
   if (learning() || holding()) {
     screen = Screen::Buttons;
     led_fx::stop();
@@ -335,26 +362,46 @@ bool onBrandsEvent(const Event &event) {
   return true;
 }
 
+// A presionado empieza a enviar (sostenido repite) y soltarlo para, como un
+// control. Un A antes de cfg::ir::CODE_GAP_MS desde el anterior se ignora
+// sin mensaje, como en Flipper.
+void pressButton() {
+  if (send(brand, button, true)) {
+    sending = true;
+    sentAtMs = millis();
+    led_fx::fill(SEND_FILL);
+    say("Enviado");
+  } else if (ir_link::state() == ir_session::State::Searching ||
+             ir_link::state() == ir_session::State::Exchanging) {
+    strlcpy(message, "IR ocupado", sizeof(message));
+    app_manager::invalidate();
+  }
+}
+
 bool onButtonsEvent(const Event &event) {
   if (move(event, BUTTONS, button)) {
   } else if (isPress(event, Id::B)) {
+    ir_link::stopHeld();
     screen = Screen::Brands; // Las cuentas de la lista ya van al día
     message[0] = '\0';
     app_manager::invalidate();
+  } else if (isPress(event, Id::Right)) {
+    // ponytail: "Aprender de nuevo" directo con →; pasa a un menú de
+    // Opciones cuando haya más que hacer con un botón (borrarlo).
+    if (protocols[button] != nullptr && !ir_link::heldActive()) {
+      startLearning();
+    }
   } else if (isPress(event, Id::A)) {
     aDown = true;
-  } else if (is(event, EventType::ButtonLongPress, Id::A) && aDown) {
-    aDown = false;
-    startLearning();
+    if (protocols[button] != nullptr) {
+      pressButton();
+    }
   } else if (is(event, EventType::ButtonReleased, Id::A) && aDown) {
     aDown = false;
     if (protocols[button] == nullptr) {
       startLearning();
-    } else if (send(brand, button)) {
-      say("Enviado");
     } else {
-      strlcpy(message, "Espera un momento", sizeof(message));
-      app_manager::invalidate();
+      ir_link::stopHeld();
     }
   } else {
     return event.source == static_cast<uint8_t>(Id::A);
@@ -499,7 +546,7 @@ void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(
       fb, body, protocols[button] ? "Enviar" : "Aprender", "Atrás");
   drawRows(fb, body, BUTTONS, button, buttonTop, buttonLabel,
-           protocols[button] ? "Mantén A: aprender de nuevo" : "");
+           protocols[button] ? "Derecha: aprender de nuevo" : "");
 }
 
 void drawLearn(gfx::Framebuffer &fb, const Area &area) {
@@ -594,22 +641,35 @@ void init() {
   ir_link::setObserver(onIrFrame);
 }
 
-bool send(uint8_t b, uint8_t k) {
-  if (holding()) {
-    return false; // El búfer tiene una captura sin guardar
+bool send(uint8_t b, uint8_t k, bool hold) {
+  if (holding() || ir_link::heldActive()) {
+    return false; // El búfer tiene una captura sin guardar o está saliendo
   }
-  const size_t n = ir_remote::load(b, k, durations);
+  bool parsed = false;
+  const size_t n = ir_remote::load(b, k, durations, toggle, &parsed);
   if (n == 0) {
     return false;
   }
-  const ir_protocol::Variant &protocol =
-      *ir_protocol::decode(durations, n).variant;
-  if (!ir_link::sendCode(durations, n, protocol.carrierHz)) {
+  const ir_protocol::Message m = ir_protocol::decode(durations, n);
+  const ir_protocol::Variant &protocol = *m.variant;
+  const uint16_t *repeat = durations; // En crudo: la captura otra vez
+  ir_protocol::Repeat timing = {n, cfg::remote::RAW_REPEAT_GAP_US,
+                                cfg::remote::RAW_REPEAT_GAP_US};
+  if (parsed) {
+    timing =
+        ir_protocol::encodeRepeat(m, toggle, durations, n, repeatDurations);
+    repeat = repeatDurations;
+  }
+  if (!ir_link::startHeld(durations, n, repeat, timing, protocol.carrierHz)) {
     return false;
   }
-  LOG_I(TAG, "enviar %u %u %s %luHz n=%u", b, k, protocol.name,
+  if (!hold) {
+    ir_link::stopHeld(); // Un toque: la pulsación con su mínimo
+  }
+  toggle = !toggle;
+  LOG_I(TAG, "enviar %u %u %s %luHz n=%u %s", b, k, protocol.name,
         static_cast<unsigned long>(protocol.carrierHz),
-        static_cast<unsigned>(n));
+        static_cast<unsigned>(n), parsed ? "parsed" : "raw");
   return true;
 }
 
