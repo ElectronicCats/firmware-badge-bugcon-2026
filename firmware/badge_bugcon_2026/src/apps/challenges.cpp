@@ -63,9 +63,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
              static_cast<unsigned>(ce::shareCount()));
     fb.drawText(body.x + 2, y + 3 * row, shares, font, Color::Black);
   }
-  theme::drawCentered(fb, body, body.y + body.h - 2 * row,
-                      "Entrega la flag por USB:");
-  theme::drawCentered(fb, body, body.y + body.h - row, "FLAG <texto>");
+  theme::drawFooter(fb, body, "Entrega la flag por USB:", "FLAG <texto>");
 }
 
 bool onEvent(const Event &event) {
