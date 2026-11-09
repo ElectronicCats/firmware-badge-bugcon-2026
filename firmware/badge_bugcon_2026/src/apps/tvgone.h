@@ -5,7 +5,7 @@
  * Se abre desde Infrarrojo > TV-Gone.
  *  - La primera vez, el aviso de uso responsable; A = "Acepto" (queda en
  *    tvgone.bin y no vuelve a salir hasta "Borrar datos" en Ajustes).
- *  - Pantalla de inicio: "Apunta de cerca" (el LED IR va a ~6 mA) y la
+ *  - Pantalla de inicio: "Apunta la punta de arriba a la TV, de cerca" (el LED IR va a ~6 mA) y la
  *    región con ←/→ (América, Europa o Todas; se guarda). A = iniciar.
  *  - Secuencia: cada código de la región con ir_link::sendCode() y
  *    cfg::tvgone::CODE_GAP_MS de silencio entre uno y otro; progreso en los

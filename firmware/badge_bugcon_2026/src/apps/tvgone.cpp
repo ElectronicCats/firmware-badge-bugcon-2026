@@ -194,13 +194,14 @@ void drawReady(gfx::Framebuffer &fb, const Area &body) {
   const int16_t row = theme::FONT.lineHeight;
   char text[32];
   snprintf(text, sizeof(text), "< Región: %s >", REGIONS[saved.region].name);
-  theme::drawCentered(fb, body, body.y + row, "Apunta de cerca a la TV");
-  theme::drawCentered(fb, body, body.y + 2 * row, "y presiona A.");
-  theme::drawCentered(fb, body, body.y + 4 * row, text);
-  snprintf(text, sizeof(text), "%u códigos", countInRegion());
+  theme::drawCentered(fb, body, body.y + row, "Apunta la punta de arriba");
+  theme::drawCentered(fb, body, body.y + 2 * row, "a la TV, de cerca,");
+  theme::drawCentered(fb, body, body.y + 3 * row, "y presiona A.");
   theme::drawCentered(fb, body, body.y + 5 * row, text);
-  theme::drawCentered(fb, body, body.y + 7 * row, "Región: dónde se compró la TV.");
-  theme::drawCentered(fb, body, body.y + 8 * row, "Si no sabes, elige Todas.");
+  snprintf(text, sizeof(text), "%u códigos", countInRegion());
+  theme::drawCentered(fb, body, body.y + 6 * row, text);
+  theme::drawCentered(fb, body, body.y + 8 * row, "Región: dónde se compró la TV.");
+  theme::drawCentered(fb, body, body.y + 9 * row, "Si no sabes, elige Todas.");
 }
 
 void drawRun(gfx::Framebuffer &fb, const Area &body) {
