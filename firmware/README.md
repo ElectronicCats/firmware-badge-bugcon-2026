@@ -349,7 +349,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `gfx [rot] [inv]` | Escena de prueba del framebuffer en la e-paper (rotación 0/90/180/270, inversión 0/1); responde `OK` con el tiempo de dibujo. No es un bloque de QA |
 | `qr <L\|M> <texto>` · `qr shot` | Código QR de `gfx/qr` en la e-paper (el texto admite espacios y UTF-8, hasta 271 B con L y 213 B con M); responde `QR <módulos> v<versión> ecc=<L\|M\|Q\|H> escala=<px> codificar=<µs> dibujar=<µs>`, la matriz en hex (una fila por línea, 1 = oscuro) y `OK` · captura de la e-paper en el formato de `ui shot` |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
-| `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = prueba de resistencia del panel (1000 cuadros; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
+| `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1022` = prueba de resistencia del panel (~1000 cuadros; el cuadro en blanco cae en el 30.º parcial, el peor caso); `epd 30` = solo ese peor caso |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles (`CODE <protocolo> A=0x… C=0x…`, como Flipper Zero) · igual con el volcado crudo en µs · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
 | `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos> [A=0x… C=0x…] parsed|raw`, `-` = vacío; `parsed` = guardado como protocolo, dirección y comando) / con `k`, solo ése y los tiempos que envía (`RAW n …`) · envía el botón `k` de la marca `b` como un toque de A en la app (solo la pulsación; `ERR` si el anterior sigue en el aire) · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones |
@@ -1058,9 +1058,12 @@ Todas las funciones son opcionales.
   WeAct en el DevKit con los pines de J4). Medido en el DevKit: completo
   1.52 s, parcial 0.64 s (≈ 96 ms de encendido + 457 ms de forma de onda
   + 141 ms de apagado según GxEPD2), + ~26 ms de despertar el panel (duerme
-  tras cada refresco). Un completo cada `cfg::epaper::PARTIALS_PER_FULL`
-  (20) parciales limpia los fantasmas. Si no hay panel, la UI sigue sin
-  pantalla (botones y LEDs).
+  tras cada refresco). En la PCB: completo 1.02 s, parcial 0.72 s. Al abrir
+  o cerrar una pantalla con `cfg::ui::FULL_AT_SCREEN_CHANGE` (15) parciales
+  o más, el cuadro sale completo, donde la persona ya espera que cambie
+  todo; el driver además fuerza uno tras `cfg::epaper::PARTIALS_PER_FULL`
+  (30) parciales seguidos (`epd 30` en la PCB, sin fantasmas). Si no hay
+  panel, la UI sigue sin pantalla (botones y LEDs).
 - **Gafete** (`apps/home`, la raíz): pantalla completa sin barra de estado
   (no muestra nada que caduque, como la hora). Franja negra con la villa
   (o "Copa BugCon 2026"), el nickname con la fuente más grande que quepa
@@ -1724,7 +1727,7 @@ Afectan directamente al firmware (detalle en §12 del documento de conexiones):
   (0x19 o 0x18) en tiempo de ejecución; si CS queda flotando, el modo I²C puede
   no habilitarse.
 - **E-paper:** SSD1681 de 200×200, validado en el DevKit con el módulo
-  WeAct (mismo panel). Falta repetir `epd 1007` en la PCB.
+  WeAct (mismo panel). En la PCB, `epd 30` sin fantasmas; falta `epd 1022`.
 - **Botones:** sin pull-up externo; `buttons::init()` habilita los internos.
 - **IR TX:** ~6 mA por R12 = 330 Ω; alcance corto.
 - **IR RX:** los tiempos de símbolo BugBeam (`cfg::ir::BEAM_*`) y el filtro de
