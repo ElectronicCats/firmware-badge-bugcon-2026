@@ -137,7 +137,7 @@ void drawSend(gfx::Framebuffer &fb, const Area &area) {
   const Area body = theme::drawSoftkeys(fb, area, busy ? nullptr : "Reintentar",
                                         busy ? "Cancelar" : "Atrás");
   if (state == State::Searching) {
-    drawLines(fb, body, "Buscando...", "Apunta al otro badge");
+    drawLines(fb, body, "Buscando...", "Junta las puntas de arriba");
   } else if (state == State::Exchanging) {
     drawLines(fb, body, "Intercambiando...", "No muevas el badge");
   } else {
@@ -147,7 +147,7 @@ void drawSend(gfx::Framebuffer &fb, const Area &area) {
                 "Pídele que presione A+B");
       break;
     case Result::Timeout:
-      drawLines(fb, body, "Se perdió la conexión", "Acércalos y reintenta");
+      drawLines(fb, body, "Se perdió la conexión", "Junta más las puntas");
       break;
     case Result::Rejected:
       drawLines(fb, body, "Estampa", "rechazada");

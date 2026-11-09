@@ -1105,11 +1105,11 @@ void irStatusLines(cup_link::State state, cup_link::Result result,
     return;
   case cup_link::Result::Timeout:
     line1 = "Se perdió la conexión";
-    line2 = "Acércalos y reintenta";
+    line2 = "Junta más las puntas";
     return;
   case cup_link::Result::Rejected:
     line1 = "Datos del rival no válidos";
-    line2 = "Acércalos y reintenta";
+    line2 = "Junta más las puntas";
     return;
   case cup_link::Result::Cancelled:
     line1 = "Cancelado";
@@ -1131,7 +1131,8 @@ void drawIrMenu(gfx::Framebuffer &fb, const Area &area) {
                 listRow(fb, body, y, i == irChoice));
   }
   theme::drawCentered(fb, body, y + row, "Uno elige Buscar y el otro");
-  theme::drawCentered(fb, body, y + 2 * row, "Esperar. Acerquen los badges.");
+  theme::drawCentered(fb, body, y + 2 * row, "Esperar. Junten las puntas");
+  theme::drawCentered(fb, body, y + 3 * row, "de arriba de los badges.");
 }
 
 void drawIrConnect(gfx::Framebuffer &fb, const Area &area) {
