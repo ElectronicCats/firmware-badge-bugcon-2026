@@ -4,12 +4,17 @@
  *
  * Se abre desde Infrarrojo > Control remoto:
  *  - Marcas: las fijas y las propias (services/ir_remote) con cuántos botones
- *    tiene aprendidos cada una, y "+ Agregar marca" (teclado en pantalla)
- *    mientras quepa otra. A abre la marca; A sostenido en una propia la borra
+ *    tiene aprendidos cada una, y "+ Agregar marca" (teclado en pantalla con
+ *    "Aparato N", el primer N libre) mientras quepa otra. A abre la marca;
+ *    → en una propia abre sus Opciones; A sostenido en una propia la borra
  *    con sus botones (pide confirmación). B sale.
- *  - Botones de la marca (Encender, Vol+, …) con el protocolo que aprendió
- *    cada uno o "(vacío)". ↑/↓ elige; A lo repite (si está vacío, lo
- *    aprende) y A sostenido lo aprende de nuevo; B regresa a las marcas.
+ *  - Botones de la marca (Encender, Vol+, …), "Guardado" o "Vacío". ↑/↓
+ *    elige; A lo envía (si está vacío, lo aprende); → en uno guardado abre
+ *    sus Opciones; B regresa a las marcas.
+ *  - Opciones (como Edit de Flipper Zero): de un botón, "Aprender de nuevo" y
+ *    "Borrar botón" (A sostenido); de una marca propia, "Renombrar" (teclado
+ *    con su nombre) y "Borrar marca". B regresa. Los errores del nombre se
+ *    dicen con texto (ir_remote::NameError).
  *  - Aprender: "Apunta tu control a la punta de arriba del badge" con el radar
  * en los LEDs. La primera trama del sniffer (ir_link::setObserver) que no es
  *    BugBeam abre la captura; sus repeticiones entran hasta
@@ -26,7 +31,7 @@
  *    ritmo de su protocolo (ir_protocol::encodeRepeat) o, en crudo, la
  *    captura completa tras cfg::remote::RAW_REPEAT_GAP_US. Portadora del
  *    protocolo (38 kHz si no lo reconoce) al ciclo de los códigos de TV; los
- *    LEDs en magenta mientras sale. → aprende el botón de nuevo.
+ *    LEDs en magenta mientras sale.
  *  - No regresa al gafete por IDLE_ROOT_MS (holdOpen()): se queda
  *    abierta hasta B, como un control en la mesa.
  *

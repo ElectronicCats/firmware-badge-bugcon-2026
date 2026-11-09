@@ -34,7 +34,19 @@ static_assert(ir_remote::NAME_BYTES == keyboard::MAX_BYTES,
 
 // Learn → Result ("Código leído") → Discard ("¿Descartar este código?"):
 // la captura vive en `durations` hasta Guardar o Descartar.
-enum class Screen : uint8_t { Brands, Buttons, Learn, Result, Discard, Delete };
+// Options: las de un botón (desde Buttons) o de una marca propia (Brands).
+enum class Screen : uint8_t {
+  Brands,
+  Buttons,
+  Learn,
+  Result,
+  Discard,
+  Delete,
+  Options
+};
+const char *const BUTTON_OPTIONS[] = {"Aprender de nuevo", "Borrar botón"};
+const char *const BRAND_OPTIONS[] = {"Renombrar", "Borrar marca"};
+constexpr uint8_t OPTIONS = 2;
 constexpr leds::Color READ_TAP = {0, 255, 255}; // Cian por trama, como Flipper
 constexpr leds::Color DONE_TAP = {0, 255, 0};   // Verde: ya se leyó
 constexpr uint32_t TAP_GAP_MS = 80;             // Entre destellos
@@ -67,7 +79,9 @@ const char *protocols[BUTTONS] = {}; // De la marca abierta; nullptr = vacío
 uint8_t brandRow = 0;
 uint8_t brand = 0; // La marca abierta
 uint8_t button = 0;
-size_t brandTop = 0; // Primer renglón visible de cada lista
+uint8_t option = 0;        // Renglón de Options
+bool brandOptions = false; // Options de la marca (si no, del botón)
+size_t brandTop = 0;       // Primer renglón visible de cada lista
 size_t buttonTop = 0;
 bool aDown = false;    // A se presionó en esta pantalla (no al abrirla)
 char message[64] = ""; // Un '\n' pone la 2.ª parte en el renglón de abajo
@@ -136,13 +150,40 @@ void openBrand(uint8_t b) {
   app_manager::invalidate();
 }
 
+// El motivo de un ir_remote::NameError, encima de las teclas.
+const char *nameError(int error) {
+  switch (error) {
+  case ir_remote::NAME_EMPTY:
+    return "Escribe un nombre";
+  case ir_remote::NAME_TAKEN:
+    return "Ese nombre ya existe";
+  case ir_remote::NAME_FULL:
+    static_assert(cfg::remote::USER_BRANDS == 8, "cambia el texto");
+    return "Ya hay 8 marcas tuyas";
+  default:
+    return "No se pudo guardar";
+  }
+}
+
+// "Aparato N" con el primer N que no tenga otra marca.
+void suggestName(char *out, size_t size) {
+  for (unsigned n = 1;; ++n) {
+    snprintf(out, size, "Aparato %u", n);
+    bool taken = false;
+    for (uint8_t b = 0; b < BRANDS && !taken; ++b) {
+      const char *other = ir_remote::brandName(b);
+      taken = other != nullptr && strcmp(other, out) == 0;
+    }
+    if (!taken) {
+      return;
+    }
+  }
+}
+
 const char *addBrand(const char *name) {
   const int b = ir_remote::addBrand(name);
   if (b < 0) {
-    // ponytail: un solo motivo para repetido/sin lugar/sin flash; separarlos
-    // cuando ir_remote::addBrand() diga cuál fue.
-    return name[strspn(name, " ")] == '\0' ? "Escribe un nombre"
-                                           : "Ya existe o no hay lugar";
+    return nameError(b);
   }
   LOG_I(TAG, "marca nueva %d %s", b, ir_remote::brandName(b));
   loadBrands();
@@ -153,9 +194,30 @@ const char *addBrand(const char *name) {
   return nullptr;
 }
 
+const char *renameBrand(const char *name) {
+  const int b = ir_remote::renameBrand(brand, name);
+  if (b < 0) {
+    return nameError(b);
+  }
+  LOG_I(TAG, "marca renombrada %d %s", b, ir_remote::brandName(b));
+  screen = Screen::Brands; // brandRow no cambia: el número es el mismo
+  strlcpy(message, "Marca renombrada", sizeof(message));
+  app_manager::invalidate();
+  return nullptr;
+}
+
+void openOptions(bool ofBrand) {
+  screen = Screen::Options;
+  brandOptions = ofBrand;
+  option = 0;
+  aDown = false;
+  message[0] = '\0';
+  app_manager::invalidate();
+}
+
 void startLearning() {
   if (!ir_remote::hasRoom()) {
-    strlcpy(message, "Memoria llena", sizeof(message));
+    strlcpy(message, "Memoria llena\nBorra una marca tuya", sizeof(message));
     led_fx::play(led_fx::Effect::Error);
     app_manager::invalidate();
     return;
@@ -338,6 +400,11 @@ bool move(const Event &event, uint8_t count, uint8_t &selected) {
 bool onBrandsEvent(const Event &event) {
   const uint8_t row = rows[brandRow];
   if (move(event, rowCount, brandRow)) {
+  } else if (isPress(event, Id::Right)) {
+    if (row != ADD_ROW && ir_remote::isUserBrand(row)) {
+      brand = row;
+      openOptions(true);
+    }
   } else if (isPress(event, Id::A)) {
     aDown = true;
   } else if (is(event, EventType::ButtonLongPress, Id::A) && aDown) {
@@ -352,7 +419,9 @@ bool onBrandsEvent(const Event &event) {
   } else if (is(event, EventType::ButtonReleased, Id::A) && aDown) {
     aDown = false;
     if (row == ADD_ROW) {
-      keyboard::open("", addBrand);
+      char name[ir_remote::NAME_BYTES + 1];
+      suggestName(name, sizeof(name));
+      keyboard::open(name, addBrand);
     } else {
       openBrand(row);
     }
@@ -386,10 +455,8 @@ bool onButtonsEvent(const Event &event) {
     message[0] = '\0';
     app_manager::invalidate();
   } else if (isPress(event, Id::Right)) {
-    // ponytail: "Aprender de nuevo" directo con →; pasa a un menú de
-    // Opciones cuando haya más que hacer con un botón (borrarlo).
     if (protocols[button] != nullptr && !ir_link::heldActive()) {
-      startLearning();
+      openOptions(false);
     }
   } else if (isPress(event, Id::A)) {
     aDown = true;
@@ -436,6 +503,55 @@ bool onDiscardEvent(const Event &event) {
   return true;
 }
 
+void eraseButton() {
+  const bool ok = ir_remote::erase(brand, button);
+  LOG_I(TAG, "botón borrado %u %u %s", brand, button, ok ? "ok" : "error");
+  if (!ok) {
+    strlcpy(message, "No se pudo borrar", sizeof(message));
+    led_fx::play(led_fx::Effect::Error);
+    app_manager::invalidate();
+    return;
+  }
+  masks[brand] &= ~(1u << button);
+  protocols[button] = nullptr;
+  screen = Screen::Buttons;
+  led_fx::play(led_fx::Effect::Tap);
+  say("Borrado");
+}
+
+// Un botón: Aprender de nuevo (A) · Borrar botón (A sostenido, como en
+// Ajustes: un toque no borra). Una marca propia: Renombrar (teclado con su
+// nombre) · Borrar marca (la confirmación de siempre). B regresa.
+bool onOptionsEvent(const Event &event) {
+  const bool erasing = !brandOptions && option == 1;
+  if (move(event, OPTIONS, option)) {
+  } else if (isPress(event, Id::B)) {
+    screen = brandOptions ? Screen::Brands : Screen::Buttons;
+    message[0] = '\0';
+    app_manager::invalidate();
+  } else if (isPress(event, Id::A)) {
+    aDown = true;
+  } else if (is(event, EventType::ButtonLongPress, Id::A) && aDown && erasing) {
+    aDown = false;
+    eraseButton();
+  } else if (is(event, EventType::ButtonReleased, Id::A) && aDown) {
+    aDown = false;
+    if (erasing) {
+      // Un toque no borra: la pista de abajo ya dice que hay que sostenerla.
+    } else if (!brandOptions) {
+      startLearning(); // Con la memoria llena se queda aquí con el aviso
+    } else if (option == 0) {
+      keyboard::open(ir_remote::brandName(brand), renameBrand);
+    } else {
+      screen = Screen::Delete;
+      app_manager::invalidate();
+    }
+  } else {
+    return event.source == static_cast<uint8_t>(Id::A);
+  }
+  return true;
+}
+
 bool onDeleteEvent(const Event &event) {
   if (isPress(event, Id::A)) {
     const bool ok = ir_remote::removeBrand(brand);
@@ -470,6 +586,8 @@ bool onEvent(const Event &event) {
     return onDiscardEvent(event);
   case Screen::Delete:
     return onDeleteEvent(event);
+  case Screen::Options:
+    return onOptionsEvent(event);
   case Screen::Buttons:
     return onButtonsEvent(event);
   default:
@@ -537,8 +655,29 @@ void drawBrands(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(fb, body, row == ADD_ROW ? "Agregar" : "Abrir",
                              "Atrás");
   drawRows(fb, body, rowCount, brandRow, brandTop, brandLabel,
-           row != ADD_ROW && ir_remote::isUserBrand(row) ? "Mantén A: borrar"
+           row != ADD_ROW && ir_remote::isUserBrand(row) ? "Derecha: opciones"
                                                          : "");
+}
+
+const char *optionLabel(size_t i, char *) {
+  return (brandOptions ? BRAND_OPTIONS : BUTTON_OPTIONS)[i];
+}
+
+void drawOptions(gfx::Framebuffer &fb, const Area &area) {
+  char title[40];
+  if (brandOptions) {
+    strlcpy(title, ir_remote::brandName(brand), sizeof(title));
+  } else {
+    snprintf(title, sizeof(title), "%s: %s", ir_remote::brandName(brand),
+             ir_remote::buttonName(button));
+  }
+  Area body = theme::drawTitle(fb, area, title);
+  const bool erasing = !brandOptions && option == 1;
+  body = theme::drawSoftkeys(fb, body, erasing ? "Mantén: borrar" : "Elegir",
+                             "Atrás");
+  size_t top = 0;
+  drawRows(fb, body, OPTIONS, option, top, optionLabel,
+           erasing ? "Mantén A para borrar" : "");
 }
 
 void drawButtons(gfx::Framebuffer &fb, const Area &area) {
@@ -546,7 +685,7 @@ void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(
       fb, body, protocols[button] ? "Enviar" : "Aprender", "Atrás");
   drawRows(fb, body, BUTTONS, button, buttonTop, buttonLabel,
-           protocols[button] ? "Derecha: aprender de nuevo" : "");
+           protocols[button] ? "Derecha: opciones" : "");
 }
 
 void drawLearn(gfx::Framebuffer &fb, const Area &area) {
@@ -603,7 +742,11 @@ void drawDelete(gfx::Framebuffer &fb, const Area &area) {
   char text[32];
   theme::drawCentered(fb, body, body.y + line, ir_remote::brandName(brand));
   const unsigned n = countBits(masks[brand]);
-  snprintf(text, sizeof(text), n == 1 ? "y su botón" : "y sus %u botones", n);
+  snprintf(text, sizeof(text),
+           n == 0   ? "sin botones"
+           : n == 1 ? "y su botón"
+                    : "y sus %u botones",
+           n);
   theme::drawCentered(fb, body, body.y + 2 * line, text);
   theme::drawCentered(fb, body, body.y + 4 * line, "No se puede deshacer.");
 }
@@ -621,6 +764,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     break;
   case Screen::Delete:
     drawDelete(fb, area);
+    break;
+  case Screen::Options:
+    drawOptions(fb, area);
     break;
   case Screen::Buttons:
     drawButtons(fb, area);
