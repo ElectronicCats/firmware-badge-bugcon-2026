@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""
+test_theme_list.py — Prueba en la PC de la lista común de las pantallas
+(firmware/badge_bugcon_2026/src/ui/theme.{h,cpp}: drawList, listEvent, clip).
+
+Compila theme.cpp y gfx/ tal cual, dibuja listas de 3, 9 y 16 renglones en
+un Framebuffer de 200×200 y revisa los píxeles: el renglón elegido mide
+cfg::ui::LIST_ROW_H, el texto empieza en la misma x en todas, `top` sigue a
+la selección, ↑/↓ dan la vuelta y un texto que no cabe termina en "...".
+
+Uso (biblioteca estándar + un compilador de C++ en el PATH):
+  python3 -m unittest tools/test_theme_list.py -v
+"""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent / "firmware/badge_bugcon_2026/src"
+STUBS = Path(__file__).resolve().parent / "pc_stubs"
+CXX = shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
+
+PROGRAM = r"""
+#include <stdio.h>
+#include <string.h>
+#include "ui/theme.h" // Antes: badge_config.h usa los tipos de stdint.h
+#include "config/badge_config.h"
+
+static int invalidations = 0;
+namespace app_manager {
+void invalidate(bool) { ++invalidations; }
+} // namespace app_manager
+
+static int failures = 0;
+#define CHECK(cond)                                                            \
+  do {                                                                         \
+    if (!(cond)) {                                                             \
+      printf("FALLA línea %d: %s\n", __LINE__, #cond);                         \
+      ++failures;                                                              \
+    }                                                                          \
+  } while (0)
+
+static uint8_t pixels[200 * 200 / 8];
+static gfx::Framebuffer fb(pixels, 200, 200);
+static const app_manager::Area BODY = {0, 14, 200, 158}; // Título y teclas
+static const int16_t ROW = cfg::ui::LIST_ROW_H;
+
+static const char *NAMES[16] = {
+    "Encender", "Vol+",  "Vol-", "Silencio", "Canal+", "Canal-",
+    "Arriba",   "Abajo", "Izq.", "Der.",     "OK",     "Menú",
+    "Entrada",  "Atrás", "Un nombre larguísimo que no cabe en el renglón",
+    "Info"};
+static const char *label(size_t i, char *right) {
+  if (i % 2 == 0) strcpy(right, "Guardado");
+  return NAMES[i];
+}
+
+static bool black(int16_t x, int16_t y) { return !fb.getPixel(x, y); }
+
+// Filas negras seguidas en la columna x desde y.
+static int run(int16_t x, int16_t y) {
+  int n = 0;
+  while (y + n < 200 && black(x, y + n)) ++n;
+  return n;
+}
+
+// Primera columna con tinta del renglón `r` (texto negro sobre blanco).
+static int firstInk(int r) {
+  for (int16_t x = 0; x < 200; ++x)
+    for (int16_t y = BODY.y + r * ROW; y < BODY.y + (r + 1) * ROW; ++y)
+      if (black(x, y)) return x;
+  return -1;
+}
+
+static app_manager::Area draw(size_t count, size_t selected, size_t &top) {
+  fb.fill(gfx::Color::White);
+  return theme::drawList(fb, BODY, count, selected, top, label);
+}
+
+int main() {
+  const size_t visible = BODY.h / ROW;
+
+  // 3 renglones: el elegido en negativo y de alto ROW; los demás blancos.
+  size_t top = 0;
+  app_manager::Area rest = draw(3, 1, top);
+  CHECK(top == 0);
+  CHECK(run(0, BODY.y + ROW) == ROW);
+  CHECK(!black(0, BODY.y + ROW - 1) && !black(0, BODY.y + 2 * ROW));
+  CHECK(rest.y == BODY.y + (int16_t)(visible * ROW));
+  CHECK(rest.y + rest.h == BODY.y + BODY.h);
+  const int x0 = firstInk(0);
+  CHECK(x0 == firstInk(2)); // Misma x en todos los renglones
+  CHECK(x0 >= BODY.x + 2 && x0 <= BODY.x + 6);
+
+  // 9 y 16 renglones: `top` sigue a la selección.
+  top = 0;
+  draw(16, visible, top); // Uno debajo de lo visible: baja un renglón
+  CHECK(top == 1);
+  CHECK(run(0, BODY.y + (int16_t)((visible - 1) * ROW)) == ROW);
+  draw(16, 15, top);
+  CHECK(top == 16 - visible);
+  draw(16, 0, top); // Tras la vuelta, arriba otra vez
+  CHECK(top == 0);
+  top = 0;
+  draw(9, 8, top);
+  CHECK(top == (9 > visible ? 9 - visible : 0));
+
+  // Nada se dibuja fuera de `body`.
+  fb.fill(gfx::Color::White);
+  top = 0;
+  theme::drawList(fb, {0, 14, 200, 3 * ROW}, 16, 0, top, label);
+  for (int16_t x = 0; x < 200; ++x) CHECK(!black(x, 14 + 3 * ROW));
+
+  // listEvent: vuelta en las dos direcciones y solo con ↑/↓ presionados.
+  size_t sel = 0;
+  Event up = {EventType::ButtonPressed, (uint8_t)buttons::Id::Up, 0, 0};
+  Event down = {EventType::ButtonPressed, (uint8_t)buttons::Id::Down, 0, 0};
+  Event a = {EventType::ButtonPressed, (uint8_t)buttons::Id::A, 0, 0};
+  Event held = {EventType::ButtonLongPress, (uint8_t)buttons::Id::Down, 0, 0};
+  Event released = {EventType::ButtonReleased, (uint8_t)buttons::Id::Up, 0, 0};
+  invalidations = 0;
+  CHECK(theme::listEvent(up, 16, sel) && sel == 15);
+  CHECK(theme::listEvent(down, 16, sel) && sel == 0);
+  CHECK(theme::listEvent(down, 16, sel) && sel == 1);
+  CHECK(invalidations == 3);
+  CHECK(!theme::listEvent(a, 16, sel) && !theme::listEvent(held, 16, sel) &&
+        !theme::listEvent(released, 16, sel) && sel == 1);
+  CHECK(!theme::listEvent(down, 0, sel)); // Lista vacía
+  CHECK(invalidations == 3);
+
+  // clip: corta en caracteres completos y termina en "...".
+  char text[48] = "Un nombre larguísimo que no cabe";
+  theme::clip(text, sizeof(text), 80, theme::FONT);
+  CHECK(gfx::Framebuffer::textWidth(text, theme::FONT) <= 80);
+  CHECK(strcmp(text + strlen(text) - 3, "...") == 0);
+  char fits[16] = "Vol+";
+  theme::clip(fits, sizeof(fits), 80, theme::FONT);
+  CHECK(strcmp(fits, "Vol+") == 0);
+  char accent[12] = "ááááá"; // 2 B por carácter: no se parte ninguno
+  theme::clip(accent, sizeof(accent), 27, theme::FONT);
+  CHECK(strcmp(accent, "á...") == 0);
+  char tiny[16] = "Encender";
+  theme::clip(tiny, sizeof(tiny), 1, theme::FONT);
+  CHECK(strcmp(tiny, "...") == 0);
+
+  // El renglón largo (14, con "Guardado" a la derecha) se recorta: queda un
+  // hueco blanco antes de la columna derecha.
+  top = 5;
+  draw(16, 13, top);
+  CHECK(top == 5);
+  const int16_t y14 = BODY.y + (int16_t)((14 - top) * ROW);
+  const int16_t rightX =
+      200 - 4 - gfx::Framebuffer::textWidth("Guardado", theme::FONT);
+  for (int16_t x = rightX - 5; x < rightX; ++x)
+    for (int16_t y = y14; y < y14 + ROW; ++y) CHECK(!black(x, y));
+  CHECK(firstInk(14 - top) == x0); // Pero sí se dibujó
+
+  printf(failures == 0 ? "ok\n" : "%d fallas\n", failures);
+  return failures != 0;
+}
+"""
+
+
+@unittest.skipIf(CXX is None, "sin compilador de C++")
+class ThemeListTest(unittest.TestCase):
+    def test_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "t.cpp"
+            exe = Path(tmp) / "t"
+            src.write_text(PROGRAM)
+            subprocess.run([CXX, "-std=c++17", "-Wall", "-Werror",
+                            f"-I{SRC}", f"-I{STUBS}", str(src),
+                            str(SRC / "ui/theme.cpp"),
+                            str(SRC / "gfx/framebuffer.cpp"),
+                            *map(str, sorted((SRC / "gfx/fonts").glob("*.cpp"))),
+                            "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout)
+            self.assertEqual(out.stdout.strip(), "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()
