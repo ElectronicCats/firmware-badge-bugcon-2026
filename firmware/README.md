@@ -1215,7 +1215,8 @@ Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
   no caben todos los renglones, una barra de desplazamiento de
   `cfg::ui::SCROLLBAR_W` = 4 px en el borde derecho (pista punteada y un
   bloque del tamaño de lo visible) avisa que hay más. `listEvent()`: ↑/↓
-  mueven con vuelta; ↑/↓ sostenidos completan una página, sin vuelta.
+  mueven con vuelta; ↑/↓ sostenidos completan una página, sin vuelta
+  (sostener hacia afuera en el primero o el último se queda ahí).
 - **Iconos** de 16×16: un `uint16_t` por fila (bit 15 = izquierda, 1 =
   tinta). `drawIcon(fb, x, y, icono, escala, color)`.
 - **Sprites** (`theme::Sprite`): tinta y máscara de papel en el formato de
@@ -1738,7 +1739,8 @@ Afectan directamente al firmware (detalle en §12 del documento de conexiones):
   (0x19 o 0x18) en tiempo de ejecución; si CS queda flotando, el modo I²C puede
   no habilitarse.
 - **E-paper:** SSD1681 de 200×200, validado en el DevKit con el módulo
-  WeAct (mismo panel). En la PCB, `epd 30` sin fantasmas; falta `epd 1022`.
+  WeAct (mismo panel). En la PCB, `epd 30` y `epd 1022` sin fantasmas
+  (parcial 721–723 ms, completo máx. 1022 ms, 0 timeouts).
 - **Botones:** sin pull-up externo; `buttons::init()` habilita los internos.
 - **IR TX:** ~6 mA por R12 = 330 Ω; alcance corto.
 - **IR RX:** los tiempos de símbolo BugBeam (`cfg::ir::BEAM_*`) y el filtro de
