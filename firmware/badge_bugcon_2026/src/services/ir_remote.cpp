@@ -109,45 +109,75 @@ const char *buttonName(uint8_t button) {
   return button < BUTTONS ? BUTTON_NAMES[button] : nullptr;
 }
 
-int addBrand(const char *name) {
-  // Sin espacios al inicio ni al final (el teclado los deja escribir).
+// Sin espacios al inicio ni al final (el teclado los deja escribir): deja
+// `name` en el primer carácter y da su largo, o NAME_EMPTY / NAME_TAKEN.
+// `self` no cuenta como repetida (renombrar con el mismo nombre).
+static int checkName(const char *&name, size_t &length, int self) {
   while (*name == ' ') {
     ++name;
   }
-  size_t length = strlen(name);
+  length = strlen(name);
   while (length > 0 && name[length - 1] == ' ') {
     --length;
   }
   if (length == 0 || length > NAME_BYTES) {
-    return -1;
+    return NAME_EMPTY;
   }
-  int free = -1;
   for (uint8_t b = 0; b < BRANDS; ++b) {
     const char *other = brandName(b);
-    if (other == nullptr) {
-      free = free < 0 ? b : free;
-    } else if (strlen(other) == length && strncmp(other, name, length) == 0) {
-      return -1; // Ya existe: dos "Samsung" en la lista no se distinguen
+    if (b != self && other != nullptr && strlen(other) == length &&
+        strncmp(other, name, length) == 0) {
+      return NAME_TAKEN; // Dos "Samsung" en la lista no se distinguen
     }
   }
+  return 0;
+}
+
+// Escribe el nombre en el hueco de `brand` y guarda remote.bin; si falla, el
+// hueco se queda como estaba.
+static int setName(uint8_t brand, const char *name, size_t length) {
+  char *slot = userNames[brand - PRESET_BRANDS];
+  char previous[NAME_BYTES + 1];
+  strcpy(previous, slot);
+  memcpy(slot, name, length);
+  slot[length] = '\0';
+  if (!saveNames()) {
+    strcpy(slot, previous);
+    return NAME_NOT_SAVED;
+  }
+  return brand;
+}
+
+int addBrand(const char *name) {
+  size_t length = 0;
+  const int error = checkName(name, length, -1);
+  if (error < 0) {
+    return error;
+  }
+  int free = -1;
+  for (uint8_t b = PRESET_BRANDS; b < BRANDS && free < 0; ++b) {
+    free = brandName(b) == nullptr ? b : -1;
+  }
   if (free < 0) {
-    return -1;
+    return NAME_FULL;
   }
   // Botones que quedaron de una marca anterior en el hueco (remote.bin
   // perdido): la nueva empieza vacía.
   for (uint8_t b = 0; b < BUTTONS; ++b) {
     if (!erase(free, b)) {
-      return -1;
+      return NAME_NOT_SAVED;
     }
   }
-  char *slot = userNames[free - PRESET_BRANDS];
-  memcpy(slot, name, length);
-  slot[length] = '\0';
-  if (!saveNames()) {
-    slot[0] = '\0';
-    return -1;
+  return setName(free, name, length);
+}
+
+int renameBrand(uint8_t brand, const char *name) {
+  if (!isUserBrand(brand) || brandName(brand) == nullptr) {
+    return NAME_NOT_SAVED;
   }
-  return free;
+  size_t length = 0;
+  const int error = checkName(name, length, brand);
+  return error < 0 ? error : setName(brand, name, length);
 }
 
 bool removeBrand(uint8_t brand) {
@@ -159,18 +189,7 @@ bool removeBrand(uint8_t brand) {
     ok = erase(brand, b) && ok;
   }
   // Si un botón no se borró, la marca se queda: si no, el hueco la heredaría.
-  if (!ok) {
-    return false;
-  }
-  char *slot = userNames[brand - PRESET_BRANDS];
-  char previous[NAME_BYTES + 1];
-  strcpy(previous, slot);
-  slot[0] = '\0';
-  if (!saveNames()) {
-    strcpy(slot, previous);
-    return false;
-  }
-  return true;
+  return ok && setName(brand, "", 0) >= 0;
 }
 
 bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n) {

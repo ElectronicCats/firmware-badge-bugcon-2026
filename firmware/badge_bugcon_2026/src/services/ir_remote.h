@@ -41,12 +41,25 @@ bool isUserBrand(uint8_t brand);
 /** Nombre del botón (sin espacios: también sale en la consola). */
 const char *buttonName(uint8_t button);
 
+/** Por qué addBrand() o renameBrand() no pudo (números negativos). */
+enum NameError : int {
+  NAME_EMPTY = -1,     // Vacío (o solo espacios) o de más de NAME_BYTES
+  NAME_TAKEN = -2,     // Ya lo tiene otra marca: no se distinguirían
+  NAME_FULL = -3,      // Ya hay cfg::remote::USER_BRANDS marcas propias
+  NAME_NOT_SAVED = -4, // No se pudo escribir remote.bin (o es una fija)
+};
+
 /**
  * Agrega una marca propia con `name` (sin espacios de más). Devuelve su
- * número, o -1 si el nombre está vacío, es muy largo o ya existe, si no hay
- * hueco o si no se pudo guardar.
+ * número o un NameError.
  */
 int addBrand(const char *name);
+
+/**
+ * Cambia el nombre de una marca propia (sus botones no cambian). Devuelve
+ * `brand` o un NameError; su mismo nombre no cuenta como repetido.
+ */
+int renameBrand(uint8_t brand, const char *name);
 
 /** Borra una marca propia con todos sus botones; false si es fija. */
 bool removeBrand(uint8_t brand);
