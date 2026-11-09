@@ -16,6 +16,10 @@
  * espacio (como BugBeam): el TSOP alarga o acorta la marca hasta ~170 µs y
  * las tolerancias absolutas de ±120 µs fallarían.
  *
+ * encode() hace el camino de vuelta: un botón reconocido se guarda como
+ * protocolo, dirección y comando y se repite con los tiempos del protocolo,
+ * sin la distorsión del TSOP.
+ *
  * Sin Arduino: tools/test_ir_codes.py lo compila en la PC contra cada código
  * de services/ir_codes, con distorsión del TSOP y con tramas BugBeam.
  */
@@ -27,7 +31,8 @@
 namespace ir_protocol {
 
 struct Variant {
-  const char *name; // El de Flipper ("NEC", "SIRC15"…); "Otro" si no se reconoce
+  const char
+      *name; // El de Flipper ("NEC", "SIRC15"…); "Otro" si no se reconoce
   uint32_t carrierHz;
   uint8_t addressBits;
   uint8_t commandBits;
@@ -49,6 +54,37 @@ struct Message {
 
 /** Protocolo, dirección y comando de los tiempos (marca, espacio, …). */
 Message decode(const uint16_t *durations, size_t length);
+
+// Tiempos que encode() escribe como máximo: 2 tramas de Pioneer de 33 bits.
+constexpr size_t MAX_ENCODED = 2 * (2 + 2 * 33 + 1) + 1;
+
+/**
+ * Tiempos limpios de `m` en `out` (MAX_ENCODED como máximo), como una
+ * pulsación corta del control: la trama y las repeticiones mínimas de Flipper
+ * (SIRC 3 tramas, Pioneer 2; Sharp, su par). `toggle` es el bit de toggle de
+ * RC5 y RC6, que cambia en cada pulsación nueva. 0 si `m` es "Otro" o una
+ * repetición. decode() de lo que escribe da `m` otra vez.
+ */
+size_t encode(const Message &m, bool toggle, uint16_t *out);
+
+/** Lo que se repite mientras se sostiene el botón, tras la pulsación. */
+struct Repeat {
+  size_t length;          // Tiempos de la repetición; 0 = no se repite
+  uint32_t afterPressUs;  // Silencio entre la pulsación y la 1.ª repetición
+  uint32_t afterRepeatUs; // Y entre repeticiones
+};
+
+/**
+ * La repetición de `m` en `out` (MAX_ENCODED como máximo) tras `press` (lo
+ * que dio encode()), con el ritmo de tools/ir_codes.py (Pioneer, el de
+ * Flipper): NEC, su código de repetición (9000/2250/560) cada 108 ms; SIRC y
+ * Pioneer, una trama; los demás, la pulsación completa con el mismo toggle
+ * (la TV la toma como el mismo botón sostenido). Los silencios completan el
+ * periodo desde el inicio de la última trama, sin el recorte a 65.5 ms de
+ * ir_codes: ir_transmitter parte los largos.
+ */
+Repeat encodeRepeat(const Message &m, bool toggle, const uint16_t *press,
+                    size_t pressLength, uint16_t *out);
 
 /** La variante con ese nombre de Flipper, o nullptr. */
 const Variant *byName(const char *name);
