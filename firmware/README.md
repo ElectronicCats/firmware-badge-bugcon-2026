@@ -1365,7 +1365,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   | Pantalla | Qué hace |
   |---|---|
   | Uso responsable | Solo la primera vez: TVs propias o con permiso, nunca las pantallas del evento. A = "Acepto" (se guarda en `tvgone.bin`), B = atrás |
-  | Inicio | "Apunta de cerca a la TV", región con ←/→ (América 10 códigos, Europa 9, Todas 11; se guarda) y A = iniciar |
+  | Inicio | "Apunta de cerca a la TV", región con ←/→ (América 10 códigos, Europa 9, Todas 11; se guarda; el texto explica que es dónde se compró la TV y que sin saber se elige Todas) y A = iniciar |
   | Enviando | Cada código de la región con `ir_link::sendCode()` y `cfg::tvgone::CODE_GAP_MS` (200 ms) de silencio entre uno y otro; "Enviando n de m", la marca, una barra y el medidor de LEDs (`led_fx::meter`). B cancela: el código en el aire termina y no sale otro. Si un intercambio ocupa el IR, espera |
   | Listo | Tiempo total y gol en los LEDs; A repite (la región se cambia en Inicio, donde se ve) |
 
