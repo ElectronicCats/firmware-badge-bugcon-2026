@@ -6,7 +6,9 @@ lector independiente de los codificadores, devuelva sus datos. También
 compila src/services/ir_protocol.cpp (control remoto universal) y revisa
 que cada código dé el protocolo, la dirección y el comando que muestra
 Flipper Zero, con la portadora de la base, también con la distorsión del
-TSOP, y que ninguna trama BugBeam pase por un control.
+TSOP, y que ninguna trama BugBeam pase por un control. Los codificadores
+(ir_protocol::encode) dan los mismos tiempos que el script y decode() de lo
+que escriben devuelve el mensaje.
 
 Uso (biblioteca estándar; un compilador de C++ en el PATH para ir_protocol):
   python3 -m unittest tools/test_ir_codes.py -v
@@ -19,6 +21,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ir_codes as m  # noqa: E402
@@ -174,6 +177,31 @@ int main(int argc, char **argv) {
     printf("%u\n", hits);
     return 0;
   }
+  // "<nombre> <dirección> <comando> <toggle>" por línea → "<n> <tiempos…>".
+  if (argc > 1 && strncmp(argv[1], "encode", 6) == 0) {
+    char name[16];
+    unsigned long a, c;
+    int t;
+    static uint16_t out[MAX_ENCODED];
+    while (scanf("%15s %lu %lu %d", name, &a, &c, &t) == 4) {
+      const Variant *v = byName(name);
+      const Message m = {v ? v : &UNKNOWN, (uint32_t)a, (uint32_t)c, false};
+      const size_t n = encode(m, t, out);
+      if (n > MAX_ENCODED) return 1;
+      printf("%u", (unsigned)n);
+      for (size_t i = 0; i < n; ++i) printf(" %u", out[i]);
+      if (argv[1][6] == 'r') { // "encoderepeat": + 2 repeticiones sostenidas
+        static uint16_t rep[MAX_ENCODED];
+        const Repeat r = encodeRepeat(m, t, out, n, rep);
+        if (r.length > MAX_ENCODED) return 1;
+        printf(" %u %lu %lu", (unsigned)r.length,
+               (unsigned long)r.afterPressUs, (unsigned long)r.afterRepeatUs);
+        for (size_t i = 0; i < r.length; ++i) printf(" %u", rep[i]);
+      }
+      printf("\n");
+    }
+    return 0;
+  }
   if (argc > 1 && strcmp(argv[1], "names") == 0) {
     bool ok = byName("Otro") == nullptr && byName("nec") == nullptr;
     for (size_t i = 0; i < VARIANT_COUNT; ++i)
@@ -267,6 +295,87 @@ class IrProtocolTest(unittest.TestCase):
         return [(name, int(hz), int(a), int(c), r == "1") for name, hz, a, c, r
                 in (line.split() for line in self.run_exe(stdin=lines)
                     .splitlines())]
+
+    def encode(self, *messages):
+        """(nombre, dirección, comando, toggle) → tiempos de encode()."""
+        lines = "".join(f"{n} {a} {c} {int(t)}\n" for n, a, c, t in messages)
+        out = []
+        for line in self.run_exe("encode", stdin=lines).splitlines():
+            v = [int(x) for x in line.split()]
+            self.assertEqual(len(v), v[0] + 1)
+            out.append(v[1:])
+        return out
+
+    def test_encoder_like_tv_codes(self):
+        # Una pulsación corta del botón aprendido es el código de TV-Gone sin
+        # sus repeticiones extra: Sony con sus 3 tramas, Sharp con su par.
+        got = self.encode(*((*FLIPPER[b], False) for b, _, _, _ in m.CODES))
+        with mock.patch.object(m, "REPEATS", 0):
+            for (brand, protocol, data, _), d in zip(m.CODES, got):
+                with self.subTest(brand=brand):
+                    self.assertEqual(d, m.encode(protocol, data))
+
+    def test_encode_decode_round_trip(self):
+        # Cada variante, al azar y con los dos toggles: decode(encode(m)) = m,
+        # limpio y con el TSOP. Lo que se guarda como "parsed" se repite igual.
+        r = random.Random(2)
+        bits = {"NEC": (8, 8), "NECext": (16, 16), "NEC42": (13, 8),
+                "NEC42ext": (26, 16), "Samsung32": (8, 8), "RC6": (8, 8),
+                "RC5": (5, 6), "RC5X": (5, 6), "SIRC": (5, 7),
+                "SIRC15": (8, 7), "SIRC20": (13, 7), "Kaseikyo": (26, 10),
+                "RCA": (4, 8), "Pioneer": (8, 8), "Sharp": (5, 8)}
+        messages = []
+        for i in range(3000):
+            name = sorted(bits)[i % len(bits)]
+            a, c = (r.getrandbits(b) for b in bits[name])
+            messages.append((name, a, c, i % 2))
+        coded = self.encode(*messages)
+        want = [(n, a, c) for n, a, c, _ in messages]
+        for durations in (coded, [bend(d, r) for d in coded]):
+            got = [g[0:1] + g[2:4] for g in self.decode(*durations)]
+            # Un NECext/NEC42ext al azar que resulta tener sus inversos sale
+            # como NEC/NEC42, igual que en Flipper.
+            wrong = [(w, g) for w, g in zip(want, got) if w != g and not (
+                w[0].endswith("ext") and g[0] == w[0][:-3])]
+            self.assertEqual(wrong, [])
+
+    def held(self, *messages):
+        """Pulsación, repetición y sus silencios de encode/encodeRepeat."""
+        lines = "".join(f"{n} {a} {c} {int(t)}\n" for n, a, c, t in messages)
+        out = []
+        for line in self.run_exe("encoderepeat", stdin=lines).splitlines():
+            v = [int(x) for x in line.split()]
+            press, rest = v[1:1 + v[0]], v[1 + v[0]:]
+            self.assertEqual(len(rest), rest[0] + 3)
+            out.append((press, rest[1], rest[2], rest[3:]))
+        return out
+
+    def test_hold_like_tv_codes(self):
+        # Sostener = la pulsación y repeticiones con el ritmo de TV-Gone, que
+        # manda cada código con REPEATS = 2 (silencios recortados a 65.5 ms).
+        got = self.held(*((*FLIPPER[b], False) for b, _, _, _ in m.CODES))
+        clip = lambda us: min(us, m.MAX_SILENCE_US)  # noqa: E731
+        for (brand, protocol, data, _), (press, first, then, rep) in zip(
+                m.CODES, got):
+            with self.subTest(brand=brand):
+                self.assertEqual(press + [clip(first)] + rep + [clip(then)] +
+                                 rep, m.encode(protocol, data))
+
+    def test_hold_pioneer_and_unknown(self):
+        (press, first, then, rep), = self.held(("Pioneer", 4, 8, 0))
+        frame = pioneer(0x20DF10EF) + [500, 500]  # Bit de paro en 0
+        self.assertEqual(press, frame + [26000] + frame)
+        self.assertEqual((first, then, rep), (26000, 26000, frame))
+        self.assertEqual(self.held(("Otro", 0, 0, 0)), [([], 0, 0, [])])
+
+    def test_encode_toggle_and_unknown(self):
+        rc5, rc5t, rc6, rc6t, nec, nect = self.encode(
+            ("RC5", 0, 12, 0), ("RC5", 0, 12, 1), ("RC6", 0, 12, 0),
+            ("RC6", 0, 12, 1), ("NEC", 4, 8, 0), ("NEC", 4, 8, 1))
+        self.assertNotEqual(rc5, rc5t)
+        self.assertNotEqual(rc6, rc6t)
+        self.assertEqual(nec, nect)  # Solo RC5 y RC6 tienen toggle
+        self.assertEqual(self.encode(("Otro", 0, 0, 0)), [[]])
 
     def test_every_tv_code_like_flipper(self):
         got = self.decode(*(m.encode(p, d) for _, p, d, _ in m.CODES))

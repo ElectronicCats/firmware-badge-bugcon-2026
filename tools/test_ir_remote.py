@@ -8,9 +8,11 @@ registro como un archivo en un directorio temporal (cabecera con versión,
 como el de LittleFS) y lo corre en dos fases, como dos arranques del badge:
 lo que la primera guardó (marcas propias y lecturas por botón) debe seguir
 en la segunda. Las lecturas son los códigos reales de services/ir_codes.cpp
-(los de TV-Gone), así que también se revisa que cada botón, al repetirse,
-saque su propio código con su protocolo y su portadora
-(services/ir_protocol.h): lo que remote::send() pasa a ir_link::sendCode().
+(los de TV-Gone): cada uno se guarda reconocido (protocolo, dirección y
+comando, versión 2) y al repetirse sale como una pulsación limpia de su
+código con su portadora (services/ir_protocol.h): lo que remote::send()
+pasa a ir_link::sendCode(). "Otro" y los botones de la versión 1 van en
+crudo.
 
 Uso (biblioteca estándar + un compilador de C++ en el PATH):
   python3 -m unittest tools/test_ir_remote.py -v
@@ -98,14 +100,20 @@ static int failures = 0;
 using namespace ir_remote;
 const ir_codes::Code &code(size_t i) { return ir_codes::CODES[i]; }
 
-// La lectura del botón es exactamente la del código y, al repetirla, sale
-// con el protocolo y la portadora de ese código.
+// El botón se guardó reconocido (parsed) y sale como una pulsación limpia
+// del código: los tiempos de encode(), su protocolo, dirección, comando y
+// portadora.
 static bool holds(uint8_t brand, uint8_t button, size_t c) {
-  uint16_t d[cfg::remote::MAX_DURATIONS];
-  const size_t n = load(brand, button, d);
-  return n == code(c).length &&
-         memcmp(d, code(c).durations, n * 2) == 0 &&
-         ir_protocol::decode(d, n).variant->carrierHz == code(c).carrierHz;
+  uint16_t d[cfg::remote::MAX_DURATIONS], want[ir_protocol::MAX_ENCODED];
+  bool parsed = false;
+  const size_t n = load(brand, button, d, false, &parsed);
+  const ir_protocol::Message m =
+      ir_protocol::decode(code(c).durations, code(c).length);
+  const ir_protocol::Message got = ir_protocol::decode(d, n);
+  return parsed && n == ir_protocol::encode(m, false, want) &&
+         memcmp(d, want, n * 2) == 0 && got.variant == m.variant &&
+         got.address == m.address && got.command == m.command &&
+         got.variant->carrierHz == code(c).carrierHz;
 }
 static bool learnCode(uint8_t brand, uint8_t button, size_t c) {
   return save(brand, button, code(c).durations, code(c).length);
@@ -163,6 +171,31 @@ static void phase1() {
   CHECK(erase(0, 2) && erase(0, 2)); // Borrar dos veces: ya no existe
   learned(masks);
   CHECK(masks[0] == (1u | 2u | 0x8000u));
+
+  // "Otro" se guarda y se repite en crudo, tal cual.
+  bool parsed = true;
+  CHECK(save(0, 3, odd, 3) && load(0, 3, big, false, &parsed) == 3 && !parsed);
+  CHECK(memcmp(big, odd, 6) == 0);
+  // Un botón de la versión 1 (en crudo, aunque se reconozca) se sigue leyendo.
+  CHECK(storage::save("ir0_3.bin", 1, code(0).durations, code(0).length * 2));
+  CHECK(load(0, 3, big, false, &parsed) == code(0).length && !parsed);
+  CHECK(memcmp(big, code(0).durations, code(0).length * 2) == 0);
+  // Otra versión, otro tamaño o un protocolo desconocido: no se carga.
+  struct { char protocol[12]; uint32_t address, command; } p = {"NEC", 4, 8};
+  CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) > 0);
+  CHECK(storage::save("ir0_3.bin", 3, &p, sizeof(p)) && load(0, 3, big) == 0);
+  CHECK(storage::save("ir0_3.bin", 2, &p, 16) && load(0, 3, big) == 0);
+  strcpy(p.protocol, "Otro");
+  CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) == 0);
+  memset(p.protocol, 'N', sizeof(p.protocol)); // Sin terminador
+  CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) == 0);
+  CHECK(erase(0, 3));
+  // RC6 (Mi TV › Encender): el toggle cambia la trama, NEC no.
+  static uint16_t other[cfg::remote::MAX_DURATIONS];
+  size_t n = load(tv, 0, big, false);
+  CHECK(n > 0 && (load(tv, 0, other, true) != n || memcmp(big, other, n * 2)));
+  n = load(0, 1, big, false); // Samsung › Vol+ = Toshiba (NEC)
+  CHECK(n > 0 && load(0, 1, other, true) == n && !memcmp(big, other, n * 2));
 
   // Archivos que no son de un botón no cuentan.
   CHECK(storage::save("ir0_3.bin.tmp", 1, odd, 6));

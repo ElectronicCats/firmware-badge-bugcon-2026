@@ -6,8 +6,10 @@ La base es propia: una lista de (marca, protocolo, datos) con los
 valores públicos de cada fabricante, sin copiar tablas de otros proyectos. Los
 protocolos se codifican aquí, en la PC, y el firmware recibe solo los tiempos
 listos para el RMT de ir_transmitter (marca, espacio, …, en µs, empezando y
-terminando con marca) y la portadora de cada código. Así el badge no lleva
-codificadores ni bibliotecas (IRremoteESP8266 no hizo falta).
+terminando con marca) y la portadora de cada código. Así TV-Gone no depende
+de bibliotecas (IRremoteESP8266 no hizo falta); los codificadores del control
+remoto (services/ir_protocol, encode()) usan los mismos tiempos y
+tools/test_ir_codes.py revisa que coincidan.
 
 Formato de CODES:
   - marca: texto corto para la pantalla (ASCII).
