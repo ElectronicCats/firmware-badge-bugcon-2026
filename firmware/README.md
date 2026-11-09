@@ -85,7 +85,7 @@ firmware/
         │   ├── ir_link.h/.cpp        Enlace IR: dueño del TX/RX, sin eco propio, escucha antes de hablar
         │   ├── agenda.h/.cpp         Programa del evento, generado por ../tools/agenda.py (no editar el .cpp); next() sin Arduino
         │   ├── ir_codes.h/.cpp       Códigos de apagado de TV, generados por ../tools/ir_codes.py (no editar el .cpp)
-        │   ├── ir_protocol.h         Protocolo y portadora de un código capturado (control remoto; lógica pura)
+        │   ├── ir_protocol.{h,cpp}   Protocolo, dirección y comando de un código capturado, como Flipper Zero (control remoto; lógica pura)
         │   ├── ir_remote.h/.cpp      Marcas (fijas y propias) y botones aprendidos del control remoto, un archivo por botón
         │   ├── album.h/.cpp          Álbum (album.bin): alta deduplicada con token, índices y estadísticas
         │   ├── specials.h/.cpp       Estampas especiales: catálogo, hitos de colección, firma con mi clave
@@ -350,7 +350,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `qr <L\|M> <texto>` · `qr shot` | Código QR de `gfx/qr` en la e-paper (el texto admite espacios y UTF-8, hasta 271 B con L y 213 B con M); responde `QR <módulos> v<versión> ecc=<L\|M\|Q\|H> escala=<px> codificar=<µs> dibujar=<µs>`, la matriz en hex (una fila por línea, 1 = oscuro) y `OK` · captura de la e-paper en el formato de `ui shot` |
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1007` = prueba de resistencia del panel (1000 cuadros; el cuadro en blanco cae en el 20.º parcial, el peor caso) |
-| `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles · igual con el volcado crudo en µs · n tramas PING de B bytes para `irrx` en otro badge |
+| `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles (`CODE <protocolo> A=0x… C=0x…`, como Flipper Zero) · igual con el volcado crudo en µs · n tramas PING de B bytes para `irrx` en otro badge |
 | `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
 | `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos>`, `-` = vacío) / con `k`, solo ése y sus tiempos (`RAW n …`) · repite el botón `k` de la marca `b` como A en la app · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
@@ -1341,7 +1341,15 @@ Capas, de abajo arriba:
   con los silencios recortados a 65.5 ms (`uint16_t`). El badge no lleva codificadores ni
   bibliotecas. Para agregar una marca: editar `CODES` y correr
   `./tools/ir_codes.py --all`; `tools/test_ir_codes.py` decodifica cada código
-  con un lector aparte y falla si el `.cpp` no está al día. Los marcados
+  con un lector aparte y falla si el `.cpp` no está al día. También compila
+  `services/ir_protocol.cpp` y revisa que cada código dé el protocolo, la
+  dirección y el comando de Flipper, que 20 000 tramas al azar con la
+  distorsión del TSOP (marca ±150 µs, jitter ±40 µs) den lo mismo que limpias,
+  que Pioneer no salga como NEC y que ninguna de 20 000 tramas BugBeam salga
+  como control. Contra los vectores de prueba del propio Flipper
+  (`applications/debug/unit_tests/resources/unit_tests/infrared/*.irtest`)
+  coinciden 49 de 51 entradas; las otras dos son tramas SIRC malformadas en
+  las que Flipper se resincroniza a media trama. Los marcados
   VERIFICAR en el script no se han probado con una TV.
 - **`apps/ir_share`** — menú *Infrarrojo* (Enviar mi estampa · Recibir ·
   Activar/Apagar recepción · TV-Gone · Control remoto), "Buscando…" con el radar de LEDs, "Recepción
@@ -1396,10 +1404,21 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   de 4 KB: caben ~250). Los 8 botones sin marca de la versión anterior
   (`remote0.bin` … `remote7.bin`) ya no se leen; "Borrar datos" los borra.
 
-  Al repetir, `services/ir_protocol` reconoce el protocolo por la primera
-  marca y el primer espacio (NEC, Samsung, Sony, Panasonic, RC5, RC6, Sharp,
-  RCA; si no, "Otro") y `ir_link::sendCode()` lo manda con su portadora (38 kHz
-  para "Otro") al ciclo de los códigos de TV. Hasta `MAX_DURATIONS` = 512
+  Al repetir, `services/ir_protocol` decodifica la primera trama con los
+  nombres y números de la app Infrarrojo de Flipper Zero (NEC, NECext, NEC42,
+  NEC42ext, Samsung32, RC6, RC5, RC5X, SIRC, SIRC15, SIRC20, Kaseikyo, RCA,
+  Pioneer y, además, Sharp; si ninguno valida la trama, "Otro") y
+  `ir_link::sendCode()` lo manda con la portadora de ese protocolo (38 kHz
+  para "Otro"; Kaseikyo 37 kHz y RCA 56 kHz en lugar de los 38 de Flipper,
+  VERIFICAR con TVs reales) al ciclo de los códigos de TV. Como en Flipper,
+  los datos llegan LSB primero (RC5 y RC6, MSB) y cada protocolo arma su
+  dirección y su comando igual (Samsung › Encender = Samsung32 A 0x07 C 0x02;
+  RC5X conserva el comando de 6 bits). El bit se decide por el periodo marca
+  + espacio, no por la marca, porque el TSOP la alarga; en RC5/RC6 se resta lo
+  que alargó la primera marca. El encabezado más parecido decide el protocolo
+  (Pioneer, 8500/4225, no sale como NEC) y un espacio que no es bit cierra la
+  trama (RCA repite tras ~8 ms). `ir remote <b>` agrega `A=0x… C=0x…`.
+  Hasta `MAX_DURATIONS` = 512
   tiempos por botón (un búfer de 1 KB para aprender y repetir).
   `cfg::remote::MARK_TRIM_US` resta lo que el TSOP alarga las marcas (0 en el
   DevKit; VERIFICAR en la PCB). Logs `[remote] aprender <b> <k>`,
@@ -1495,7 +1514,7 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   El análisis de la línea `TOKENS` (los seis números, el nombre de la página
   y los errores `badtokens`/`full`) está en `src/services/token_store.h`,
   sin Arduino: la PC lo compila y lo prueba en
-  `tools/test_token_store.py` (como `services/ir_protocol.h`), así que el
+  `tools/test_token_store.py` (como `services/ir_protocol`), así que el
   contrato se revisa sin badge.
 
   Para dejarlo corriendo sin una terminal abierta (Linux), un servicio de
