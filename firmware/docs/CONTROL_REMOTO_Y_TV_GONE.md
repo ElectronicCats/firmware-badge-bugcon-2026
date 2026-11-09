@@ -13,7 +13,8 @@ flechas eligen, **A** acepta y **B** regresa.
 
 > **El alcance es corto.** El LED del badge va a poca corriente (~6 mA, la
 > placa no tiene un transmisor de potencia), así que apunta **de cerca** y
-> directo al frente de la TV o del aparato. La distancia real con TVs todavía
+> directo a la TV o al aparato con la **punta de arriba del badge**: ahí están
+> el LED y el receptor infrarrojo (no salen por la cara de la pantalla). La distancia real con TVs todavía
 > se está midiendo; empieza a menos de 1 m y aléjate hasta donde funcione.
 
 ## Control remoto
@@ -37,14 +38,15 @@ OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
 ### Copiar un botón
 
 1. En la lista de marcas elige la de tu aparato con ↑/↓ y presiona **A**.
-   Ves sus 16 botones; los vacíos dicen `(vacío)` y los demás el protocolo.
+   Ves sus 16 botones; los vacíos dicen `Vacío` y los copiados `Guardado`.
 2. Elige el botón con ↑/↓ y presiona **A**. Si ya tiene un código, **mantén A
    presionado** (~1 s) para copiar uno nuevo encima.
 3. En la pantalla "Aprender \<botón\>", pon tu control **pegado al badge**
-   (a unos centímetros, apuntando al receptor) y presiona **una vez** ese
+   (a unos centímetros, apuntando a la punta de arriba del badge, donde está el
+   receptor) y presiona **una vez** ese
    botón del control. Tienes 15 s; **B** cancela.
-4. El badge dice "Aprendido \<botón\>: \<protocolo\>" (NEC, Samsung, Sony,
-   Panasonic, RC5, RC6, Sharp, RCA u "Otro") y los LEDs festejan.
+4. El badge dice "Aprendido: \<botón\>", el botón pasa a `Guardado` y los LEDs
+   festejan.
 
 Repite con los demás botones que quieras; cada uno es independiente.
 
@@ -59,7 +61,7 @@ el botón conserva el que tenía.
 ### Usarlo
 
 - Abre la marca, elige el botón con ↑/↓ y presiona **A**: lo envía
-  ("Enviado \<botón\>: …"). Para subir el volumen varias veces, presiona A
+  ("Enviado: \<botón\>"). Para subir el volumen varias veces, presiona A
   varias veces. **B** regresa a la lista de marcas, que muestra cuántos
   botones tiene copiados cada una.
 - **No mantengas A presionado para repetir**: eso copia un código nuevo. Si
@@ -102,7 +104,7 @@ infrarrojo; espera un momento y presiona A otra vez.
    "Acepto" (no vuelve a salir).
 2. Con ←/→ elige la región: **América** (10 códigos, la de fábrica),
    **Europa** (9) o **Todas** (11). Se queda guardada.
-3. Apunta de cerca a la TV y presiona **A**. El badge manda un código tras
+3. Apunta de cerca a la TV con la punta de arriba del badge y presiona **A**. El badge manda un código tras
    otro (~4 s con América); la pantalla dice cuál va y los LEDs llenan una
    barra. No muevas el badge hasta que diga **Listo**. **B** cancela.
 4. ¿Sigue prendida? Acércate y presiona A para repetir.
