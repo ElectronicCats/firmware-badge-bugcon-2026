@@ -1352,7 +1352,10 @@ Capas, de abajo arriba:
   ("Álbum lleno" o "No se guardó" si no se pegó).
   Desde el gafete, A+B inicia la búsqueda. Si falla, la pantalla dice qué
   hacer: "No se encontró otro badge / Pídele que presione A+B" o "Se perdió
-  la conexión / Acércalos y reintenta", con A = "Reintentar".
+  la conexión / Junta más las puntas", con A = "Reintentar". "Buscando…"
+  dice "Junta las puntas de arriba": el LED IR y el receptor están al centro
+  del borde superior (puntas juntas: 100 % a 10 cm, 95 % a 20 cm; caras
+  frente a frente solo a menos de ~5 cm).
 
 La guía para quien usa el badge (copiar botones, TV-Gone, alcance y pilas)
 está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
