@@ -61,6 +61,7 @@ bool on = false;
 uint32_t mhz = cfg::sdr::FREQ_MIN_MHZ;
 bool manualGain = false;
 uint32_t gainIndex = 0;
+Burst last = {};
 
 bool rateBits(uint32_t rate, uint32_t &bits) {
   switch (rate) {
@@ -132,6 +133,7 @@ void end() {
   if (!on) {
     return;
   }
+  last = {};
   phy_force_rx_gain(0, 0);
   esp_wifi_set_promiscuous(false);
   esp_wifi_stop();
@@ -210,6 +212,7 @@ bool capture(uint32_t n, uint32_t rate, const uint32_t **words,
   if (!on || n == 0 || n > cfg::sdr::MAX_SAMPLES || !rateBits(rate, bits)) {
     return false;
   }
+  last = {}; // La ventana se sobrescribe desde aquí
   window[n - 1] = CANARY; // Si sobrevive, el motor no llenó la ráfaga
   frontEnd();
 
@@ -236,8 +239,14 @@ bool capture(uint32_t n, uint32_t rate, const uint32_t **words,
   if (elapsedUs != nullptr) {
     *elapsedUs = us;
   }
-  return done && window[n - 1] != CANARY;
+  const bool ok = done && window[n - 1] != CANARY;
+  if (ok) {
+    last = {n, mhz, rate};
+  }
+  return ok;
 }
+
+Burst lastBurst() { return last; }
 
 } // namespace sdr_rx
 

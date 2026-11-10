@@ -46,5 +46,14 @@ uint32_t transmit(uint32_t n);
 bool capture(uint32_t n, uint32_t rate, const uint32_t **words,
              uint32_t *elapsedUs);
 
+/**
+ * La última ráfaga que sigue íntegra en la ventana: n = 0 si no hay (receptor
+ * apagado o la última captura falló). rate es el código de capture().
+ */
+struct Burst {
+  uint32_t n, mhz, rate;
+};
+Burst lastBurst();
+
 } // namespace sdr_rx
 
