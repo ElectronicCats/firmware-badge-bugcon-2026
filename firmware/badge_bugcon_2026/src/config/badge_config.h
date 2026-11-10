@@ -181,6 +181,11 @@ namespace ir {
 // canal, así que 36/38/40/56 kHz salen con < 0.1 % de error.
 constexpr uint32_t CARRIER_HZ = 36000; // Igual que el TSOP34436
 constexpr float CARRIER_DUTY = 0.33f; // Fracción del ciclo con el LED encendido
+// Rango que acepta ir_transmitter::setCarrier() (el de Flipper:
+// INFRARED_MIN/MAX_FREQUENCY); 0 = sin portadora, solo para el puente del
+// DevKit.
+constexpr uint32_t CARRIER_MIN_HZ = 10000;
+constexpr uint32_t CARRIER_MAX_HZ = 1000000;
 // Códigos de TV: el receptor filtra la fundamental de la portadora,
 // que con la corriente fija por R12 (~6 mA) crece con sin(π·ciclo) y es
 // máxima en 50 % (+15 % de amplitud contra 33 %), igual en todo protocolo. El

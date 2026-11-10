@@ -29,7 +29,8 @@ bool init();
  * Frecuencia de la portadora en Hz; 0 = sin portadora (envolvente, solo para
  * el puente del DevKit). `duty` = fracción del ciclo con el LED encendido
  * (cfg::ir::CARRIER_DUTY o TV_CARRIER_DUTY). No cambia una transmisión en
- * curso.
+ * curso. false (sin cambiar nada) si hay una transmisión en curso, `hz` no
+ * es 0 ni está en cfg::ir::CARRIER_MIN_HZ…MAX_HZ o `duty` no está en (0, 1].
  */
 bool setCarrier(uint32_t hz, float duty);
 uint32_t carrier();
