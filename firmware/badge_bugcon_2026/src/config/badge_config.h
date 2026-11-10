@@ -389,6 +389,23 @@ constexpr uint32_t COUNTDOWN_STEP_MS = 10000;
 } // namespace wifi
 
 // ---------------------------------------------------------------------------
+// Indicador de pilas (services/battery): estimación por software
+// ---------------------------------------------------------------------------
+namespace battery {
+// 3 × AAA alcalinas hasta ~3.1 V (~1.03 V por celda). VERIFICAR con una
+// descarga real.
+constexpr uint32_t CAPACITY_UAH = 750000;
+// Corriente media de cada power::State (ACTIVO, REPOSO, SUEÑO, USB), del
+// presupuesto de energía. VERIFICAR con el perfilador: es la perilla que
+// ajusta el indicador a la medición. USB = 0: lo alimenta el host.
+constexpr uint32_t STATE_UA[] = {30000, 5000, 4500, 0};
+// Se guarda cada que se consumen ~0.2 % de las pilas (~500 escrituras por
+// juego de pilas).
+constexpr uint32_t SAVE_STEP_UAH = 1500;
+constexpr uint32_t POLL_PERIOD_MS = 60000;
+} // namespace battery
+
+// ---------------------------------------------------------------------------
 // Energía: estados ACTIVO/REPOSO/SUEÑO/USB (services/power)
 // ---------------------------------------------------------------------------
 namespace power {

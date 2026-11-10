@@ -104,6 +104,7 @@
 #include "src/services/champion.h"
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
+#include "src/services/battery.h"
 #include "src/services/power.h"
 #include "src/services/secrets.h"
 #include "src/services/specials.h"
@@ -151,6 +152,9 @@ const Module MODULES[] = {
     // Estados de energía: se suscribe a la entrada; tras un deep sleep,
     // destello en los LEDs.
     {"power", power::init},
+    // Indicador de pilas: lee lo consumido; después de power (tiempos) y de
+    // storage. La barra de estado lo dibuja app_manager.
+    {"battery", battery::init},
 };
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
@@ -242,6 +246,7 @@ void setup() {
   scheduler::add("usb", usb_protocol::update, cfg::usb::POLL_PERIOD_MS);
   scheduler::add("wifi", wifi_config::update, cfg::wifi::POLL_PERIOD_MS);
   scheduler::add("power", power::update, cfg::power::POLL_PERIOD_MS);
+  scheduler::add("battery", battery::update, cfg::battery::POLL_PERIOD_MS);
   scheduler::add("bringup", bringup::update, cfg::bringup::POLL_PERIOD_MS);
   scheduler::add("qa", qa::update, cfg::qa::POLL_PERIOD_MS);
   scheduler::add("secrets", secrets::update, cfg::secrets::POLL_PERIOD_MS);
