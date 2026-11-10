@@ -204,7 +204,13 @@ constexpr const char *HELP =
     "  ir remote [b [k]] marcas del control remoto / botones de la\r\n"
     "                    marca b / tiempos del botón k\r\n"
     "  ir replay <b> <k> envía el botón k de la marca b (un toque de A)\r\n"
-    "  ir put <b> <k> <ver> <bytes> escribe un botón dañado (versión y bytes de "
+    "  ir press <b> <k>  mantiene el botón k de la marca b (repite) hasta "
+    "'ir release'\r\n"
+    "  ir release        suelta el botón de 'ir press'\r\n"
+    "  ir export <b>     la marca b en formato .ir de Flipper Zero\r\n"
+    "  ir import ...     lo usa tools/ir_import.py para cargar un .ir\r\n"
+    "  ir put <b> <k> <ver> <bytes> escribe un botón dañado (versión y bytes "
+    "de "
     "relleno, sin validar)\r\n"
     "  ir brand add <nombre> | ir brand rm <b>  agrega/borra una marca "
     "propia\r\n"
@@ -1582,6 +1588,48 @@ void printIrStatus() {
                 ir_session::stateName(eco.state()), eco.playIndex());
 }
 
+// Un campo de 4 bytes de un `.ir` de Flipper: el valor, byte menos
+// significativo primero.
+void printFlipperBytes(const char *field, uint32_t v) {
+  Serial.printf("%s: %02lX %02lX %02lX %02lX\r\n", field,
+                static_cast<unsigned long>(v & 0xFF),
+                static_cast<unsigned long>((v >> 8) & 0xFF),
+                static_cast<unsigned long>((v >> 16) & 0xFF),
+                static_cast<unsigned long>(v >> 24));
+}
+
+// `ir export <b>`: la marca b como un archivo `.ir` de Flipper Zero. Un botón
+// reconocido sale parsed; "Otro" y Sharp (que Flipper no conoce) en crudo con
+// la portadora de su variante. Los vacíos y los dañados no salen.
+void printIrExport(uint8_t brand) {
+  static_assert(ir_frame::MAX_DURATIONS >= cfg::remote::MAX_DURATIONS, "");
+  uint16_t *d = irExpectedDurations;
+  Serial.printf("EXPORT %u %s\r\nFiletype: IR signals file\r\nVersion: 1\r\n",
+                brand, ir_remote::brandName(brand));
+  for (uint8_t k = 0; k < ir_remote::BUTTONS; ++k) {
+    bool parsed = false;
+    const size_t n = ir_remote::load(brand, k, d, false, &parsed);
+    if (n == 0) {
+      continue;
+    }
+    const ir_protocol::Message m = ir_protocol::decode(d, n);
+    Serial.printf("#\r\nname: %s\r\n", ir_remote::flipperName(k));
+    if (parsed && strcmp(m.variant->name, "Sharp") != 0) {
+      Serial.printf("type: parsed\r\nprotocol: %s\r\n", m.variant->name);
+      printFlipperBytes("address", m.address);
+      printFlipperBytes("command", m.command);
+    } else {
+      Serial.printf("type: raw\r\nfrequency: %lu\r\nduty_cycle: 0.330000\r\n"
+                    "data:",
+                    static_cast<unsigned long>(m.variant->carrierHz));
+      for (size_t i = 0; i < n; ++i) {
+        Serial.printf(" %u", d[i]);
+      }
+      Serial.print("\r\n");
+    }
+  }
+}
+
 void runIr(const char *mode, size_t argc, const long *numbers) {
   bool ok = true;
   if (argc == 1) {
@@ -1671,6 +1719,17 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
       }
     }
   } else if (strcmp(mode, "put") == 0 && argc == 6) {
+  } else if (strcmp(mode, "press") == 0 && argc == 4) {
+    ok = numbers[2] >= 0 && numbers[2] < 256 && numbers[3] >= 0 &&
+         numbers[3] < 256 && remote::send(numbers[2], numbers[3], true);
+  } else if (strcmp(mode, "release") == 0 && argc == 2) {
+    ir_link::stopHeld();
+  } else if (strcmp(mode, "export") == 0 && argc == 3) {
+    ok = numbers[2] >= 0 && numbers[2] < ir_remote::BRANDS &&
+         ir_remote::brandName(numbers[2]) != nullptr;
+    if (ok) {
+      printIrExport(numbers[2]);
+    }
     // ir put <b> <k> <versión> <bytes>: un botón con esa versión y `bytes`
     // bytes de relleno (0x11), sin validar: para probar los "(dañado)".
     uint8_t filler[64];
@@ -1699,7 +1758,8 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
     Serial.println(
         "ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
         "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i] | "
-        "remote [b [k]] | replay <b> <k> | put <b> <k> <ver> <bytes> | "
+        "remote [b [k]] | replay <b> <k> | press <b> <k> | release | "
+        "export <b> | import ... | put <b> <k> <ver> <bytes> | "
         "brand add <nombre> | brand rm <b>]");
     return;
   }
@@ -3361,6 +3421,85 @@ void runSdr(size_t argc, char **argv) {
   }
 }
 
+// `ir import`, para tools/ir_import.py (una línea mide a lo más MAX_LINE: un
+// crudo llega por partes):
+//   parsed <b> <k> <protocolo> <dirección> <comando>
+//   raw <b> <k> <hz>  ·  data <t> …  ·  end
+// De la portadora de un crudo solo se revisa el rango: sale a 38 kHz, como una
+// señal sin protocolo en Flipper (uno reconocido, con la de su variante).
+void runIrImport(char *args) {
+  static uint8_t brand = 0;
+  static uint8_t button = 0;
+  static size_t count = 0;
+  static bool receiving = false;
+  char *rest = nullptr;
+  auto next = [&] { return strtok_r(nullptr, " ", &rest); };
+  const char *verb = strtok_r(args, " ", &rest);
+  long v[4] = {};
+  auto number = [&](int i) {
+    const char *t = next();
+    return t != nullptr && parseNumber(t, v[i]);
+  };
+  // <b> <k> de una marca y un botón que existen en v[0], v[1].
+  auto target = [&] {
+    return number(0) && number(1) && v[0] >= 0 && v[0] < ir_remote::BRANDS &&
+           ir_remote::brandName(v[0]) != nullptr && v[1] >= 0 &&
+           v[1] < ir_remote::BUTTONS;
+  };
+  const char *usage = "ERR uso: ir import parsed|raw|data|end ...";
+  if (verb == nullptr) {
+    Serial.println(usage);
+  } else if (strcmp(verb, "parsed") == 0) {
+    const char *name = target() ? next() : nullptr;
+    const ir_protocol::Variant *variant =
+        name != nullptr ? ir_protocol::byName(name) : nullptr;
+    if (name == nullptr || !number(2) || !number(3)) {
+      Serial.println(usage);
+    } else if (variant == nullptr || variant == &ir_protocol::UNKNOWN) {
+      Serial.println("ERR protocol");
+    } else {
+      const ir_protocol::Message m = {variant, static_cast<uint32_t>(v[2]),
+                                      static_cast<uint32_t>(v[3]), false};
+      Serial.println(v[2] >= 0 && v[3] >= 0 &&
+                             ir_remote::saveParsed(v[0], v[1], m)
+                         ? "OK"
+                         : "ERR valor, sin lugar o no se pudo guardar");
+    }
+  } else if (strcmp(verb, "raw") == 0) {
+    if (!target() || !number(2)) {
+      Serial.println(usage);
+    } else if (v[2] < static_cast<long>(cfg::ir::CARRIER_MIN_HZ) ||
+               v[2] > static_cast<long>(cfg::ir::CARRIER_MAX_HZ)) {
+      Serial.println("ERR carrier");
+    } else {
+      brand = v[0];
+      button = v[1];
+      count = 0;
+      receiving = true;
+      Serial.println("OK");
+    }
+  } else if (strcmp(verb, "data") == 0 && receiving) {
+    bool ok = true;
+    for (const char *t = next(); ok && t != nullptr; t = next()) {
+      long us = 0;
+      ok = parseNumber(t, us) && us > 0 && us <= 65535 &&
+           count < cfg::remote::MAX_DURATIONS;
+      if (ok) {
+        irExpectedDurations[count++] = us;
+      }
+    }
+    receiving = ok;
+    Serial.println(ok ? "OK" : "ERR tiempo o largo");
+  } else if (strcmp(verb, "end") == 0 && receiving) {
+    receiving = false;
+    Serial.println(ir_remote::save(brand, button, irExpectedDurations, count)
+                       ? "OK"
+                       : "ERR largo, sin lugar o no se pudo guardar");
+  } else {
+    Serial.println(usage);
+  }
+}
+
 // ir brand add <nombre> | ir brand rm <b>: marcas propias del control remoto.
 void runIrBrand(size_t argc, char **argv, const char *name) {
   long b = -1;
@@ -3383,7 +3522,8 @@ void handleLine(char *line) {
   // `card nick`, `qr` e `ir brand add` admiten espacios: el texto se toma antes
   // de cortar la línea.
   char text[cfg::usb::MAX_LINE] = "";
-  for (const char *prefix : {"card nick ", "qr ", "ir brand add "}) {
+  for (const char *prefix :
+       {"card nick ", "qr ", "ir brand add ", "ir import "}) {
     if (strncmp(line, prefix, strlen(prefix)) == 0) {
       strlcpy(text, line + strlen(prefix), sizeof(text));
     }
@@ -3431,6 +3571,10 @@ void handleLine(char *line) {
 
   // Todos los argumentos son números salvo el modo de `pwr`, `fs`, `fx`, `ui`,
   // `card`, `album`, `chal`, `ir` y `acc`, el botón de `key`, `led off`, el
+  if (strcmp(cmd, "ir") == 0 && argc > 1 && strcmp(argv[1], "import") == 0) {
+    runIrImport(text);
+    return;
+  }
   // texto de `card nick` y `qr`, `id` (lee sus argumentos: claves y nonces de
   // 32 bits), `wifi` y el down|up de `key`.
   long numbers[MAX_ARGS] = {};
