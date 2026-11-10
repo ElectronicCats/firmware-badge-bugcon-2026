@@ -47,6 +47,7 @@
 #include "../services/ir_remote.h"
 #include "../services/battery.h"
 #include "../services/power.h"
+#include "../services/sdr/sdr_rx.h"
 #include "../services/secrets.h"
 #include "../services/specials.h"
 #include "../services/storage.h"
@@ -290,6 +291,14 @@ constexpr const char *HELP =
     "                    POST /card + 48 B en hex); responde 'HTTP <hex>'\r\n"
     "  wifi dns <nombre> [tipo]  consulta al DNS del portal cautivo (tipo 1\r\n"
     "                    = A, 28 = AAAA); responde 'DNS <hex>'\r\n"
+#if BADGE_SDR
+    "  sdr               receptor SDR: encendido, MHz y heap\r\n"
+    "  sdr on|off        Wi-Fi en promiscuo (solo con USB, sin el AP)\r\n"
+    "  sdr freq <MHz>    centro de canal 2412..2472\r\n"
+    "  sdr gain auto|<i> AGC o índice fijo 0..79\r\n"
+    "  sdr cap [n] [r]   ráfaga de n muestras (4096) a r = 80|40|16 MS/s\r\n"
+    "  sdr raw [k]       primeras k muestras de la ráfaga: 'I Q ganancia'\r\n"
+#endif
     "  pwr               estado de energía, holds, ms sin entrada,\r\n"
     "                    ms en cada estado y light sleeps\r\n"
     "  pwr usb <0|1>     1 = light sleep aun con el cable USB (pruebas;\r\n"
@@ -3208,6 +3217,89 @@ bool parseNumber(const char *text, long &value) {
   return end != text && *end == '\0';
 }
 
+#if BADGE_SDR
+// --- sdr ---------------------------------------------------------------------
+uint32_t sdrSamples = 0; // De la última ráfaga correcta, para `sdr raw`
+
+int signed10(uint32_t v) { return (v & 0x200) ? static_cast<int>(v) - 1024 : v; }
+
+// sdr cap [n] [80|40|16]: una ráfaga y su resumen (DC, RMS sin DC, pico,
+// rango del índice de ganancia de la AGC).
+void runSdrCapture(long n, long msps) {
+  const uint32_t rate = msps == 80 ? 0 : msps == 40 ? 1 : msps == 16 ? 6 : 99;
+  const uint32_t *iq = nullptr;
+  uint32_t us = 0;
+  if (!sdr_rx::capture(n, rate, &iq, &us)) {
+    sdrSamples = 0;
+    Serial.printf("ERR ráfaga (n=%ld, %ld MS/s, %lu us, sdr on?)\r\n", n, msps,
+                  static_cast<unsigned long>(us));
+    return;
+  }
+  sdrSamples = n;
+  double si = 0, sq = 0, p = 0;
+  int peak = 0, gmin = 255, gmax = 0;
+  for (long k = 0; k < n; ++k) {
+    const int i = signed10(iq[k] & 0x3ff), q = signed10((iq[k] >> 10) & 0x3ff);
+    const int g = (iq[k] >> 20) & 0xff;
+    si += i;
+    sq += q;
+    p += i * i + q * q;
+    peak = max(peak, max(abs(i), abs(q)));
+    gmin = min(gmin, g);
+    gmax = max(gmax, g);
+  }
+  const double mi = si / n, mq = sq / n;
+  const double ac = p / n - mi * mi - mq * mq;
+  const double rms = ac > 0 ? sqrt(ac) : 0;
+  Serial.printf("CAP mhz=%lu n=%ld msps=%ld us=%lu dc=%.1f,%.1f rms=%.2f "
+                "dbfs=%.1f peak=%d gain=%d..%d\r\n",
+                static_cast<unsigned long>(sdr_rx::frequency()), n, msps,
+                static_cast<unsigned long>(us), mi, mq, rms,
+                rms > 0 ? 20 * log10(rms / 512) : -99.0, peak, gmin, gmax);
+}
+
+void runSdr(size_t argc, char **argv) {
+  const char *mode = argc > 1 ? argv[1] : "";
+  long a = -1, b = -1;
+  const bool numA = argc > 2 && parseNumber(argv[2], a);
+  const bool numB = argc > 3 && parseNumber(argv[3], b);
+  if (argc == 1) {
+    Serial.printf("SDR on=%d mhz=%lu heap=%lu largest=%lu min=%lu\r\n",
+                  sdr_rx::active(),
+                  static_cast<unsigned long>(sdr_rx::frequency()),
+                  static_cast<unsigned long>(ESP.getFreeHeap()),
+                  static_cast<unsigned long>(ESP.getMaxAllocHeap()),
+                  static_cast<unsigned long>(ESP.getMinFreeHeap()));
+  } else if (strcmp(mode, "on") == 0 && argc == 2) {
+    Serial.println(sdr_rx::begin() ? "OK" : "ERR sin USB, AP encendido o Wi-Fi");
+  } else if (strcmp(mode, "off") == 0 && argc == 2) {
+    sdr_rx::end();
+    Serial.println("OK");
+  } else if (strcmp(mode, "freq") == 0 && argc == 3 && numA) {
+    Serial.println(sdr_rx::tune(a) ? "OK" : "ERR centro de canal 2412..2472");
+  } else if (strcmp(mode, "gain") == 0 && argc == 3 &&
+             (strcmp(argv[2], "auto") == 0 || numA)) {
+    Serial.println(sdr_rx::setGain(numA, numA ? a : 0) ? "OK" : "ERR 0..79");
+  } else if (strcmp(mode, "cap") == 0 && argc <= 4 && (argc < 3 || numA) &&
+             (argc < 4 || numB)) {
+    runSdrCapture(argc > 2 ? a : 4096, argc > 3 ? b : 80);
+  } else if (strcmp(mode, "raw") == 0 && argc <= 3 && (argc < 3 || numA)) {
+    // Primeras k muestras de la última ráfaga como "I Q ganancia"
+    const uint32_t *iq = reinterpret_cast<const uint32_t *>(cfg::sdr::WINDOW_START);
+    const uint32_t k = argc > 2 && a > 0 && a < (long)sdrSamples ? a : sdrSamples;
+    for (uint32_t i = 0; i < k; ++i) {
+      Serial.printf("%d %d %lu\r\n", signed10(iq[i] & 0x3ff),
+                    signed10((iq[i] >> 10) & 0x3ff),
+                    static_cast<unsigned long>((iq[i] >> 20) & 0xff));
+    }
+    Serial.println("OK");
+  } else {
+    Serial.println("ERR uso: sdr [on | off | freq <MHz> | gain auto|<0..79> | "
+                   "cap [n] [80|40|16] | raw [k]]");
+  }
+}
+#endif
+
 // ir brand add <nombre> | ir brand rm <b>: marcas propias del control remoto.
 void runIrBrand(size_t argc, char **argv, const char *name) {
   long b = -1;
@@ -3288,6 +3380,9 @@ void handleLine(char *line) {
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
       strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0 ||
       strcmp(cmd, "wifi") == 0 || keyEdge ||
+#if BADGE_SDR
+      strcmp(cmd, "sdr") == 0 ||
+#endif
       (strcmp(cmd, "chal") == 0 && argc > 1 && strcmp(argv[1], "add") == 0) ||
       (strcmp(cmd, "fs") == 0 && argc > 1 && strcmp(argv[1], "rm") == 0);
   const size_t firstNumber =
@@ -3434,6 +3529,10 @@ void handleLine(char *line) {
     runId(argc, argv);
   } else if (strcmp(cmd, "wifi") == 0) {
     runWifi(argc, argv);
+#if BADGE_SDR
+  } else if (strcmp(cmd, "sdr") == 0) {
+    runSdr(argc, argv);
+#endif
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else if (strcasecmp(cmd, "golazo") == 0) {
