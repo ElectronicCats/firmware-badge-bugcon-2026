@@ -694,6 +694,9 @@ constexpr uint32_t POLL_PERIOD_MS = 10; // Respuestas del badge dorado
 // IR: PINGs al badge dorado, que los devuelve. PASS con IR_ECHOES ecos en a
 // lo más IR_TRIES envíos (uno perdido no tira el badge).
 constexpr uint8_t IR_ECHOES = 3;
+// A+B al encender: se sostienen tanto tiempo para entrar (una presión
+// accidental al encender no abre la QA). `QA` por USB no lo necesita.
+constexpr uint32_t BOOT_HOLD_MS = 2000;
 constexpr uint8_t IR_TRIES = 6;
 constexpr uint32_t IR_REPLY_MS = 1500; // Espera por eco (2 tramas cortas)
 } // namespace qa

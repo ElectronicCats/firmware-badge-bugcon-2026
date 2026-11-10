@@ -377,6 +377,10 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     body = theme::drawSoftkeys(fb, body, "Sí", "No");
   }
   int16_t y = body.y + 2;
+  if (step != DONE) { // Primera línea: cómo salir de una QA abierta por error
+    theme::drawCentered(fb, body, y, "Salir: apaga y enciende");
+    y += font.lineHeight;
+  }
   for (uint8_t i = 0; i < DONE; ++i) {
     fb.drawText(body.x + 4, y, LABELS[i], font, Color::Black);
     const char *state = i == step               ? ">>"
@@ -487,8 +491,15 @@ void update() {
 }
 
 bool bootCombo() {
-  return digitalRead(cfg::pins::BTN_A) == LOW &&
-         digitalRead(cfg::pins::BTN_B) == LOW;
+  const uint32_t start = millis();
+  while (digitalRead(cfg::pins::BTN_A) == LOW &&
+         digitalRead(cfg::pins::BTN_B) == LOW) {
+    if (millis() - start >= cfg::qa::BOOT_HOLD_MS) {
+      return true;
+    }
+    delay(10);
+  }
+  return false;
 }
 
 } // namespace qa

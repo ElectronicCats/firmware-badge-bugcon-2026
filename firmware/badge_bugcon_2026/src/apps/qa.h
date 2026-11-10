@@ -38,7 +38,10 @@ bool init();
 /** Respuestas del badge dorado y hold de energía. Registrar en el scheduler. */
 void update();
 
-/** A y B presionados ahora (llamar en setup(), tras buttons::init()). */
+/**
+ * A y B sostenidos cfg::qa::BOOT_HOLD_MS desde ahora (llamar en setup(), tras
+ * buttons::init()); espera ese tiempo solo si ambos están presionados.
+ */
 bool bootCombo();
 
 } // namespace qa
