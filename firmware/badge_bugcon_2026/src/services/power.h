@@ -78,6 +78,14 @@ void release(Hold who);
 /** Bits por Hold de quienes mantienen ACTIVO (0 = nadie). */
 uint8_t holds();
 
+/**
+ * true si hay USB (como State::Usb: puerto abierto o bus vivo, salvo
+ * `pwr usb 1`). Espera hasta waitMs al primer SOF: recién encendido o tras un
+ * deep sleep el host tarda en enumerar. Para decidir en setup(), antes de que
+ * corra update().
+ */
+bool usbPresent(uint32_t waitMs);
+
 /** ms desde la última entrada; no corre con un hold ni con USB. */
 uint32_t idleMs();
 

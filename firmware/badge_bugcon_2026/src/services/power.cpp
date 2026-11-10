@@ -279,6 +279,17 @@ void release(Hold who) {
 
 uint8_t holds() { return holdMask; }
 
+bool usbPresent(uint32_t waitMs) {
+  const uint32_t start = millis();
+  while (decide(millis()) != State::Usb) {
+    if (millis() - start >= waitMs) {
+      return false;
+    }
+    delay(10);
+  }
+  return true;
+}
+
 uint32_t idleMs() { return millis() - lastInputAt; }
 
 uint32_t timeInMs(State state) {

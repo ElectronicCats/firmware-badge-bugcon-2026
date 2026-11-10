@@ -420,6 +420,9 @@ constexpr uint32_t POLL_PERIOD_MS = 100;
 // USB: sin SOF del host este lapso = cable fuera (o cargador sin
 // datos). Cubre los parpadeos de Serial.isPlugged() con el enlace sano.
 constexpr uint32_t USB_UNPLUG_MS = 500;
+// Arranque por brownout: espera al primer SOF antes del aviso de pilas
+// (enumerar tras conectar el cable). Sin USB, cuesta este tiempo despierto.
+constexpr uint32_t USB_BOOT_WAIT_MS = 1500;
 // Light sleep en REPOSO: tope de cada sueño. Al vencer, el loop da una
 // vuelta (regreso al gafete, REPOSO → SUEÑO, fin del puerto IR) y vuelve a
 // dormir. Cada vuelta cuesta ~1–2 ms despierto.
