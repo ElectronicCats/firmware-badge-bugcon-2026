@@ -39,6 +39,7 @@ constexpr const char *TAG = "usb";
 
 LineHandler console = nullptr;
 bool connected = false;
+bool claimed = false;  // Otro servicio lee el puerto (claim)
 uint32_t connectedAt = 0;
 
 // Payload binario en camino (UPLD, CARD, AVTR) y la imagen de READ/SHOW.
@@ -580,6 +581,19 @@ void setConsole(LineHandler handler) { console = handler; }
 
 bool hostConnected() { return connected; }
 
+void claim(bool owned) {
+  claimed = owned;
+  // Lo que quedó a medias de la sesión anterior no es un comando.
+  length = 0;
+  overflow = false;
+  escape = 0;
+  skipLf = false;
+  receiving = nullptr;
+  if (!owned) {
+    connectedAt = millis(); // La ventana de guarda descarta lo pendiente
+  }
+}
+
 uint8_t tokenPages() { return tokenCount; }
 
 const Tokens &tokens(uint8_t page) { return tokenData[page]; }
@@ -602,6 +616,9 @@ void update() {
     overflow = false;
     escape = 0;
     skipLf = false;
+  }
+  if (claimed) {
+    return;
   }
   if (millis() - connectedAt < cfg::usb::HOST_CONNECT_GUARD_MS) {
     while (Serial.available() > 0) {

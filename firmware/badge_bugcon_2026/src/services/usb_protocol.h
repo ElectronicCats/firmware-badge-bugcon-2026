@@ -158,6 +158,13 @@ using Tokens = token_store::Page;
 uint8_t tokenPages();
 const Tokens &tokens(uint8_t page);
 
+/**
+ * Cede el puerto a otro servicio (la sesión del visor SDR, sdr_host): mientras
+ * `owned` update() no lee ni responde nada. Al devolverlo se descarta lo que
+ * quedó a medias y lo pendiente del puerto.
+ */
+void claim(bool owned);
+
 /** Lee el puerto serie y atiende un comando por vuelta. Registrar en el
  * scheduler. */
 void update();
