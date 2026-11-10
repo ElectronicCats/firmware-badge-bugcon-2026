@@ -102,6 +102,13 @@ regresa.
   sus botones. Mantener **A** sobre una marca tuya en la lista también lleva
   a esa pregunta. Las 12 marcas que ya vienen no se renombran ni se borran.
 
+### Un botón `(dañado)`
+
+Si el archivo de un botón se cortó o es de otra versión, la lista lo marca
+`(dañado)` en lugar de `Guardado` y la app sigue funcionando. **A** dice
+"Código dañado · Apréndelo de nuevo" y no envía nada; con **→** eliges
+**Aprender de nuevo** (o **Borrar botón**) y el botón queda como nuevo.
+
 ### Si el aparato no responde
 
 - Acércate y apunta directo. Lo más común es la distancia.
@@ -169,5 +176,6 @@ la consola USB: `ir remote` lista las marcas, `ir remote <b>` los botones de
 la marca `b` con el protocolo, la dirección y el comando que leería un
 Flipper Zero (`A=0x… C=0x…`), `ir remote <b> <k>` los tiempos que envía
 un botón, `irrx` muestra lo mismo (`CODE …`) para cada control que llega,
-`ir replay <b> <k>` lo envía sin tocar el badge e `ir brand add <nombre>` /
+`ir replay <b> <k>` lo envía sin tocar el badge, `ir put <b> <k> <versión>
+<bytes>` escribe un botón dañado para probar el aviso e `ir brand add <nombre>` /
 `ir brand rm <b>` agregan o borran una marca propia.
