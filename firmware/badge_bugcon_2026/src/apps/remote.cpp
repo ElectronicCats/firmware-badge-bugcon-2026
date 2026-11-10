@@ -76,6 +76,8 @@ uint8_t rows[BRANDS + 1]; // Marcas existentes y, si cabe otra, ADD_ROW
 uint8_t rowCount = 0;
 uint16_t masks[BRANDS] = {};         // Botones aprendidos por marca
 const char *protocols[BUTTONS] = {}; // De la marca abierta; nullptr = vacío
+// Botones de la marca abierta con archivo que ir_remote::load() no acepta.
+uint16_t damagedMask = 0;
 uint8_t brandRow = 0;
 uint8_t brand = 0; // La marca abierta
 uint8_t button = 0;
@@ -140,10 +142,13 @@ void openBrand(uint8_t b) {
   brand = b;
   button = 0;
   buttonTop = 0;
+  damagedMask = 0;
   for (uint8_t i = 0; i < BUTTONS; ++i) {
-    const size_t n = (masks[b] >> i) & 1 ? ir_remote::load(b, i, durations) : 0;
+    const bool file = (masks[b] >> i) & 1;
+    const size_t n = file ? ir_remote::load(b, i, durations) : 0;
     protocols[i] =
         n > 0 ? ir_protocol::decode(durations, n).variant->name : nullptr;
+    damagedMask |= (file && n == 0) << i;
   }
   screen = Screen::Buttons;
   message[0] = '\0';
@@ -265,6 +270,7 @@ void saveCode() {
     return; // Sigue en Result: A lo intenta otra vez
   }
   masks[brand] |= 1u << button;
+  damagedMask &= ~(1u << button);
   protocols[button] = code.variant->name;
   LOG_I(TAG, "guardado %u %u %s", brand, button, protocols[button]);
   stopLearning("", led_fx::Effect::Goal);
@@ -447,6 +453,8 @@ void pressButton() {
   }
 }
 
+bool damaged() { return (damagedMask >> button) & 1; }
+
 bool onButtonsEvent(const Event &event) {
   if (move(event, BUTTONS, button)) {
   } else if (isPress(event, Id::B)) {
@@ -455,18 +463,26 @@ bool onButtonsEvent(const Event &event) {
     message[0] = '\0';
     app_manager::invalidate();
   } else if (isPress(event, Id::Right)) {
-    if (protocols[button] != nullptr && !ir_link::heldActive()) {
+    if ((protocols[button] != nullptr || damaged()) &&
+        !ir_link::heldActive()) {
       openOptions(false);
     }
   } else if (isPress(event, Id::A)) {
     aDown = true;
     if (protocols[button] != nullptr) {
       pressButton();
+    } else if (damaged()) {
+      LOG_W(TAG, "código dañado %u %u", brand, button);
+      strlcpy(message, "Código dañado\nApréndelo de nuevo", sizeof(message));
+      led_fx::play(led_fx::Effect::Error);
+      app_manager::invalidate();
     }
   } else if (is(event, EventType::ButtonReleased, Id::A) && aDown) {
     aDown = false;
     if (protocols[button] == nullptr) {
-      startLearning();
+      if (!damaged()) {
+        startLearning(); // Un dañado solo se aprende desde las Opciones
+      }
     } else {
       ir_link::stopHeld();
     }
@@ -513,6 +529,7 @@ void eraseButton() {
     return;
   }
   masks[brand] &= ~(1u << button);
+  damagedMask &= ~(1u << button);
   protocols[button] = nullptr;
   screen = Screen::Buttons;
   led_fx::play(led_fx::Effect::Tap);
@@ -606,7 +623,9 @@ const char *brandLabel(size_t i, char *right) {
 }
 
 const char *buttonLabel(size_t i, char *right) {
-  strcpy(right, protocols[i] ? "Guardado" : "Vacío");
+  strcpy(right, protocols[i] ? "Guardado"
+                 : (damagedMask >> i) & 1 ? "(dañado)"
+                                          : "Vacío");
   return ir_remote::buttonName(i);
 }
 
@@ -646,10 +665,12 @@ void drawOptions(gfx::Framebuffer &fb, const Area &area) {
 void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, ir_remote::brandName(brand));
   body = theme::drawSoftkeys(
-      fb, body, protocols[button] ? "Enviar" : "Aprender", "Atrás");
+      fb, body, protocols[button] || damaged() ? "Enviar" : "Aprender",
+      "Atrás");
   body =
-      theme::drawFooter(fb, body, message, protocols[button] ? "Opciones" : "",
-                        protocols[button]);
+      theme::drawFooter(fb, body, message,
+                        protocols[button] || damaged() ? "Opciones" : "",
+                        protocols[button] || damaged());
   theme::drawList(fb, body, BUTTONS, button, buttonTop, buttonLabel);
 }
 

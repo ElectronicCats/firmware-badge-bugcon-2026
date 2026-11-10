@@ -204,6 +204,8 @@ constexpr const char *HELP =
     "  ir remote [b [k]] marcas del control remoto / botones de la\r\n"
     "                    marca b / tiempos del botón k\r\n"
     "  ir replay <b> <k> envía el botón k de la marca b (un toque de A)\r\n"
+    "  ir put <b> <k> <ver> <bytes> escribe un botón dañado (versión y bytes de "
+    "relleno, sin validar)\r\n"
     "  ir brand add <nombre> | ir brand rm <b>  agrega/borra una marca "
     "propia\r\n"
     "  ir timing [lm ls m s0 s1] tiempos de símbolo en us; sin\r\n"
@@ -1668,6 +1670,16 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
         printDurations(d, n, n);
       }
     }
+  } else if (strcmp(mode, "put") == 0 && argc == 6) {
+    // ir put <b> <k> <versión> <bytes>: un botón con esa versión y `bytes`
+    // bytes de relleno (0x11), sin validar: para probar los "(dañado)".
+    uint8_t filler[64];
+    memset(filler, 0x11, sizeof(filler));
+    ok = numbers[2] >= 0 && numbers[2] < 256 && numbers[3] >= 0 &&
+         numbers[3] < 256 && numbers[4] >= 0 && numbers[4] < 65536 &&
+         numbers[5] >= 0 && numbers[5] <= sizeof(filler) &&
+         ir_remote::putRaw(numbers[2], numbers[3], numbers[4], filler,
+                           numbers[5]);
   } else if (strcmp(mode, "replay") == 0 && argc == 4) {
     ok = numbers[2] >= 0 && numbers[2] < 256 && numbers[3] >= 0 &&
          numbers[3] < 256 && remote::send(numbers[2], numbers[3]);
@@ -1687,7 +1699,8 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
     Serial.println(
         "ERR uso: ir [port <0|1> | send | cancel | loop <0|1> | "
         "echo | carrier <hz> | timing [lm ls m s0 s1] | tv [i] | "
-        "remote [b [k]] | replay <b> <k> | brand add <nombre> | brand rm <b>]");
+        "remote [b [k]] | replay <b> <k> | put <b> <k> <ver> <bytes> | "
+        "brand add <nombre> | brand rm <b>]");
     return;
   }
   Serial.println(ok ? "OK" : "ERR ocupado o valor no válido");

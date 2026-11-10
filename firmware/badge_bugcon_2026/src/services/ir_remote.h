@@ -76,11 +76,21 @@ bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n);
 /**
  * Tiempos para enviar el botón en `out` (cfg::remote::MAX_DURATIONS): los
  * crudos o, si se guardó reconocido, los de ir_protocol::encode() con ese
- * `toggle` (`*parsed` = true). 0 si está vacío o el archivo no es válido. La
- * portadora es la de ir_protocol::decode() de los tiempos.
+ * `toggle` (`*parsed` = true). 0 si está vacío o el archivo no es válido
+ * (otra versión o tamaño, protocolo desconocido, dirección o comando que no
+ * caben, un tiempo en 0): la app lo muestra "(dañado)" si learned() lo
+ * cuenta. La portadora es la de ir_protocol::decode() de los tiempos, siempre
+ * dentro de cfg::ir::CARRIER_MIN_HZ…MAX_HZ.
  */
 size_t load(uint8_t brand, uint8_t button, uint16_t *out, bool toggle = false,
             bool *parsed = nullptr);
+
+/**
+ * Escribe un botón con cualquier versión y contenido, sin validar nada: solo
+ * para probar cómo se comporta un archivo dañado (consola `ir remote put`).
+ */
+bool putRaw(uint8_t brand, uint8_t button, uint16_t version, const void *data,
+            size_t n);
 
 /** Borra la lectura de un botón (true si ya no existe). */
 bool erase(uint8_t brand, uint8_t button);

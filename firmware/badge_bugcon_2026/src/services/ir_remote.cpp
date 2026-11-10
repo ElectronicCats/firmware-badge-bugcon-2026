@@ -72,6 +72,11 @@ void fileName(uint8_t brand, uint8_t button, char *out, size_t size) {
   snprintf(out, size, "ir%u_%u.bin", brand, button);
 }
 
+// `value` cabe en `bits` bits.
+bool fits(uint32_t value, uint8_t bits) {
+  return bits >= 32 || value >> bits == 0;
+}
+
 void collect(const char *name, void *ctx) {
   // "ir<marca>_<botón>.bin" exacto (no "ir3_2.bin.tmp"); sin sscanf, que
   // agrega ~20 KB de programa.
@@ -229,16 +234,37 @@ size_t load(uint8_t brand, uint8_t button, uint16_t *out, bool toggle,
     memcpy(&p, out, sizeof(p));
     p.protocol[sizeof(p.protocol) - 1] = '\0';
     const ir_protocol::Variant *v = ir_protocol::byName(p.protocol);
-    const size_t n =
-        v ? ir_protocol::encode({v, p.address, p.command, false}, toggle, out)
-          : 0;
+    // Como Flipper (MessageIsInvalid): la dirección y el comando caben en los
+    // bits de su protocolo; "Otro" no es un código.
+    const size_t n = v && v != &ir_protocol::UNKNOWN && fits(p.address, v->addressBits) &&
+                             fits(p.command, v->commandBits)
+                         ? ir_protocol::encode({v, p.address, p.command, false},
+                                               toggle, out)
+                         : 0;
     if (parsed != nullptr) {
       *parsed = n > 0;
     }
     return n;
   }
-  // Un número impar de tiempos: empieza y termina con marca.
-  return version == RAW_VERSION && bytes > 0 && bytes % 4 == 2 ? bytes / 2 : 0;
+  // Un número impar de tiempos: empieza y termina con marca. Un tiempo en 0
+  // no se transmite y descuadraría marcas y espacios.
+  if (version != RAW_VERSION || bytes <= 0 || bytes % 4 != 2) {
+    return 0;
+  }
+  for (int32_t i = 0; i < bytes / 2; ++i) {
+    if (out[i] == 0) {
+      return 0;
+    }
+  }
+  return bytes / 2;
+}
+
+bool putRaw(uint8_t brand, uint8_t button, uint16_t version, const void *data,
+            size_t n) {
+  char name[16];
+  fileName(brand, button, name, sizeof(name));
+  return brand < BRANDS && button < BUTTONS &&
+         storage::save(name, version, data, n);
 }
 
 bool erase(uint8_t brand, uint8_t button) {
