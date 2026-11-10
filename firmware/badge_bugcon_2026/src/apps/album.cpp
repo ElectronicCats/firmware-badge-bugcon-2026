@@ -298,9 +298,13 @@ void drawSlot(gfx::Framebuffer &fb, int16_t x, int16_t y, const Grid &g,
 // la barra de estado (como en el menú).
 void drawPage(gfx::Framebuffer &fb, const Area &area) {
   const size_t count = itemCount(section);
-  const Area below = {
-      area.x, static_cast<int16_t>(area.y + cfg::ui::BAR_HEIGHT), area.w,
-      static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
+  // Las páginas de una villa llevan su escudo en el título, que crece para
+  // que quepa; la cuadrícula toma lo que queda.
+  const theme::Sprite *shield =
+      section.kind == Kind::Team ? theme::teamLogo(section.team, true) : nullptr;
+  const int16_t bar = theme::titleHeight(shield);
+  const Area below = {area.x, static_cast<int16_t>(area.y + bar), area.w,
+                      static_cast<int16_t>(area.h - bar)};
   // A abre un hueco con estampa; en una sección vacía, el intercambio.
   const char *keyA = count == 0 ? "Intercambiar" : nullptr;
   if (count > 0 && itemAt(section, min(cursor, count - 1)).card != nullptr) {
@@ -317,7 +321,7 @@ void drawPage(gfx::Framebuffer &fb, const Area &area) {
   char title[32];
   snprintf(title, sizeof(title), "%s %u/%u", sectionName(section),
            static_cast<unsigned>(page + 1), static_cast<unsigned>(pages));
-  theme::drawTitle(fb, area, title);
+  theme::drawTitle(fb, area, title, shield);
   if (count == 0) {
     const int16_t line = theme::FONT.lineHeight;
     const int16_t y = grid.y + (grid.h - 2 * line) / 2;
