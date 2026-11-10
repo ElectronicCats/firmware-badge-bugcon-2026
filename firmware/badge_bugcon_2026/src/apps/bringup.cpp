@@ -3662,10 +3662,24 @@ bool init() {
 
 void update() {
   static bool host = false;
-  if (usb_protocol::hostConnected() && !host) {
-    Serial.printf(BANNER, cfg::fw::NAME, cfg::fw::VERSION);
+  const bool connected = usb_protocol::hostConnected();
+  // El visor web manda su SYNC al abrir el puerto y usb_protocol le cede el
+  // puerto en su ventana de guarda: el banner le rompería la identidad. Sale
+  // después de la guarda y solo si no hay sesión del visor.
+  static uint32_t connectedAt = 0;
+  static bool bannerPending = false;
+  if (connected && !host) {
+    connectedAt = millis();
+    bannerPending = true;
   }
-  host = usb_protocol::hostConnected();
+  if (bannerPending &&
+      (!connected || millis() - connectedAt >= cfg::usb::HOST_CONNECT_GUARD_MS)) {
+    bannerPending = false;
+    if (connected && !sdr_host::active()) {
+      Serial.printf(BANNER, cfg::fw::NAME, cfg::fw::VERSION);
+    }
+  }
+  host = connected;
   updateTest();
   // Sin pausa, la UI respondería a los mismos botones y pisaría los LEDs y la
   // pantalla de la prueba.
