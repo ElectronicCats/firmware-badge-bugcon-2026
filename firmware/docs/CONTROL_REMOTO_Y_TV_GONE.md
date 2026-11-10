@@ -176,6 +176,9 @@ la consola USB: `ir remote` lista las marcas, `ir remote <b>` los botones de
 la marca `b` con el protocolo, la dirección y el comando que leería un
 Flipper Zero (`A=0x… C=0x…`), `ir remote <b> <k>` los tiempos que envía
 un botón, `irrx` muestra lo mismo (`CODE …`) para cada control que llega,
-`ir replay <b> <k>` lo envía sin tocar el badge, `ir put <b> <k> <versión>
+`ir replay <b> <k>` lo envía sin tocar el badge, `ir press <b> <k>` lo
+mantiene (como sostener A) hasta `ir release`, `ir export <b>` imprime la marca
+como un archivo `.ir` de Flipper Zero, `tools/ir_import.py` carga un `.ir` en
+una marca propia (o exporta una marca a un archivo), `ir put <b> <k> <versión>
 <bytes>` escribe un botón dañado para probar el aviso e `ir brand add <nombre>` /
 `ir brand rm <b>` agregan o borran una marca propia.
