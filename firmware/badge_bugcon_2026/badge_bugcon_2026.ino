@@ -109,6 +109,7 @@
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
 #include "src/services/power.h"
+#include "src/services/sdr/sdr_rx.h"
 #include "src/services/secrets.h"
 #include "src/services/specials.h"
 #include "src/services/storage.h"
@@ -265,6 +266,9 @@ void setup() {
   scheduler::add("qa", qa::update, cfg::qa::POLL_PERIOD_MS);
   scheduler::add("secrets", secrets::update, cfg::secrets::POLL_PERIOD_MS);
   scheduler::add("champion", champion::update, cfg::champion::POLL_PERIOD_MS);
+#if BADGE_SDR
+  scheduler::add("sdr", sdr_rx::update, cfg::sdr::POLL_PERIOD_MS);
+#endif
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
   LOG_I(TAG, "consola de bring-up lista: escribe 'help'");

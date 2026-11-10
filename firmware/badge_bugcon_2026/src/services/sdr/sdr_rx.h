@@ -25,6 +25,9 @@ bool begin();
 void end();
 bool active();
 
+/** Tarea periódica: apaga el receptor si se quita el USB (nunca va a pilas). */
+void update();
+
 /** Centro de un canal Wi-Fi, en MHz (cfg::sdr::FREQ_MIN/MAX_MHZ). */
 bool tune(uint32_t mhz);
 uint32_t frequency();

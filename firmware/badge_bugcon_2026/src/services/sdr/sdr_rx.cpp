@@ -118,9 +118,14 @@ bool begin() {
     return false;
   }
   power::holdAwake(power::Hold::Sdr);
-  // ponytail: sin USB sigue encendido hasta end(); apagarlo al quitar el USB
-  // toca a services/power.
   return true;
+}
+
+void update() {
+  if (on && !power::usbPresent(0)) {
+    LOG_I(TAG, "sin USB: receptor apagado");
+    end();
+  }
 }
 
 void end() {
