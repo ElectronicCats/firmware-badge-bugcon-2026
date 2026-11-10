@@ -24,6 +24,7 @@
 #include <stdint.h>
 
 #include "../config/badge_config.h"
+#include "ir_protocol.h"
 
 namespace ir_remote {
 
@@ -40,6 +41,12 @@ bool isUserBrand(uint8_t brand);
 
 /** Nombre del botón (sin espacios: también sale en la consola). */
 const char *buttonName(uint8_t button);
+
+/**
+ * Nombre del botón en un archivo `.ir` de Flipper Zero ("Power", "Vol_up"…):
+ * el que `ir export` escribe y tools/ir_import.py entiende.
+ */
+const char *flipperName(uint8_t button);
 
 /** Por qué addBrand() o renameBrand() no pudo (números negativos). */
 enum NameError : int {
@@ -72,6 +79,14 @@ bool removeBrand(uint8_t brand);
  * false si la marca no existe, no hay lugar (hasRoom) o no se pudo escribir.
  */
 bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n);
+
+/**
+ * Guarda `m` como un botón reconocido (importar un `.ir`): false si la marca
+ * o el botón no existen, `m` es "Otro" o una repetición, su dirección o su
+ * comando no caben en los bits de su variante, no hay lugar o no se pudo
+ * escribir.
+ */
+bool saveParsed(uint8_t brand, uint8_t button, const ir_protocol::Message &m);
 
 /**
  * Tiempos para enviar el botón en `out` (cfg::remote::MAX_DURATIONS): los

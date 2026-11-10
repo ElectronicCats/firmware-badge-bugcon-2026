@@ -37,6 +37,11 @@ const char *const BUTTON_NAMES[BUTTONS] = {
     "Encender", "Vol+",  "Vol-",   "Silencio",  "Canal+",    "Canal-",
     "Entrada",  "Menú",  "Arriba", "Abajo",     "Izquierda", "Derecha",
     "OK",       "Atrás", "Inicio", "Play/Pausa"};
+// Los mismos botones con los nombres de Flipper Zero.
+const char *const FLIPPER_NAMES[BUTTONS] = {
+    "Power", "Vol_up", "Vol_dn", "Mute", "Ch_next", "Ch_prev",
+    "Input", "Menu",   "Up",     "Down", "Left",    "Right",
+    "Ok",    "Back",   "Home",   "Play"};
 
 // remote.bin: los nombres de las marcas propias, NAME_BYTES cada uno sin
 // terminador ("" = hueco libre).
@@ -77,6 +82,22 @@ bool fits(uint32_t value, uint8_t bits) {
   return bits >= 32 || value >> bits == 0;
 }
 
+// La variante de `m` es un protocolo y su dirección y comando caben en sus
+// bits.
+bool valid(const ir_protocol::Message &m) {
+  return m.variant != nullptr && m.variant != &ir_protocol::UNKNOWN &&
+         !m.repeat && fits(m.address, m.variant->addressBits) &&
+         fits(m.command, m.variant->commandBits);
+}
+
+bool saveMessage(const char *name, const ir_protocol::Message &m) {
+  Parsed parsed = {};
+  snprintf(parsed.protocol, sizeof(parsed.protocol), "%s", m.variant->name);
+  parsed.address = m.address;
+  parsed.command = m.command;
+  return storage::save(name, PARSED_VERSION, &parsed, sizeof(parsed));
+}
+
 void collect(const char *name, void *ctx) {
   // "ir<marca>_<botón>.bin" exacto (no "ir3_2.bin.tmp"); sin sscanf, que
   // agrega ~20 KB de programa.
@@ -112,6 +133,10 @@ bool isUserBrand(uint8_t brand) {
 
 const char *buttonName(uint8_t button) {
   return button < BUTTONS ? BUTTON_NAMES[button] : nullptr;
+}
+
+const char *flipperName(uint8_t button) {
+  return button < BUTTONS ? FLIPPER_NAMES[button] : nullptr;
 }
 
 // Sin espacios al inicio ni al final (el teclado los deja escribir): deja
@@ -207,13 +232,19 @@ bool save(uint8_t brand, uint8_t button, const uint16_t *durations, size_t n) {
   // Como Flipper: reconocido = protocolo, dirección y comando; si no, crudo.
   const ir_protocol::Message m = ir_protocol::decode(durations, n);
   if (m.variant != &ir_protocol::UNKNOWN && !m.repeat) {
-    Parsed parsed = {};
-    snprintf(parsed.protocol, sizeof(parsed.protocol), "%s", m.variant->name);
-    parsed.address = m.address;
-    parsed.command = m.command;
-    return storage::save(name, PARSED_VERSION, &parsed, sizeof(parsed));
+    return saveMessage(name, m);
   }
   return storage::save(name, RAW_VERSION, durations, n * sizeof(durations[0]));
+}
+
+bool saveParsed(uint8_t brand, uint8_t button, const ir_protocol::Message &m) {
+  if (brandName(brand) == nullptr || button >= BUTTONS || !valid(m) ||
+      !hasRoom()) {
+    return false;
+  }
+  char name[16];
+  fileName(brand, button, name, sizeof(name));
+  return saveMessage(name, m);
 }
 
 size_t load(uint8_t brand, uint8_t button, uint16_t *out, bool toggle,
@@ -236,11 +267,8 @@ size_t load(uint8_t brand, uint8_t button, uint16_t *out, bool toggle,
     const ir_protocol::Variant *v = ir_protocol::byName(p.protocol);
     // Como Flipper (MessageIsInvalid): la dirección y el comando caben en los
     // bits de su protocolo; "Otro" no es un código.
-    const size_t n = v && v != &ir_protocol::UNKNOWN && fits(p.address, v->addressBits) &&
-                             fits(p.command, v->commandBits)
-                         ? ir_protocol::encode({v, p.address, p.command, false},
-                                               toggle, out)
-                         : 0;
+    const ir_protocol::Message m = {v, p.address, p.command, false};
+    const size_t n = valid(m) ? ir_protocol::encode(m, toggle, out) : 0;
     if (parsed != nullptr) {
       *parsed = n > 0;
     }

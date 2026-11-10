@@ -235,6 +235,36 @@ static void phase1() {
     CHECK(hz >= cfg::ir::CARRIER_MIN_HZ && hz <= cfg::ir::CARRIER_MAX_HZ);
   }
   CHECK(erase(0, 3));
+  // Importar un .ir: nombres de Flipper distintos por botón; saveParsed()
+  // guarda lo mismo que aprender el código y rechaza lo que load() no leería.
+  CHECK(strcmp(flipperName(0), "Power") == 0 && flipperName(BUTTONS) == nullptr);
+  for (uint8_t a = 0; a < BUTTONS; ++a)
+    for (uint8_t c = a + 1; c < BUTTONS; ++c)
+      CHECK(strcmp(flipperName(a), flipperName(c)) != 0);
+  const ir_protocol::Variant *nec = ir_protocol::byName("NEC");
+  const ir_protocol::Variant *ext = ir_protocol::byName("NECext");
+  CHECK(nec && ext && saveParsed(0, 3, {nec, 4, 8, false}));
+  parsed = false;
+  size_t got = load(0, 3, big, false, &parsed);
+  ir_protocol::Message back = ir_protocol::decode(big, got);
+  CHECK(parsed && back.variant == nec && back.address == 4 && back.command == 8);
+  CHECK(saveParsed(0, 3, {ext, 0x1234, 0xABCD, false}));
+  back = ir_protocol::decode(big, load(0, 3, big, false, &parsed));
+  CHECK(back.variant == ext && back.address == 0x1234 && back.command == 0xABCD);
+  CHECK(!saveParsed(0, 3, {nec, 0x100, 8, false}));        // No cabe
+  CHECK(!saveParsed(0, 3, {nec, 4, 0x100, false}));
+  CHECK(!saveParsed(0, 3, {&ir_protocol::UNKNOWN, 0, 0, false}));
+  CHECK(!saveParsed(0, 3, {nec, 4, 8, true}));             // Repetición
+  CHECK(!saveParsed(0, 3, {nullptr, 4, 8, false}));
+  CHECK(!saveParsed(0, BUTTONS, {nec, 4, 8, false}));
+  CHECK(!saveParsed(PRESET_BRANDS + 2, 0, {nec, 4, 8, false})); // Hueco libre
+  fakeUsed = TOTAL - cfg::remote::FS_RESERVE_BYTES;
+  CHECK(!saveParsed(0, 4, {nec, 4, 8, false}));
+  fakeUsed = 0;
+  failSave = true;
+  CHECK(!saveParsed(0, 4, {nec, 4, 8, false}));
+  failSave = false;
+  CHECK(load(0, 4, big) == 0 && erase(0, 3));
   // RC6 (Mi TV › Encender): el toggle cambia la trama, NEC no.
   static uint16_t other[cfg::remote::MAX_DURATIONS];
   size_t n = load(tv, 0, big, false);
