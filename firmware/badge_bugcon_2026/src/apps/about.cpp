@@ -118,8 +118,9 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
   y = drawLines(fb, area.x, y, cfg::fw::SOURCE, font);
   // Etapa 1 de N3: el texto cifrado del vestidor (≤ 10 renglones de ≤ 40).
   const char *cipher = challenge_engine::cipher();
-  if (cipher != nullptr) {
-    y = drawLines(fb, area.x, y + font.lineHeight + 2, cipher, gfx::FONT_5X8);
+  if (cipher != nullptr) { // Una línea de contexto: no es un error de pantalla
+    y = drawLines(fb, area.x, y + font.lineHeight, "Mensaje de un reto:", font);
+    y = drawLines(fb, area.x, y + 2, cipher, gfx::FONT_5X8);
   }
   // El logo a tamaño completo y, debajo, el QR del código fuente: a la escala
   // más grande que cabe completa en la ventana, con su margen claro.
