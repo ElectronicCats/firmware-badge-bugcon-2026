@@ -31,7 +31,7 @@ firmware/
         ├── apps/
         │   ├── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
         │   ├── challenges.h/.cpp     App "Retos": etapas de N3, su estado y la pista de la elegida
-        │   ├── qa.h/.cpp             QA de producción guiada (A+B al encender o `QA`) y badge dorado (`QA GOLD`)
+        │   ├── qa.h/.cpp             QA de producción guiada (A+B sostenidos 2 s al encender, o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (villa, mi estampa completa con el nickname grande y dorsal); tras el cierre, la estampa de campeón
         │   ├── games.h/.cpp          Lista "Juegos": Penales, Copa BugCon y Futbolito
@@ -40,7 +40,7 @@ firmware/
         │   ├── futbolito.h/.cpp      Futbolito de mesa: el badge acostado, inclinar = barras, golpe = patear
         │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por villa, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
-        │   ├── settings.h/.cpp       Ajustes: pilas nuevas, y borrar el progreso o todos los datos, con confirmación
+        │   ├── settings.h/.cpp       Ajustes: pilas nuevas, brillo de LEDs, cómo usar, y borrar el progreso o todos los datos, con confirmación
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, nickname con el teclado, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
@@ -280,6 +280,10 @@ arrancar el firmware.
 > `--build-property "build.defines=-DBADGE_LOG_LEVEL=4"`.
 
 ## App qa de producción
+
+Se abre con **A+B sostenidos 2 s al encender** (`cfg::qa::BOOT_HOLD_MS`; si se
+sueltan antes el badge arranca normal) o con el comando USB `QA`. Su primera
+línea dice cómo salir: "Salir: apaga y enciende" (B solo sale al terminar).
 
 `src/apps/qa` guía al operador por cinco bloques, en la e-paper y por serie
 (una línea `RESULT` por bloque y una final):
@@ -909,7 +913,13 @@ provisionado).
 ### Ajustes (`src/apps/settings`)
 
 **Pilas nuevas** no borra nada: A pregunta "¿Pilas nuevas?" (A = Sí, B = No, un
-toque basta) y vuelve el indicador de pilas a lleno (ver abajo). Las otras dos:
+toque basta) y vuelve el indicador de pilas a lleno (ver abajo).
+
+**Brillo de LEDs**: Izq/Der eligen entre 5 niveles (8, 16, 32 de fábrica, 48 y
+64 = `cfg::leds::MAX_BRIGHTNESS`) con los 6 LEDs en blanco como vista previa; B
+guarda en `settings.bin` (1 byte, LittleFS) y `settings::init()` lo aplica al
+arrancar. "Borrar datos" lo regresa al de fábrica. **Cómo usar**: tres pantallas
+(menú, intercambio por IR, apagado) con A = Siguiente. Las otras dos:
 
 | Opción | Borra | Se queda |
 |---|---|---|
