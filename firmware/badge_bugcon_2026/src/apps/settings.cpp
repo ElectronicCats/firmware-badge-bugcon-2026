@@ -7,6 +7,7 @@
 #include <Arduino.h>
 
 #include "../services/album.h"
+#include "../services/battery.h"
 #include "../services/card.h"
 #include "../services/challenge_engine.h"
 #include "../services/champion.h"
@@ -28,7 +29,7 @@ using app_manager::Area;
 using buttons::Id;
 using gfx::Color;
 
-enum Option : uint8_t { PROGRESS, DATA, OPTION_COUNT };
+enum Option : uint8_t { BATTERY, PROGRESS, DATA, OPTION_COUNT };
 
 struct Choice {
   const char *label;
@@ -38,6 +39,9 @@ struct Choice {
 };
 
 const Choice CHOICES[OPTION_COUNT] = {
+    // Sin borrado: la pantalla es la de CONFIRM_BATTERY, no la de CONFIRM.
+    {"Pilas nuevas", "¿Pilas nuevas?",
+     "El indicador de pilas\nvuelve a lleno.", "Indicador de pilas en lleno"},
     {"Borrar progreso", "¿Borrar progreso?",
      "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tiros "
      "de los retos",
@@ -131,6 +135,30 @@ const app_manager::App CONFIRM = {"confirmar",   true,           onConfirmEnter,
                                   onConfirmExit, onConfirmEvent, drawConfirm,
                                   confirmTick};
 
+// --- Pilas nuevas: no borra nada, así que un toque en A basta -----------------
+void drawBattery(gfx::Framebuffer &fb, const Area &area) {
+  const Choice &c = CHOICES[BATTERY];
+  Area body = theme::drawTitle(fb, area, c.question);
+  body = theme::drawSoftkeys(fb, body, "Sí", "No");
+  const int16_t row = theme::FONT.lineHeight;
+  fb.drawText(body.x + 2, body.y + row / 2, c.lines, theme::FONT, Color::Black);
+  theme::drawFooter(fb, body, "Úsalo al cambiar las pilas.", nullptr);
+}
+
+bool onBatteryEvent(const Event &event) {
+  if (!isPress(event, Id::A)) {
+    return false; // B cancela
+  }
+  const bool ok = battery::reset();
+  app_manager::pop();
+  notice = ok ? CHOICES[BATTERY].done : "No se pudo guardar";
+  app_manager::invalidate();
+  return true;
+}
+
+const app_manager::App CONFIRM_BATTERY = {
+    "pilas", true, nullptr, nullptr, onBatteryEvent, drawBattery, nullptr};
+
 // --- Lista -------------------------------------------------------------------
 void onEnter() { notice = nullptr; }
 
@@ -149,7 +177,7 @@ bool onEvent(const Event &event) {
     app_manager::invalidate();
   }
   if (isPress(event, Id::A)) {
-    app_manager::push(CONFIRM);
+    app_manager::push(selected == BATTERY ? CONFIRM_BATTERY : CONFIRM);
   } else if (!theme::listEvent(event, OPTION_COUNT, selected)) {
     return false;
   }
