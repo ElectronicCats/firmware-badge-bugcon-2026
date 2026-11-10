@@ -161,7 +161,8 @@ const Tokens &tokens(uint8_t page);
 /**
  * Cede el puerto a otro servicio (la sesión del visor SDR, sdr_host): mientras
  * `owned` update() no lee ni responde nada. Al devolverlo se descarta lo que
- * quedó a medias y lo pendiente del puerto.
+ * quedó a medias y lo pendiente del puerto. update() abre esa sesión solo al
+ * recibir el `SYNC <nonce>` con que el visor web empieza.
  */
 void claim(bool owned);
 

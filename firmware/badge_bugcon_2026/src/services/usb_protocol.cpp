@@ -25,6 +25,7 @@
 #include "power.h"
 #include "secrets.h"
 #include "slots.h"
+#include "sdr/sdr_host.h"
 
 // El protocolo y hostConnected() suponen el Hardware CDC con
 // Serial en el USB nativo (perfil `badge` de sketch.yaml).
@@ -40,6 +41,7 @@ constexpr const char *TAG = "usb";
 LineHandler console = nullptr;
 bool connected = false;
 bool claimed = false;  // Otro servicio lee el puerto (claim)
+bool guarding = false; // Ventana de guarda: solo se atiende el SYNC del visor
 uint32_t connectedAt = 0;
 
 // Payload binario en camino (UPLD, CARD, AVTR) y la imagen de READ/SHOW.
@@ -551,6 +553,14 @@ void pollLines() {
       if (!ready) {
         continue;
       }
+      // El visor web ESPARGOS abre con "SYNC <nonce>" y, si no se le contesta
+      // en 2 s, reinicia el badge por DTR: la sesión toma el puerto y contesta.
+      if (strncmp(line, "SYNC ", 5) == 0 && sdr_host::begin(line)) {
+        return;
+      }
+      if (guarding) {
+        continue; // Eco del arranque: se descarta
+      }
       if (isProtocol(line)) {
         handleCommand(line);
       } else if (console != nullptr) {
@@ -621,9 +631,13 @@ void update() {
     return;
   }
   if (millis() - connectedAt < cfg::usb::HOST_CONNECT_GUARD_MS) {
-    while (Serial.available() > 0) {
-      Serial.read();
-    }
+    // El SYNC del visor llega al abrir el puerto, dentro de la guarda.
+    guarding = true;
+    pollLines();
+    guarding = false;
+    length = 0; // Lo que quedó a medias es eco, no un comando
+    overflow = false;
+    escape = 0;
     return;
   }
   if (receiving != nullptr) {
