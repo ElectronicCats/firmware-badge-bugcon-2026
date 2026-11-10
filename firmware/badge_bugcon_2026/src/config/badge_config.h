@@ -644,10 +644,13 @@ constexpr size_t FS_RESERVE_BYTES = 256 * 1024;
 // Una pulsación aprendida: la trama y sus repeticiones (código de repetición
 // de NEC, las 3 tramas de Sony, el par de Sharp), hasta MAX_FRAMES tramas o
 // END_MS sin otra. Cabe una trama de 48 bits con 4 repeticiones (Kaseikyo)
-// y una de aire acondicionado de ~250 bits; un solo búfer en RAM (1 KB).
-constexpr size_t MAX_DURATIONS = 512;
+// y un aire acondicionado de ~500 bits; un solo búfer en RAM (2 KB). Flipper
+// Zero: MAX_TIMINGS_AMOUNT. VERIFICAR la RAM libre.
+constexpr size_t MAX_DURATIONS = 1024;
 constexpr uint8_t MAX_FRAMES = 4;
-constexpr uint32_t END_MS = 200; // > silencio entre repeticiones (NEC ~96 ms)
+// Flipper Zero: INFRARED_RAW_RX_TIMING_DELAY_US = 150 ms. > silencio entre
+// repeticiones (NEC ~97 ms).
+constexpr uint32_t END_MS = 150;
 // Una trama más corta no abre la captura: ruido o una repetición de NEC de
 // un botón que ya venía presionado (sin la trama no sirve).
 constexpr size_t MIN_DURATIONS = 9;

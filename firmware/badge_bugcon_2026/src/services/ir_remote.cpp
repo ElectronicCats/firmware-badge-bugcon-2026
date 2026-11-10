@@ -281,7 +281,7 @@ void learned(uint16_t masks[BRANDS]) {
 bool hasRoom() {
   size_t total = 0;
   size_t used = 0;
-  // Un botón de MAX_DURATIONS ocupa 1 KB + la cabecera: con el .tmp de la
+  // Un botón de MAX_DURATIONS ocupa 2 KB + la cabecera: con el .tmp de la
   // escritura atómica, dos bloques de 4 KB a lo más.
   return storage::fsInfo(total, used) &&
          used + cfg::remote::FS_RESERVE_BYTES + 8192 <= total;
