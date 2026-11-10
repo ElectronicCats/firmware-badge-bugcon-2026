@@ -127,11 +127,29 @@ void drawCentered(gfx::Framebuffer &fb, const Area &area, int16_t y,
 
 // Las dos barras miden lo mismo que la de estado: texto, separador y 1 px de
 // aire del lado del contenido.
-Area drawTitle(gfx::Framebuffer &fb, const Area &area, const char *title) {
-  drawCentered(fb, area, area.y, title);
-  fb.drawHLine(area.x, area.y + cfg::ui::BAR_HEIGHT - 2, area.w, Color::Black);
-  return {area.x, static_cast<int16_t>(area.y + cfg::ui::BAR_HEIGHT), area.w,
-          static_cast<int16_t>(area.h - cfg::ui::BAR_HEIGHT)};
+// Con escudo la barra crece para que quepa (1 px de aire arriba y abajo).
+int16_t titleHeight(const Sprite *shield) {
+  return shield != nullptr && shield->h + 4 > cfg::ui::BAR_HEIGHT
+             ? static_cast<int16_t>(shield->h + 4)
+             : cfg::ui::BAR_HEIGHT;
+}
+
+Area drawTitle(gfx::Framebuffer &fb, const Area &area, const char *title,
+               const Sprite *shield) {
+  const int16_t bar = titleHeight(shield);
+  const int16_t textY = area.y + (bar - 2 - FONT.lineHeight) / 2;
+  if (shield != nullptr) {
+    constexpr int16_t GAP = 4; // Del escudo al texto
+    const int16_t width = shield->w + GAP + gfx::Framebuffer::textWidth(title, FONT);
+    const int16_t x = area.x + (area.w - width) / 2;
+    drawSprite(fb, x + shield->w / 2, area.y + (bar - 2) / 2, *shield);
+    fb.drawText(x + shield->w + GAP, textY, title, FONT, Color::Black);
+  } else {
+    drawCentered(fb, area, textY, title);
+  }
+  fb.drawHLine(area.x, area.y + bar - 2, area.w, Color::Black);
+  return {area.x, static_cast<int16_t>(area.y + bar), area.w,
+          static_cast<int16_t>(area.h - bar)};
 }
 
 namespace {

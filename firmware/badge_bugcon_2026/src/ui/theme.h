@@ -128,12 +128,17 @@ void drawCentered(gfx::Framebuffer &fb, const app_manager::Area &area,
                   gfx::Color color = gfx::Color::Black,
                   const gfx::Font &font = FONT);
 
+/** Alto de la barra de drawTitle() con ese escudo (nullptr = sin escudo). */
+int16_t titleHeight(const Sprite *shield = nullptr);
+
 /**
  * Título centrado con una línea debajo, del alto de la barra de estado
- * (cfg::ui::BAR_HEIGHT). Devuelve el área que queda debajo.
+ * (cfg::ui::BAR_HEIGHT). Con `shield` (un teamLogo(team, true)) lo dibuja a la
+ * izquierda del texto y la barra crece lo que haga falta. Devuelve el área que
+ * queda debajo.
  */
 app_manager::Area drawTitle(gfx::Framebuffer &fb, const app_manager::Area &area,
-                            const char *title);
+                            const char *title, const Sprite *shield = nullptr);
 
 /**
  * Barra de teclas al pie, como las softkeys de los teléfonos SE: lo que hace
