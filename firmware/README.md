@@ -364,6 +364,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `chal` · `chal clear` · `chal add <x> <y>` | Retos de N3: `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad: `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr bat [mAh]` | Pilas consumidas (µAh) y nivel del indicador; con mAh las fija (prueba de los iconos) |
+| `pwr low` | Aviso "Cambia las pilas" y deep sleep, como tras un brownout (el puerto desaparece; un botón despierta) |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -941,6 +942,16 @@ es una estimación. Las corrientes salen del presupuesto de energía y se deben
 ajustar con el perfilador; `STATE_UA` y `CAPACITY_UAH` son la perilla.
 Consola: `pwr bat` lee `consumido_uah` y `nivel`; `pwr bat <mAh>` los fija (para
 ver cada icono). `tools/test_battery.py` revisa los límites de los niveles.
+
+**Brownout.** Si el arranque es `ESP_RST_BROWNOUT`, `setup()` no enciende LEDs
+ni radio: `lowbattery::sleepNow()` dibuja "Cambia las pilas" sobre el gafete,
+espera a que termine el refresco y entra en deep sleep; cualquier botón lo
+despierta con un arranque normal (si las pilas siguen bajas, vuelve a avisar).
+Con USB no avisa ni duerme: lo alimenta el host (Q1 deja fuera las pilas) y
+conectar el cable es como se rescata. La placa no lleva VBUS a un GPIO, así
+que `power::usbPresent()` espera hasta `cfg::power::USB_BOOT_WAIT_MS` al
+primer SOF del host (~50 ms tras enumerar). `pwr low` ejecuta el mismo camino
+sin brownout y sin revisar el USB.
 
 ### Estampa de campeón (`src/services/champion`)
 
