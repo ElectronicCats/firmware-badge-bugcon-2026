@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * @file sdr.cpp
+ * @brief App SDR: estado del receptor y ráfagas bajo demanda.
+ */
+#include "sdr.h"
+
+#if BADGE_SDR
+
+#include <Arduino.h>
+#include <math.h>
+
+#include "../services/power.h"
+#include "../services/sdr/sdr_rx.h"
+#include "../services/wifi_config.h"
+#include "../ui/theme.h"
+#include "../utils/log.h"
+
+namespace sdr_app {
+namespace {
+
+constexpr const char *TAG = "sdr_app";
+
+using app_manager::Area;
+using buttons::Id;
+using gfx::Color;
+
+constexpr uint8_t CHANNELS = 13;
+// Código de tasa del protocolo (sdr_rx::capture) y su valor en MS/s.
+constexpr uint32_t RATES[] = {0, 1, 6};
+constexpr uint8_t MSPS[] = {80, 40, 16};
+constexpr uint8_t RATE_COUNT = sizeof(RATES) / sizeof(RATES[0]);
+
+// Se conservan al regresar.
+uint8_t channel = 6; // 2437 MHz
+uint8_t rate = 0;
+
+uint32_t bursts = 0;     // Ráfagas correctas desde que se abrió
+bool measured = false;   // Hay nivel de la última ráfaga
+float dbfs = 0;
+int peak = 0;
+uint32_t burstUs = 0;
+const char *message = nullptr; // Resultado de la última acción
+
+uint32_t channelMhz() { return 2407 + 5 * channel; }
+
+int signed10(uint32_t v) {
+  return (v & 0x200) ? static_cast<int>(v) - 1024 : static_cast<int>(v);
+}
+
+void start() {
+  if (!power::usbPresent(0)) {
+    message = "Conecta el USB\nEl SDR solo va con USB";
+  } else if (wifi_config::active()) {
+    message = "Wi-Fi de config. encendido\nApágalo para usar el SDR";
+  } else if (!sdr_rx::begin()) {
+    message = "No se pudo encender\nA: reintentar";
+  } else {
+    sdr_rx::tune(channelMhz());
+    message = "Receptor encendido";
+  }
+  LOG_I(TAG, "receptor %s", sdr_rx::active() ? "encendido" : "apagado");
+  app_manager::invalidate();
+}
+
+// Una ráfaga: nivel RMS sin DC y pico, como `sdr cap` de la consola.
+void capture() {
+  const uint32_t n = cfg::sdr::MAX_SAMPLES;
+  const uint32_t *iq = nullptr;
+  if (!sdr_rx::capture(n, RATES[rate], &iq, &burstUs)) {
+    message = "Falló la ráfaga\nA: reintentar";
+    LOG_W(TAG, "ráfaga falló (%lu us)", static_cast<unsigned long>(burstUs));
+    app_manager::invalidate();
+    return;
+  }
+  double si = 0, sq = 0, p = 0;
+  peak = 0;
+  for (uint32_t k = 0; k < n; ++k) {
+    const int i = signed10(iq[k] & 0x3ff);
+    const int q = signed10((iq[k] >> 10) & 0x3ff);
+    si += i;
+    sq += q;
+    p += i * i + q * q;
+    peak = max(peak, max(abs(i), abs(q)));
+  }
+  const double mi = si / n, mq = sq / n;
+  const double ac = p / n - mi * mi - mq * mq;
+  dbfs = ac > 0 ? 20 * log10(sqrt(ac) / 512) : -99;
+  measured = true;
+  ++bursts;
+  message = nullptr;
+  LOG_I(TAG, "ráfaga %lu mhz=%lu msps=%u dbfs=%.1f peak=%d",
+        static_cast<unsigned long>(bursts),
+        static_cast<unsigned long>(channelMhz()), MSPS[rate], dbfs, peak);
+  app_manager::invalidate();
+}
+
+void onEnter() {
+  bursts = 0;
+  measured = false;
+  start();
+}
+
+void onExit() {
+  sdr_rx::end();
+  LOG_I(TAG, "receptor apagado");
+}
+
+void draw(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "SDR");
+  body = theme::drawSoftkeys(fb, body,
+                             sdr_rx::active() ? "Capturar" : "Reintentar",
+                             "Salir");
+  body = theme::drawFooter(fb, body, message, "Izq/Der canal Arr/Ab tasa");
+  const int16_t line = theme::FONT.lineHeight;
+  constexpr int16_t ROWS = 5;
+  int16_t y = body.y + (body.h - ROWS * line) / 2;
+  char text[40];
+  snprintf(text, sizeof(text), "Canal %u - %lu MHz", channel,
+           static_cast<unsigned long>(channelMhz()));
+  theme::drawCentered(fb, body, y, text);
+  y += line;
+  snprintf(text, sizeof(text), "%u MS/s - %lu muestras", MSPS[rate],
+           static_cast<unsigned long>(cfg::sdr::MAX_SAMPLES));
+  theme::drawCentered(fb, body, y, text);
+  y += line;
+  snprintf(text, sizeof(text), "Ráfagas: %lu", static_cast<unsigned long>(bursts));
+  theme::drawCentered(fb, body, y, text);
+  y += line;
+  if (measured) {
+    snprintf(text, sizeof(text), "Nivel %.1f dBFS", dbfs);
+    theme::drawCentered(fb, body, y, text);
+    y += line;
+    snprintf(text, sizeof(text), "Pico %d - %lu us", peak,
+             static_cast<unsigned long>(burstUs));
+    theme::drawCentered(fb, body, y, text);
+  } else {
+    theme::drawCentered(fb, body, y,
+                        sdr_rx::active() ? "A: primera ráfaga" : "Apagado");
+  }
+}
+
+bool onEvent(const Event &event) {
+  if (event.type != EventType::ButtonPressed) {
+    return false;
+  }
+  switch (static_cast<Id>(event.source)) {
+  case Id::Left:
+  case Id::Right:
+    channel = (channel - 1 +
+               (static_cast<Id>(event.source) == Id::Left ? CHANNELS - 1 : 1)) %
+                  CHANNELS +
+              1;
+    if (sdr_rx::active()) {
+      sdr_rx::tune(channelMhz());
+    }
+    measured = false;
+    app_manager::invalidate();
+    return true;
+  case Id::Up:
+  case Id::Down:
+    rate = (rate + (static_cast<Id>(event.source) == Id::Up ? RATE_COUNT - 1
+                                                             : 1)) %
+           RATE_COUNT;
+    measured = false;
+    app_manager::invalidate();
+    return true;
+  case Id::A:
+    sdr_rx::active() ? capture() : start();
+    return true;
+  default:
+    return false; // B: atrás
+  }
+}
+
+void tick() {
+  if (!sdr_rx::active()) {
+    return;
+  }
+  if (power::state() != power::State::Usb) {
+    sdr_rx::end();
+    message = "Se quitó el USB\nReceptor apagado";
+    LOG_I(TAG, "sin USB: receptor apagado");
+    app_manager::invalidate();
+    return;
+  }
+  app_manager::holdOpen(); // Con el receptor encendido no regresa al gafete
+}
+
+} // namespace
+
+const app_manager::App APP = {"sdr", true, onEnter, onExit, onEvent, draw, tick};
+
+} // namespace sdr_app
+
+#endif

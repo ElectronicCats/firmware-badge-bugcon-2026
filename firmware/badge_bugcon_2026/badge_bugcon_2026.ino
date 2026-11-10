@@ -87,6 +87,7 @@
 #include "src/apps/penalty.h"
 #include "src/apps/qa.h"
 #include "src/apps/remote.h"
+#include "src/apps/sdr.h"
 #include "src/apps/settings.h"
 #include "src/apps/tvgone.h"
 #include "src/apps/wifi_setup.h"
@@ -169,6 +170,9 @@ const app_manager::App *const APPS[] = {
     &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
     &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
     &remote::APP,    &desk::APP,       &agenda_app::APP,
+#if BADGE_SDR
+    &sdr_app::APP,
+#endif
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app)");
