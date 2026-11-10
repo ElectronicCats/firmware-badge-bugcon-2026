@@ -65,8 +65,8 @@ OK, Atrás, Inicio y Play/Pausa. Cada uno guarda su propio código.
 Repite con los demás botones que quieras; cada uno es independiente.
 
 Si dice "No llegó ningún código", acerca más el control o revisa sus pilas.
-"Código muy largo" sale con algunos controles de aire acondicionado, que
-mandan todo su estado en cada botón: ese no cabe. "Memoria llena" quiere
+"Código muy largo" sale con los pocos controles de aire acondicionado cuyo
+botón manda más de ~1000 tiempos: ese no cabe. "Memoria llena" quiere
 decir que ya no caben más botones (son unos 250): borra botones o una marca
 tuya (ver abajo).
 
