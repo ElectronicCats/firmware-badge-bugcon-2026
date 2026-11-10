@@ -103,6 +103,9 @@ void popToRoot();
  */
 bool showRoot();
 
+/** Como showRoot(), pero con la app de arriba (el aviso de pilas bajas). */
+bool showNow();
+
 /** Apps abiertas; at(0) es la raíz y at(depth() - 1) la de arriba. */
 size_t depth();
 const App *at(size_t index);

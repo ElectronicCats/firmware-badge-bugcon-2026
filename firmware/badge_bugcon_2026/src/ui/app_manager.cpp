@@ -304,6 +304,10 @@ void holdOpen() { lastInputAt = millis(); }
 
 bool showRoot() {
   popToRoot();
+  return showNow();
+}
+
+bool showNow() {
   if (!epaper::isPresent() || top() == nullptr) {
     return false;
   }
