@@ -16,14 +16,10 @@
  * La e-paper se redibuja solo por un botón o un cambio de estado (sin
  * medidor continuo); el detalle vivo es del visor web por USB. Si se quita
  * el USB con el receptor encendido, lo apaga.
- *
- * Solo existe con BADGE_SDR (badge_config.h).
  */
 #pragma once
 
 #include "../config/badge_config.h"
-
-#if BADGE_SDR
 
 #include "../ui/app_manager.h"
 
@@ -33,4 +29,3 @@ extern const app_manager::App APP;
 
 } // namespace sdr_app
 
-#endif

@@ -171,9 +171,7 @@ const app_manager::App *const APPS[] = {
     &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
     &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
     &remote::APP,    &desk::APP,       &agenda_app::APP,
-#if BADGE_SDR
     &sdr_app::APP,
-#endif
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app)");
@@ -266,9 +264,7 @@ void setup() {
   scheduler::add("qa", qa::update, cfg::qa::POLL_PERIOD_MS);
   scheduler::add("secrets", secrets::update, cfg::secrets::POLL_PERIOD_MS);
   scheduler::add("champion", champion::update, cfg::champion::POLL_PERIOD_MS);
-#if BADGE_SDR
   scheduler::add("sdr", sdr_rx::update, cfg::sdr::POLL_PERIOD_MS);
-#endif
 
   accelerometer::enableMotionInterrupt(cfg::accel::MOTION_THRESHOLD_MG);
   LOG_I(TAG, "consola de bring-up lista: escribe 'help'");

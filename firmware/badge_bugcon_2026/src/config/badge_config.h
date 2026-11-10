@@ -16,13 +16,6 @@
 
 #include <Arduino.h>
 
-// Receptor SDR (services/sdr/sdr_rx): variante de build, apagada por omisión
-// para que el binario normal no la lleve. Se enciende con
-// `scripts/compile.sh --sdr` (-DBADGE_SDR=1).
-#ifndef BADGE_SDR
-#define BADGE_SDR 0
-#endif
-
 namespace cfg {
 
 // ---------------------------------------------------------------------------
@@ -128,7 +121,7 @@ namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6;  // Pantallas apiladas como máximo
 constexpr size_t NOTICE_QUEUE = 4; // Avisos esperando a que se cierre otro
-constexpr size_t MAX_APPS = 23 + BADGE_SDR; // APPS[] del .ino (tiempo por app)
+constexpr size_t MAX_APPS = 24; // APPS[] del .ino (tiempo por app)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -709,7 +702,7 @@ constexpr uint32_t IR_REPLY_MS = 1500; // Espera por eco (2 tramas cortas)
 } // namespace qa
 
 // ---------------------------------------------------------------------------
-// Receptor SDR (services/sdr/sdr_rx, solo con BADGE_SDR)
+// Receptor SDR (services/sdr/sdr_rx)
 // ---------------------------------------------------------------------------
 namespace sdr {
 // Ventana de SRAM donde el MAC dump del S3 escribe las muestras

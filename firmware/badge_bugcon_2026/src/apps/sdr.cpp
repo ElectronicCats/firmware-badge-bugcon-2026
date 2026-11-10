@@ -5,8 +5,6 @@
  */
 #include "sdr.h"
 
-#if BADGE_SDR
-
 #include <Arduino.h>
 #include <math.h>
 
@@ -193,4 +191,3 @@ const app_manager::App APP = {"sdr", true, onEnter, onExit, onEvent, draw, tick}
 
 } // namespace sdr_app
 
-#endif

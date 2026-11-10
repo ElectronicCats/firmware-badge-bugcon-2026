@@ -6,8 +6,6 @@
 
 #include "sdr_rx.h"
 
-#if BADGE_SDR
-
 #include <string.h>
 
 #include <esp_event.h>
@@ -243,4 +241,3 @@ bool capture(uint32_t n, uint32_t rate, const uint32_t **words,
 
 } // namespace sdr_rx
 
-#endif

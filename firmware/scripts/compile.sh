@@ -9,7 +9,6 @@
 #   ./scripts/compile.sh                 # compila
 #   ./scripts/compile.sh -L 4            # compila con logs de depuración
 #   ./scripts/compile.sh --clean         # recompila desde cero
-#   ./scripts/compile.sh --sdr           # variante con el receptor SDR
 #   ./scripts/compile.sh -o ~/builds     # además copia los .bin a ~/builds
 #
 # Opciones:
@@ -17,8 +16,6 @@
 #   -o, --output <dir>       Copia la imagen completa (<sketch>.merged.bin, se graba
 #                            en 0x0) y la de la aplicación (<sketch>.bin) a <dir>
 #       --clean              Descarta la caché de compilación
-#       --sdr                Incluye el receptor SDR (-DBADGE_SDR=1); no es el
-#                            binario del evento
 #   -v, --verbose            Salida detallada del compilador
 #   -y, --yes                No pide confirmación
 #   -h, --help               Muestra esta ayuda
@@ -33,7 +30,6 @@ LOG_LEVEL=""
 OUTPUT_DIR=""
 CLEAN=0
 VERBOSE=0
-SDR=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -42,7 +38,6 @@ while [[ $# -gt 0 ]]; do
                     [[ -n "$OUTPUT_DIR" ]] || die "-o/--output necesita un directorio."
                     shift 2 ;;
     --clean)        CLEAN=1; shift ;;
-    --sdr)          SDR=1; shift ;;
     -v|--verbose)   VERBOSE=1; shift ;;
     -y|--yes)       ASSUME_YES=1; shift ;;
     -h|--help)      usage; exit 0 ;;
@@ -60,7 +55,7 @@ STEP_TOTAL=2
 [[ -n "$OUTPUT_DIR" ]] && STEP_TOTAL=3
 
 step "Comprobando la toolchain"; ensure_toolchain
-step "Compilando '$SKETCH_NAME'"; compile_firmware "$LOG_LEVEL" "$CLEAN" "$VERBOSE" "$SDR"
+step "Compilando '$SKETCH_NAME'"; compile_firmware "$LOG_LEVEL" "$CLEAN" "$VERBOSE"
 
 if [[ -n "$OUTPUT_DIR" ]]; then
   step "Exportando binarios"

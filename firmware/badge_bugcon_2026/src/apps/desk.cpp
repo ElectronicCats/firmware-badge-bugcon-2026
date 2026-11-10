@@ -10,9 +10,7 @@
 #include "../core/event_bus.h"
 #include "../peripherals/buttons.h"
 #include "../services/power.h"
-#if BADGE_SDR
 #include "../services/sdr/sdr_rx.h"
-#endif
 #include "../services/slots.h"
 #include "../services/usb_protocol.h"
 #include "../ui/led_fx.h"
@@ -34,23 +32,17 @@ enum class View : uint8_t {
   Frame,
   Timer,
   Tokens,
-#if BADGE_SDR
   Sdr, // Tarjeta de entrada: A abre la app sdr
-#endif
   Count
 };
-// El título lleva "< 1/4 >": dice que hay más vistas y que ←/→ las recorren.
+// El título lleva "< 1/5 >": dice que hay más vistas y que ←/→ las recorren.
 constexpr const char *VIEW_TITLES[] = {"Reloj", "Marco", "Temporizador",
                                        "Tokens de IA",
-#if BADGE_SDR
                                        "SDR",
-#endif
 };
 constexpr const char *VIEW_NAMES[] = {"reloj", "marco", "temporizador",
                                       "tokens",
-#if BADGE_SDR
                                       "sdr",
-#endif
 };
 static_assert(sizeof(VIEW_NAMES) / sizeof(VIEW_NAMES[0]) ==
                   static_cast<size_t>(View::Count),
@@ -389,7 +381,6 @@ void updateTokenLeds(const usb_protocol::Tokens *t) {
   }
 }
 
-#if BADGE_SDR
 // Solo dice si se puede abrir: sin USB el receptor no enciende.
 void drawSdr(gfx::Framebuffer &fb, const Area &body) {
   const bool usb = power::state() == power::State::Usb;
@@ -405,7 +396,6 @@ void drawSdr(gfx::Framebuffer &fb, const Area &body) {
     theme::drawCentered(fb, body, y + 2 * line, "Conecta el badge a la PC");
   }
 }
-#endif
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
   if (view == View::Frame && framed) {
@@ -425,10 +415,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   const char *a = "Luz";
   if (view == View::Tokens) {
     a = "Medidor";
-#if BADGE_SDR
   } else if (view == View::Sdr) {
     a = power::state() == power::State::Usb ? "Abrir" : nullptr;
-#endif
   } else if (view == View::Timer) {
     a = timer == Timer::Idle ? "Iniciar"
                              : (timer == Timer::Running ? "Parar" : "OK");
@@ -444,11 +432,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   case View::Tokens:
     drawTokens(fb, body);
     break;
-#if BADGE_SDR
   case View::Sdr:
     drawSdr(fb, body);
     break;
-#endif
   default: {
     const int16_t y = body.y + body.h / 2 - theme::FONT.lineHeight;
     theme::drawCentered(fb, body, y, "Sin imagen");
@@ -500,14 +486,12 @@ bool onEvent(const Event &event) {
     }
     return true;
   case Id::A:
-#if BADGE_SDR
     if (view == View::Sdr) {
       if (power::state() == power::State::Usb) {
         app_manager::open("sdr"); // B regresa aquí, a la vista SDR
       }
       return true;
     }
-#endif
     if (view == View::Tokens) {
       meterOn = !meterOn;
       LOG_I(TAG, "medidor %s", meterOn ? "prendido" : "apagado");
@@ -564,12 +548,10 @@ void tick() {
       app_manager::invalidate();
     }
   }
-#if BADGE_SDR
   if (view == View::Sdr && shown >= 0 &&
       (power::state() == power::State::Usb) != (shown == 1)) {
     app_manager::invalidate(); // "Abrir" o "USB requerido"
   }
-#endif
   if ((view == View::Clock && clockMinute() != shown) ||
       (view == View::Timer && timer == Timer::Running &&
        timerShownMin() != shown)) {

@@ -59,9 +59,7 @@ enum class Hold : uint8_t {
   Ir,   // Búsqueda o intercambio IR en curso
   Qa,   // App qa o badge dorado
   Game, // Partido de futbolito sin pausa: inclinar no genera eventos
-#if BADGE_SDR
   Sdr, // Receptor SDR con el Wi-Fi encendido
-#endif
   Count
 };
 

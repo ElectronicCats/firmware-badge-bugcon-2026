@@ -291,7 +291,6 @@ constexpr const char *HELP =
     "                    POST /card + 48 B en hex); responde 'HTTP <hex>'\r\n"
     "  wifi dns <nombre> [tipo]  consulta al DNS del portal cautivo (tipo 1\r\n"
     "                    = A, 28 = AAAA); responde 'DNS <hex>'\r\n"
-#if BADGE_SDR
     "  sdr               receptor SDR: encendido, MHz y heap\r\n"
     "  sdr on|off        Wi-Fi en promiscuo (solo con USB, sin el AP)\r\n"
     "  sdr freq <MHz>    centro de canal 2412..2472\r\n"
@@ -299,7 +298,6 @@ constexpr const char *HELP =
     "  sdr cap [n] [r]   ráfaga de n muestras (4096) a r = 80|40|16 MS/s\r\n"
     "  sdr tx [n]        n probe requests crudas (5) en el canal sintonizado\r\n"
     "  sdr raw [k]       primeras k muestras de la ráfaga: 'I Q ganancia'\r\n"
-#endif
     "  pwr               estado de energía, holds, ms sin entrada,\r\n"
     "                    ms en cada estado y light sleeps\r\n"
     "  pwr usb <0|1>     1 = light sleep aun con el cable USB (pruebas;\r\n"
@@ -3218,7 +3216,6 @@ bool parseNumber(const char *text, long &value) {
   return end != text && *end == '\0';
 }
 
-#if BADGE_SDR
 // --- sdr ---------------------------------------------------------------------
 uint32_t sdrSamples = 0; // De la última ráfaga correcta, para `sdr raw`
 
@@ -3311,7 +3308,6 @@ void runSdr(size_t argc, char **argv) {
                    "cap [n] [80|40|16] | tx [n] | raw [k]]");
   }
 }
-#endif
 
 // ir brand add <nombre> | ir brand rm <b>: marcas propias del control remoto.
 void runIrBrand(size_t argc, char **argv, const char *name) {
@@ -3393,9 +3389,7 @@ void handleLine(char *line) {
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
       strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0 ||
       strcmp(cmd, "wifi") == 0 || keyEdge ||
-#if BADGE_SDR
       strcmp(cmd, "sdr") == 0 ||
-#endif
       (strcmp(cmd, "chal") == 0 && argc > 1 && strcmp(argv[1], "add") == 0) ||
       (strcmp(cmd, "fs") == 0 && argc > 1 && strcmp(argv[1], "rm") == 0);
   const size_t firstNumber =
@@ -3542,10 +3536,8 @@ void handleLine(char *line) {
     runId(argc, argv);
   } else if (strcmp(cmd, "wifi") == 0) {
     runWifi(argc, argv);
-#if BADGE_SDR
   } else if (strcmp(cmd, "sdr") == 0) {
     runSdr(argc, argv);
-#endif
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
   } else if (strcasecmp(cmd, "golazo") == 0) {

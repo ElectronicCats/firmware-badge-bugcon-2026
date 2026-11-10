@@ -319,11 +319,9 @@ bool start() {
   if (jobDone == nullptr) {
     return false;
   }
-#if BADGE_SDR
   if (sdr_rx::active()) {
     return false; // El receptor tiene el radio
   }
-#endif
   makeCredentials();
   job = IDLE;
   closing = false;

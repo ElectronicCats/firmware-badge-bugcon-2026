@@ -7,14 +7,10 @@
  * canales Wi-Fi de 2.4 GHz. Cada muestra es una palabra de 32 bits: I en los
  * bits 0-9, Q en 10-19 (10 bits con signo) y el índice de ganancia en 20-27.
  * Solo con USB y sin el AP de configuración: los dos usan el radio.
- *
- * Solo existe con BADGE_SDR (badge_config.h).
  */
 #pragma once
 
 #include "../../config/badge_config.h"
-
-#if BADGE_SDR
 
 #include <stdint.h>
 
@@ -52,4 +48,3 @@ bool capture(uint32_t n, uint32_t rate, const uint32_t **words,
 
 } // namespace sdr_rx
 
-#endif
