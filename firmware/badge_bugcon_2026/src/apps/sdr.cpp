@@ -29,12 +29,16 @@ constexpr uint8_t CHANNELS = 13;
 constexpr uint32_t RATES[] = {0, 1, 6};
 constexpr uint8_t MSPS[] = {80, 40, 16};
 constexpr uint8_t RATE_COUNT = sizeof(RATES) / sizeof(RATES[0]);
+// ↑/↓ recorre las tasas y, después de la última, el modo TX (DS-11).
+constexpr uint8_t TX_MODE = RATE_COUNT;
+constexpr uint8_t MODE_COUNT = RATE_COUNT + 1;
 
 // Se conservan al regresar.
 uint8_t channel = 6; // 2437 MHz
 uint8_t rate = 0;
 
 uint32_t bursts = 0;     // Ráfagas correctas desde que se abrió
+uint32_t txFrames = 0;   // Tramas que el driver aceptó desde que se abrió
 bool measured = false;   // Hay nivel de la última ráfaga
 float dbfs = 0;
 int peak = 0;
@@ -96,8 +100,22 @@ void capture() {
   app_manager::invalidate();
 }
 
+// Una tanda de probe requests en el canal elegido (sdr_rx::transmit).
+void transmit() {
+  const uint32_t sent = sdr_rx::transmit(cfg::sdr::TX_FRAMES);
+  txFrames += sent;
+  message = sent == cfg::sdr::TX_FRAMES ? "Tanda emitida" : "Falló la emisión\nA: reintentar";
+  LOG_I(TAG, "tx mhz=%lu enviadas=%lu/%lu total=%lu",
+        static_cast<unsigned long>(channelMhz()),
+        static_cast<unsigned long>(sent),
+        static_cast<unsigned long>(cfg::sdr::TX_FRAMES),
+        static_cast<unsigned long>(txFrames));
+  app_manager::invalidate();
+}
+
 void onEnter() {
   bursts = 0;
+  txFrames = 0;
   measured = false;
   start();
   wasOn = sdr_rx::active();
@@ -121,10 +139,11 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     theme::drawCentered(fb, body, y + 2 * line, "canal, ganancia y tasa");
     return;
   }
-  body = theme::drawSoftkeys(fb, body,
-                             sdr_rx::active() ? "Capturar" : "Reintentar",
-                             "Salir");
-  body = theme::drawFooter(fb, body, message, "Izq/Der canal Arr/Ab tasa");
+  const bool tx = rate == TX_MODE;
+  body = theme::drawSoftkeys(
+      fb, body, !sdr_rx::active() ? "Reintentar" : tx ? "Emitir" : "Capturar",
+      "Salir");
+  body = theme::drawFooter(fb, body, message, "Izq/Der canal Arr/Ab modo");
   const int16_t line = theme::FONT.lineHeight;
   constexpr int16_t ROWS = 5;
   int16_t y = body.y + (body.h - ROWS * line) / 2;
@@ -133,6 +152,16 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
            static_cast<unsigned long>(channelMhz()));
   theme::drawCentered(fb, body, y, text);
   y += line;
+  if (tx) {
+    theme::drawCentered(fb, body, y, "Modo TX - Wi-Fi 802.11");
+    y += line;
+    snprintf(text, sizeof(text), "Tramas: %lu", static_cast<unsigned long>(txFrames));
+    theme::drawCentered(fb, body, y, text);
+    y += line;
+    theme::drawCentered(fb, body, y, "Emite en el aire.");
+    theme::drawCentered(fb, body, y + line, "Usa solo en tu entorno");
+    return;
+  }
   snprintf(text, sizeof(text), "%u MS/s - %lu muestras", MSPS[rate],
            static_cast<unsigned long>(cfg::sdr::MAX_SAMPLES));
   theme::drawCentered(fb, body, y, text);
@@ -188,14 +217,15 @@ bool onEvent(const Event &event) {
     return true;
   case Id::Up:
   case Id::Down:
-    rate = (rate + (static_cast<Id>(event.source) == Id::Up ? RATE_COUNT - 1
+    rate = (rate + (static_cast<Id>(event.source) == Id::Up ? MODE_COUNT - 1
                                                              : 1)) %
-           RATE_COUNT;
+           MODE_COUNT;
     measured = false;
+    message = nullptr;
     app_manager::invalidate();
     return true;
   case Id::A:
-    sdr_rx::active() ? capture() : start();
+    !sdr_rx::active() ? start() : rate == TX_MODE ? transmit() : capture();
     return true;
   default:
     return false; // B: atrás
