@@ -9,6 +9,7 @@
 #include <math.h>
 
 #include "../services/power.h"
+#include "../services/sdr/sdr_host.h"
 #include "../services/sdr/sdr_rx.h"
 #include "../services/wifi_config.h"
 #include "../ui/theme.h"
@@ -40,6 +41,7 @@ int peak = 0;
 uint32_t burstUs = 0;
 const char *message = nullptr; // Resultado de la última acción
 bool wasOn = false;            // Para avisar si sdr_rx se apagó solo
+bool hostWas = false;          // Para redibujar al abrir/cerrar el visor
 
 uint32_t channelMhz() { return 2407 + 5 * channel; }
 
@@ -99,6 +101,7 @@ void onEnter() {
   measured = false;
   start();
   wasOn = sdr_rx::active();
+  hostWas = sdr_host::active();
 }
 
 void onExit() {
@@ -108,6 +111,16 @@ void onExit() {
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "SDR");
+  if (sdr_host::active()) {
+    body = theme::drawSoftkeys(fb, body, nullptr, "Cerrar");
+    body = theme::drawFooter(fb, body, message, "B: cerrar el visor");
+    const int16_t line = theme::FONT.lineHeight;
+    const int16_t y = body.y + (body.h - 3 * line) / 2;
+    theme::drawCentered(fb, body, y, "Visor web conectado");
+    theme::drawCentered(fb, body, y + line, "El navegador controla");
+    theme::drawCentered(fb, body, y + 2 * line, "canal, ganancia y tasa");
+    return;
+  }
   body = theme::drawSoftkeys(fb, body,
                              sdr_rx::active() ? "Capturar" : "Reintentar",
                              "Salir");
@@ -136,15 +149,31 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     theme::drawCentered(fb, body, y, text);
   } else {
     theme::drawCentered(fb, body, y,
-                        sdr_rx::active() ? "A: primera ráfaga" : "Apagado");
+                        sdr_rx::active() ? "A: ráfaga - Mantén A: visor"
+                                         : "Apagado");
   }
 }
 
 bool onEvent(const Event &event) {
+  const Id id = static_cast<Id>(event.source);
+  if (event.type == EventType::ButtonLongPress) {
+    if (id == Id::A && sdr_rx::active() && !sdr_host::active()) {
+      message = sdr_host::begin() ? nullptr : "No se pudo abrir el visor";
+      app_manager::invalidate();
+    }
+    return true;
+  }
   if (event.type != EventType::ButtonPressed) {
     return false;
   }
-  switch (static_cast<Id>(event.source)) {
+  if (sdr_host::active()) { // El puerto es del visor: solo B lo cierra
+    if (id == Id::B) {
+      sdr_host::end();
+      message = "Visor cerrado";
+    }
+    return true;
+  }
+  switch (id) {
   case Id::Left:
   case Id::Right:
     channel = (channel - 1 +
@@ -180,6 +209,11 @@ void tick() {
     app_manager::invalidate();
   }
   wasOn = isOn;
+  const bool host = sdr_host::active(); // El visor abre y cierra por su cuenta
+  if (host != hostWas) {
+    hostWas = host;
+    app_manager::invalidate();
+  }
   if (isOn) {
     app_manager::holdOpen(); // Con el receptor encendido no regresa al gafete
   }
