@@ -41,6 +41,7 @@ float dbfs = 0;
 int peak = 0;
 uint32_t burstUs = 0;
 const char *message = nullptr; // Resultado de la última acción
+bool wasOn = false;            // Para avisar si sdr_rx se apagó solo
 
 uint32_t channelMhz() { return 2407 + 5 * channel; }
 
@@ -99,6 +100,7 @@ void onEnter() {
   bursts = 0;
   measured = false;
   start();
+  wasOn = sdr_rx::active();
 }
 
 void onExit() {
@@ -174,17 +176,15 @@ bool onEvent(const Event &event) {
 }
 
 void tick() {
-  if (!sdr_rx::active()) {
-    return;
-  }
-  if (power::state() != power::State::Usb) {
-    sdr_rx::end();
+  const bool isOn = sdr_rx::active();
+  if (wasOn && !isOn) { // sdr_rx::update() lo apagó: se quitó el USB
     message = "Se quitó el USB\nReceptor apagado";
-    LOG_I(TAG, "sin USB: receptor apagado");
     app_manager::invalidate();
-    return;
   }
-  app_manager::holdOpen(); // Con el receptor encendido no regresa al gafete
+  wasOn = isOn;
+  if (isOn) {
+    app_manager::holdOpen(); // Con el receptor encendido no regresa al gafete
+  }
 }
 
 } // namespace
