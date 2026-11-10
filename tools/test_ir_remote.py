@@ -207,6 +207,33 @@ static void phase1() {
   CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) == 0);
   memset(p.protocol, 'N', sizeof(p.protocol)); // Sin terminador
   CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) == 0);
+  // La dirección o el comando no caben en los bits del protocolo (NEC: 8+8).
+  strcpy(p.protocol, "NEC");
+  p.address = 0x1FF;
+  CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) == 0);
+  p.address = 4;
+  p.command = 0x100;
+  CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) == 0);
+  p.command = 8;
+  CHECK(storage::save("ir0_3.bin", 2, &p, sizeof(p)) && load(0, 3, big) > 0);
+  // En crudo: truncado (par), con un tiempo en 0 o vacío no se carga; el
+  // botón sigue contando como aprendido (la app lo muestra "(dañado)").
+  const uint16_t zero[3] = {9000, 0, 560};
+  CHECK(putRaw(0, 3, 1, odd, 4) && load(0, 3, big) == 0);
+  CHECK(putRaw(0, 3, 1, zero, 6) && load(0, 3, big) == 0);
+  CHECK(putRaw(0, 3, 1, odd, 0) && load(0, 3, big) == 0);
+  CHECK(putRaw(0, 3, 3, odd, 6) && load(0, 3, big) == 0); // Versión 3
+  uint16_t masks3[BRANDS];
+  learned(masks3);
+  CHECK(masks3[0] & (1u << 3));
+  CHECK(!putRaw(0, BUTTONS, 1, odd, 6) && !putRaw(BRANDS, 0, 1, odd, 6));
+  CHECK(putRaw(0, 3, 1, odd, 6) && load(0, 3, big) == 3);
+  // Toda portadora que sale de decode() está en el rango de setCarrier().
+  for (size_t i = 0; i <= ir_protocol::VARIANT_COUNT; ++i) {
+    const uint32_t hz = (i < ir_protocol::VARIANT_COUNT
+                             ? ir_protocol::VARIANTS[i] : ir_protocol::UNKNOWN).carrierHz;
+    CHECK(hz >= cfg::ir::CARRIER_MIN_HZ && hz <= cfg::ir::CARRIER_MAX_HZ);
+  }
   CHECK(erase(0, 3));
   // RC6 (Mi TV › Encender): el toggle cambia la trama, NEC no.
   static uint16_t other[cfg::remote::MAX_DURATIONS];
