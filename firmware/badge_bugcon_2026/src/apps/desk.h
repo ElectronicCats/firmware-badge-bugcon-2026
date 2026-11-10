@@ -3,8 +3,8 @@
  * @brief Modo Escritorio (post-evento): el badge conectado por USB en
  * el escritorio. Menú > Herramientas.
  *
- * Cuatro vistas, Izquierda/Derecha cambian de una a otra (con un refresco
- * completo):
+ * Cuatro vistas (cinco con BADGE_SDR), Izquierda/Derecha cambian de una a
+ * otra (con un refresco completo):
  *  - Reloj: la hora en grande y la fecha (app_manager::localTime(), se fija
  *    con `TIME` por USB: `tools/badge_usb.py time`); cambia cada minuto.
  *  - Marco: un slot de imagen a pantalla completa (services/slots, apps/frame,
@@ -23,6 +23,9 @@
  *    cada cfg::desk::TOKENS_REDRAW_MS. Con meta y USB, los LEDs son el
  *    medidor hoy/meta de la página (los 6 en rojo al llegar); A lo prende y
  *    apaga.
+ *  - SDR (solo con BADGE_SDR): tarjeta de entrada; con USB, A abre la app
+ *    sdr (apps/sdr) y B en ella regresa a esta vista. Sin USB dice por qué
+ *    no abre.
  *
  * LEDs: A en el reloj y el marco cambia la luz ambiental (apagada, cálida,
  * blanca, ola); el comando USB `LED <rrggbb>` los usa de notificador desde la
