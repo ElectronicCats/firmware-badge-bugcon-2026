@@ -16,6 +16,13 @@
 
 #include <Arduino.h>
 
+// Receptor SDR (services/sdr/sdr_rx): variante de build, apagada por omisión
+// para que el binario normal no la lleve. Se enciende con
+// `scripts/compile.sh --sdr` (-DBADGE_SDR=1).
+#ifndef BADGE_SDR
+#define BADGE_SDR 0
+#endif
+
 namespace cfg {
 
 // ---------------------------------------------------------------------------

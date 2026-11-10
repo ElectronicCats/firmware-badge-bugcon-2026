@@ -227,6 +227,7 @@ si tu usuario no está en el grupo `dialout`/`uucp`. Es idempotente; además,
 ./scripts/compile.sh -L 4            # con logs de depuración
 ./scripts/compile.sh --clean         # recompila desde cero
 ./scripts/compile.sh -o ~/builds     # además copia los .bin a ~/builds
+./scripts/compile.sh --sdr           # variante con el receptor SDR (no es la del evento)
 ```
 
 | Opción                  | Efecto                                                          |

@@ -134,18 +134,20 @@ ensure_toolchain() {
 # --------------------------------------------------------------------------- #
 # Compilación
 # --------------------------------------------------------------------------- #
-# compile_firmware <log_level|""> <clean 0|1> <verbose 0|1>
+# compile_firmware <log_level|""> <clean 0|1> <verbose 0|1> [sdr 0|1]
 # Deja los binarios (.bin, .merged.bin, .elf, …) en $BUILD_DIR.
 compile_firmware() {
-  local log_level="$1" clean="$2" verbose="$3"
-  local args=(--profile "$PROFILE" --output-dir "$BUILD_DIR")
+  local log_level="$1" clean="$2" verbose="$3" sdr="${4:-0}"
+  local args=(--profile "$PROFILE" --output-dir "$BUILD_DIR") defines=""
   # build.defines (vacío en el core) en lugar de build.extra_flags: sobrescribir
   # este último borraría los flags de USB CDC que pone el core para el ESP32-S3.
-  [[ -n "$log_level" ]] && args+=(--build-property "build.defines=-DBADGE_LOG_LEVEL=$log_level")
+  [[ -n "$log_level" ]] && defines+=" -DBADGE_LOG_LEVEL=$log_level"
+  [[ "$sdr" -eq 1 ]] && defines+=" -DBADGE_SDR=1"
+  [[ -n "$defines" ]] && args+=(--build-property "build.defines=${defines# }")
   [[ "$clean" -eq 1 ]] && args+=(--clean)
   [[ "$verbose" -eq 1 ]] && args+=(--verbose)
 
-  info "Perfil: $C_DIM$PROFILE$C_RST · log: $C_DIM${log_level:-por defecto}$C_RST"
+  info "Perfil: $C_DIM$PROFILE$C_RST · log: $C_DIM${log_level:-por defecto}$C_RST$([[ "$sdr" -eq 1 ]] && echo " · SDR")"
   mkdir -p "$BUILD_DIR"
   arduino-cli compile "${args[@]}" "$SKETCH_DIR" || die "Falló la compilación."
   ok "Compilación correcta → $C_DIM$BUILD_DIR$C_RST"
