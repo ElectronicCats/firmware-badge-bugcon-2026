@@ -47,6 +47,7 @@
 #include "../services/ir_remote.h"
 #include "../services/battery.h"
 #include "../services/power.h"
+#include "../services/sdr/esdr_burst_proto.h"
 #include "../services/sdr/sdr_host.h"
 #include "../services/sdr/sdr_rx.h"
 #include "../services/secrets.h"
@@ -299,6 +300,7 @@ constexpr const char *HELP =
     "  sdr cap [n] [r]   ráfaga de n muestras (4096) a r = 80|40|16 MS/s\r\n"
     "  sdr tx [n]        n probe requests crudas (5) en el canal sintonizado\r\n"
     "  sdr raw [k]       primeras k muestras de la ráfaga: 'I Q ganancia'\r\n"
+    "  sdr dump          la última ráfaga en hex con CRC32 (DUMP … / OK)\r\n"
     "  pwr               estado de energía, holds, ms sin entrada,\r\n"
     "                    ms en cada estado y light sleeps\r\n"
     "  pwr usb <0|1>     1 = light sleep aun con el cable USB (pruebas;\r\n"
@@ -3257,6 +3259,36 @@ void runSdrCapture(long n, long msps) {
                 rms > 0 ? 20 * log10(rms / 512) : -99.0, peak, gmin, gmax);
 }
 
+// sdr dump: la última ráfaga cruda. "DUMP mhz= n= msps= crc=" (CRC32 de zlib
+// sobre las n palabras de 32 bits, little-endian), n palabras en hex de 8
+// dígitos, 64 por línea, y "OK". El anfitrión compara el CRC: el CDC puede
+// perder bytes si nadie lee.
+void runSdrDump() {
+  const sdr_rx::Burst b = sdr_rx::lastBurst();
+  if (b.n == 0 || sdr_host::active()) {
+    Serial.println("ERR sin ráfaga (sdr on y sdr cap primero)");
+    return;
+  }
+  const uint32_t *iq = reinterpret_cast<const uint32_t *>(cfg::sdr::WINDOW_START);
+  Serial.printf("DUMP mhz=%lu n=%lu msps=%lu crc=%08lx\r\n",
+                static_cast<unsigned long>(b.mhz),
+                static_cast<unsigned long>(b.n),
+                b.rate == 0 ? 80ul : b.rate == 1 ? 40ul : 16ul,
+                static_cast<unsigned long>(esdr_crc32(
+                    reinterpret_cast<const uint8_t *>(iq), b.n * 4)));
+  char line[64 * 8 + 3];
+  for (uint32_t i = 0; i < b.n;) {
+    size_t len = 0;
+    for (uint32_t k = 0; k < 64 && i < b.n; ++k, ++i) {
+      len += snprintf(line + len, 9, "%08lx", static_cast<unsigned long>(iq[i]));
+    }
+    line[len++] = '\r';
+    line[len++] = '\n';
+    Serial.write(reinterpret_cast<const uint8_t *>(line), len);
+  }
+  Serial.println("OK");
+}
+
 void runSdr(size_t argc, char **argv) {
   const char *mode = argc > 1 ? argv[1] : "";
   long a = -1, b = -1;
@@ -3275,6 +3307,8 @@ void runSdr(size_t argc, char **argv) {
     // Tras el OK el puerto es del visor hasta RELEASE, `sdr off` o 1 min en silencio
     Serial.println(sdr_host::begin() ? "OK host"
                                      : "ERR sesión activa, sin USB, AP encendido o Wi-Fi");
+  } else if (strcmp(mode, "dump") == 0 && argc == 2) {
+    runSdrDump();
   } else if (strcmp(mode, "off") == 0 && argc == 2) {
     sdr_rx::end();
     Serial.println("OK");
@@ -3310,7 +3344,7 @@ void runSdr(size_t argc, char **argv) {
     Serial.println("OK");
   } else {
     Serial.println("ERR uso: sdr [on | off | freq <MHz> | gain auto|<0..79> | "
-                   "cap [n] [80|40|16] | tx [n] | raw [k] | host]");
+                   "cap [n] [80|40|16] | tx [n] | raw [k] | dump | host]");
   }
 }
 
