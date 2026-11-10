@@ -731,6 +731,11 @@ constexpr uint32_t TX_MAX_FRAMES = 100;  // Tope por llamada
 constexpr uint32_t TX_GAP_US = 1000;     // Entre tramas y entre reintentos
 constexpr uint32_t TX_RETRIES = 20;      // Si el búfer TX sigue ocupado
 constexpr char TX_SSID[] = "BUGCON-SDR-TX";
+// Sesión del visor web (sdr_host): una tarea que lee el puerto en exclusiva.
+constexpr uint32_t HOST_IDLE_MS = 60000;     // Sin líneas del visor: se cierra
+constexpr uint32_t HOST_WRITE_STALL_MS = 2000; // El visor dejó de leer
+constexpr uint32_t HOST_POLL_MS = 5;         // Espera entre lecturas del puerto
+constexpr uint32_t HOST_STACK_BYTES = 6144;
 } // namespace sdr
 
 // ---------------------------------------------------------------------------
