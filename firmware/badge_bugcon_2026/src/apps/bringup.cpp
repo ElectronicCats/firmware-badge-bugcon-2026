@@ -45,6 +45,7 @@
 #include "../services/ir_link.h"
 #include "../services/ir_protocol.h"
 #include "../services/ir_remote.h"
+#include "../services/battery.h"
 #include "../services/power.h"
 #include "../services/secrets.h"
 #include "../services/specials.h"
@@ -295,6 +296,7 @@ constexpr const char *HELP =
     "  pwr wake <gpio>   el próximo light sleep fuerza el pin a despertar:\r\n"
     "                    0 = BOOT (pull-down), 17 = IR (IO18 sin salida);\r\n"
     "                    en `pwr deep`, el ULP baja el botón\r\n"
+    "  pwr bat [mAh]     pilas consumidas (uAh) y nivel; con mAh las fija\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
@@ -1732,6 +1734,18 @@ void startPower(const char *mode, long value) {
     Serial.println("OK");
     return;
   }
+  if (strcmp(mode, "bat") == 0) {
+    // `pwr bat` lee; `pwr bat <mAh>` fija lo consumido (prueba del indicador).
+    if (value > 0) {
+      battery::setConsumedUah(static_cast<uint32_t>(value) * 1000);
+    } else {
+      battery::update();
+    }
+    Serial.printf("OK consumido_uah=%lu nivel=%d\r\n",
+                  static_cast<unsigned long>(battery::consumedUah()),
+                  static_cast<int>(battery::level()));
+    return;
+  }
   if (strcmp(mode, "wake") == 0) {
     Serial.println(power::testWake(static_cast<int8_t>(value))
                        ? "OK"
@@ -1740,7 +1754,7 @@ void startPower(const char *mode, long value) {
   }
   if ((strcmp(mode, "light") != 0 && strcmp(mode, "deep") != 0) || value <= 0) {
     Serial.println("ERR uso: pwr cpu <MHz> | pwr light|deep <s> | pwr usb "
-                   "<0|1> | pwr wake <gpio>");
+                   "<0|1> | pwr wake <gpio> | pwr bat [mAh]");
     return;
   }
   pwrDeep = strcmp(mode, "deep") == 0;
