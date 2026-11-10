@@ -8,6 +8,8 @@
 
 #if BADGE_SDR
 
+#include <string.h>
+
 #include <esp_event.h>
 #include <esp_rom_sys.h>
 #include <esp_timer.h>
@@ -165,6 +167,43 @@ bool setGain(bool manual, uint32_t index) {
     phy_force_rx_gain(0, 0);
   }
   return true;
+}
+
+uint32_t transmit(uint32_t n) {
+  if (!on || n == 0 || n > cfg::sdr::TX_MAX_FRAMES) {
+    return 0;
+  }
+  esp_wifi_set_channel((mhz - 2407) / 5, WIFI_SECOND_CHAN_NONE);
+  static uint32_t seq = 0;
+  constexpr size_t SSID_LEN = sizeof(cfg::sdr::TX_SSID) - 1;
+  uint8_t f[24 + 2 + SSID_LEN + 10 + 3] = {
+      0x40, 0x00, 0x00, 0x00,                   // Probe request, duración
+      0xff, 0xff, 0xff, 0xff, 0xff, 0xff,       // Destino: broadcast
+      0x02, 0xbc, 0x26, 0,    0,    0,          // Origen: local + contador
+      0xff, 0xff, 0xff, 0xff, 0xff, 0xff,       // BSSID: broadcast
+      0x00, 0x00,                               // Secuencia (la rellena el MAC)
+      0x00, SSID_LEN};                          // Etiqueta SSID
+  memcpy(&f[26], cfg::sdr::TX_SSID, SSID_LEN);
+  const uint8_t tail[] = {0x01, 8,    0x82, 0x84, 0x8b, 0x96,   // Tasas
+                          0x0c, 0x12, 0x18, 0x24, 0x03, 1, static_cast<uint8_t>((mhz - 2407) / 5)};
+  memcpy(&f[26 + SSID_LEN], tail, sizeof(tail));
+  uint32_t sent = 0;
+  for (uint32_t i = 0; i < n; ++i, ++seq) {
+    f[13] = seq >> 16;
+    f[14] = seq >> 8;
+    f[15] = seq;
+    // Con pocos búferes TX la trama anterior sigue en el aire: esperar.
+    esp_err_t e = ESP_ERR_NO_MEM;
+    for (uint32_t t = 0; e == ESP_ERR_NO_MEM && t < cfg::sdr::TX_RETRIES; ++t) {
+      e = esp_wifi_80211_tx(WIFI_IF_STA, f, sizeof(f), false);
+      if (e == ESP_ERR_NO_MEM) {
+        esp_rom_delay_us(cfg::sdr::TX_GAP_US);
+      }
+    }
+    sent += e == ESP_OK;
+    esp_rom_delay_us(cfg::sdr::TX_GAP_US);
+  }
+  return sent;
 }
 
 bool capture(uint32_t n, uint32_t rate, const uint32_t **words,

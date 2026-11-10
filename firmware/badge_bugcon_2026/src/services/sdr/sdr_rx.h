@@ -36,6 +36,13 @@ uint32_t frequency();
 bool setGain(bool manual, uint32_t index);
 
 /**
+ * Emite n probe requests crudas (broadcast, SSID cfg::sdr::TX_SSID) en el canal
+ * sintonizado, a cfg::sdr::TX_GAP_US una de otra. n ≤ cfg::sdr::TX_MAX_FRAMES.
+ * Devuelve cuántas aceptó el driver (0 con el receptor apagado).
+ */
+uint32_t transmit(uint32_t n);
+
+/**
  * Captura una ráfaga de n muestras. rate es el código del protocolo
  * (0 = 80 MS/s, 1 = 40, 6 = 16). Firma de esdr_spectrum_acquire_fn: words
  * apunta a la ventana de captura, válida hasta la siguiente ráfaga.

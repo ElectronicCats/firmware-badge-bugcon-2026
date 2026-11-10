@@ -729,8 +729,15 @@ constexpr uint32_t GAIN_MAX = 79; // Índice de phy_force_rx_gain
 // el heap mínimo caía a 1 KB. Con los mínimos, las que no caben se pierden.
 constexpr int STATIC_RX_BUFFERS = 2;  // 2..25 (core: 8)
 constexpr int DYNAMIC_RX_BUFFERS = 4; // ≥ los estáticos; 0 = sin límite (core: 32)
-constexpr int STATIC_TX_BUFFERS = 1;  // 1..64 (core: 8)
+constexpr int STATIC_TX_BUFFERS = 2;  // 1..64 (core: 8); con 1 la TX se atasca
 constexpr int MGMT_SHORT_BUFFERS = 6; // 6..32 (core: 32)
+// TX de prueba: probe requests crudas (sdr_rx::transmit). Una pulsación emite
+// una tanda corta y sale; el límite evita saturar el canal desde la consola.
+constexpr uint32_t TX_FRAMES = 5;        // Tramas por tanda
+constexpr uint32_t TX_MAX_FRAMES = 100;  // Tope por llamada
+constexpr uint32_t TX_GAP_US = 1000;     // Entre tramas y entre reintentos
+constexpr uint32_t TX_RETRIES = 20;      // Si el búfer TX sigue ocupado
+constexpr char TX_SSID[] = "BUGCON-SDR-TX";
 } // namespace sdr
 
 // ---------------------------------------------------------------------------
