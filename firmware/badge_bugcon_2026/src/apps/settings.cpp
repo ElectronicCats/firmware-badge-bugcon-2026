@@ -12,6 +12,7 @@
 #include "../services/challenge_engine.h"
 #include "../services/champion.h"
 #include "../services/ir_remote.h"
+#include "../services/storage.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -24,12 +25,21 @@ namespace settings {
 namespace {
 
 constexpr const char *TAG = "ajustes";
+constexpr const char *FILE_NAME = "settings.bin"; // Brillo elegido (1 byte)
+constexpr uint16_t FORMAT = 1;
 
 using app_manager::Area;
 using buttons::Id;
 using gfx::Color;
 
-enum Option : uint8_t { BATTERY, PROGRESS, DATA, OPTION_COUNT };
+enum Option : uint8_t {
+  BATTERY,
+  BRIGHTNESS,
+  HOWTO,
+  PROGRESS,
+  DATA,
+  OPTION_COUNT
+};
 
 struct Choice {
   const char *label;
@@ -42,6 +52,8 @@ const Choice CHOICES[OPTION_COUNT] = {
     // Sin borrado: la pantalla es la de CONFIRM_BATTERY, no la de CONFIRM.
     {"Pilas nuevas", "¿Pilas nuevas?",
      "El indicador de pilas\nvuelve a lleno.", "Indicador de pilas en lleno"},
+    {"Brillo de LEDs", nullptr, nullptr, nullptr}, // Pantalla BRIGHT
+    {"Cómo usar", nullptr, nullptr, nullptr},      // Pantalla HOW
     {"Borrar progreso", "¿Borrar progreso?",
      "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tiros "
      "de los retos",
@@ -79,6 +91,8 @@ bool erase(size_t option) {
     ok = tvgone::reset() && ok;
     ok = ir_remote::reset() && ok;
     ok = card::reset() && ok;
+    ok = (!storage::exists(FILE_NAME) || storage::remove(FILE_NAME)) && ok;
+    led_fx::setBrightness(cfg::leds::DEFAULT_BRIGHTNESS);
   }
   LOG_I(TAG, "%s: %s", CHOICES[option].label, ok ? "ok" : "falló");
   return ok;
@@ -159,6 +173,121 @@ bool onBatteryEvent(const Event &event) {
 const app_manager::App CONFIRM_BATTERY = {
     "pilas", true, nullptr, nullptr, onBatteryEvent, drawBattery, nullptr};
 
+// --- Brillo de LEDs: Izq/Der cambian y los 6 LEDs muestran el nivel ------------
+constexpr uint8_t LEVELS[] = {8, 16, cfg::leds::DEFAULT_BRIGHTNESS, 48,
+                              cfg::leds::MAX_BRIGHTNESS};
+constexpr size_t LEVEL_COUNT = sizeof(LEVELS);
+uint8_t levelAtEnter = 0;
+
+size_t levelIndex() {
+  size_t best = 0;
+  for (size_t i = 1; i < LEVEL_COUNT; ++i) {
+    if (abs(LEVELS[i] - led_fx::brightness()) <
+        abs(LEVELS[best] - led_fx::brightness())) {
+      best = i;
+    }
+  }
+  return best;
+}
+
+void onBrightEnter() {
+  levelAtEnter = led_fx::brightness();
+  led_fx::fill({255, 255, 255});
+}
+
+void onBrightExit() {
+  led_fx::stop();
+  const uint8_t level = led_fx::brightness();
+  if (level != levelAtEnter) {
+    storage::save(FILE_NAME, FORMAT, &level, sizeof(level));
+  }
+}
+
+void drawBright(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Brillo de LEDs");
+  body = theme::drawSoftkeys(fb, body, nullptr, "Listo");
+  body = theme::drawFooter(fb, body, nullptr, "Izq / Der: cambiar");
+  constexpr int16_t BOX = 20;
+  constexpr int16_t GAP = 8;
+  const int16_t left =
+      body.x + (body.w - (LEVEL_COUNT * BOX + (LEVEL_COUNT - 1) * GAP)) / 2;
+  const int16_t top = body.y + (body.h - BOX) / 2;
+  for (size_t i = 0; i < LEVEL_COUNT; ++i) {
+    const int16_t x = left + i * (BOX + GAP);
+    if (i <= levelIndex()) {
+      fb.fillRect(x, top, BOX, BOX, Color::Black);
+    } else {
+      fb.drawRect(x, top, BOX, BOX, Color::Black);
+    }
+  }
+}
+
+bool onBrightEvent(const Event &event) {
+  if (event.type != EventType::ButtonPressed) {
+    return false;
+  }
+  const size_t now = levelIndex();
+  if (event.source == static_cast<uint8_t>(Id::Left) && now > 0) {
+    led_fx::setBrightness(LEVELS[now - 1]);
+  } else if (event.source == static_cast<uint8_t>(Id::Right) &&
+             now + 1 < LEVEL_COUNT) {
+    led_fx::setBrightness(LEVELS[now + 1]);
+  } else {
+    return false; // B sale
+  }
+  app_manager::invalidate();
+  return true;
+}
+
+const app_manager::App BRIGHT = {"brillo", true,        onBrightEnter,
+                                 onBrightExit, onBrightEvent, drawBright,
+                                 nullptr};
+
+// --- Cómo usar: tres pantallas, A pasa a la siguiente --------------------------
+struct Page {
+  const char *title;
+  const char *lines;
+};
+
+const Page PAGES[] = {
+    {"Cómo usar 1/3",
+     "En el gafete, A abre el menú.\nFlechas: elegir.\nA: entrar. B: "
+     "atrás.\nSostén B: volver al gafete."},
+    {"Cómo usar 2/3",
+     "Infrarrojo: Enviar mi estampa\no Recibir.\nJunta las puntas de arriba\n"
+     "de los dos badges y no los\nmuevas."},
+    {"Cómo usar 3/3",
+     "Para apagar, mueve SW1.\nLa pantalla conserva tu\ngafete sin energía.\n"
+     "Sin tocarlo, el badge duerme\ny un botón lo despierta."},
+};
+constexpr size_t PAGE_COUNT = sizeof(PAGES) / sizeof(PAGES[0]);
+size_t page = 0;
+
+void onHowEnter() { page = 0; }
+
+void drawHow(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, PAGES[page].title);
+  body = theme::drawSoftkeys(fb, body, page + 1 < PAGE_COUNT ? "Siguiente" : "Listo",
+                             "Atrás");
+  fb.drawText(body.x + 2, body.y + theme::FONT.lineHeight / 2, PAGES[page].lines,
+              theme::FONT, Color::Black);
+}
+
+bool onHowEvent(const Event &event) {
+  if (!isPress(event, Id::A)) {
+    return false; // B sale
+  }
+  if (++page < PAGE_COUNT) {
+    app_manager::invalidate();
+  } else {
+    app_manager::pop();
+  }
+  return true;
+}
+
+const app_manager::App HOW = {"como", true,       onHowEnter, nullptr,
+                              onHowEvent, drawHow, nullptr};
+
 // --- Lista -------------------------------------------------------------------
 void onEnter() { notice = nullptr; }
 
@@ -177,7 +306,10 @@ bool onEvent(const Event &event) {
     app_manager::invalidate();
   }
   if (isPress(event, Id::A)) {
-    app_manager::push(selected == BATTERY ? CONFIRM_BATTERY : CONFIRM);
+    app_manager::push(selected == BATTERY      ? CONFIRM_BATTERY
+                      : selected == BRIGHTNESS ? BRIGHT
+                      : selected == HOWTO      ? HOW
+                                               : CONFIRM);
   } else if (!theme::listEvent(event, OPTION_COUNT, selected)) {
     return false;
   }
@@ -188,5 +320,16 @@ bool onEvent(const Event &event) {
 
 const app_manager::App APP = {"settings", true, onEnter, nullptr,
                               onEvent,    draw, nullptr};
+
+bool init() {
+  uint16_t version = 0;
+  uint8_t level = 0;
+  if (storage::load(FILE_NAME, version, &level, sizeof(level)) ==
+          static_cast<int32_t>(sizeof(level)) &&
+      version == FORMAT) {
+    led_fx::setBrightness(level);
+  }
+  return true; // Sin archivo: el brillo de fábrica
+}
 
 } // namespace settings

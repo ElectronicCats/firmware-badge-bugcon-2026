@@ -21,4 +21,7 @@
 
 namespace settings {
 extern const app_manager::App APP; // "settings"
+
+/** Aplica el brillo de LEDs guardado (después de storage::init). */
+bool init();
 } // namespace settings

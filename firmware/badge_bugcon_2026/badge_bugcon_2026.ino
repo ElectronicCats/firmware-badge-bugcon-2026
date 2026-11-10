@@ -47,9 +47,10 @@
  *  - Estampa de campeón (services/champion): al cierre (`CAMPEON` por
  *    USB o la fecha con el reloj fijado) el gafete pasa a mostrar las
  *    estadísticas congeladas, lo que queda en la e-paper sin energía.
- *  - Ajustes (apps/settings): borrar el progreso (récords y álbum) o todos
- *    los datos (además, mi estampa), con confirmación.
- *  - QA de producción (apps/qa): A+B presionados al encender o el
+ *  - Ajustes (apps/settings): pilas nuevas, brillo de LEDs, cómo usar y
+ *    borrar el progreso (récords y álbum) o todos los datos (además, mi
+ *    estampa), con confirmación.
+ *  - QA de producción (apps/qa): A+B sostenidos 2 s al encender o el
  *    comando USB `QA`; `QA GOLD` abre el badge dorado que devuelve los PING.
  *  - El puerto USB (services/usb_protocol; Hardware CDC) atiende
  *    los comandos del protocolo del keychain (en MAYÚSCULAS: INFO, UPLD...);
@@ -156,6 +157,8 @@ const Module MODULES[] = {
     // Indicador de pilas: lee lo consumido; después de power (tiempos) y de
     // storage. La barra de estado lo dibuja app_manager.
     {"battery", battery::init},
+    // Brillo de LEDs elegido en Ajustes; necesita storage.
+    {"settings", settings::init},
 };
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
