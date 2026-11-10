@@ -149,7 +149,7 @@ static void test_the_identity_is_the_one_the_viewer_expects(void) {
   TEST_ASSERT_TRUE(esdr_reply_info(reply, sizeof(reply)) > 0);
   /* The viewer applies /^(ESP32|C2|C3|C5|C6|C61|H2|S2|S3|S31)SDR 6 burst
      (\d+)$/ and wants the burst count between 4096 and 16384. */
-  TEST_ASSERT_EQUAL_STRING("C6SDR 6 burst 16380\n", reply);
+  TEST_ASSERT_EQUAL_STRING("S3SDR 6 burst 16380\n", reply);
 }
 
 static void test_the_caps_only_advertise_what_is_implemented(void) {
@@ -231,7 +231,7 @@ static void test_the_version_reply_is_the_json_the_viewer_parses(void) {
 
   TEST_ASSERT_TRUE(esdr_reply_version(reply, sizeof(reply)) > 0);
   TEST_ASSERT_NOT_NULL(strstr(reply, "VERSION {"));
-  TEST_ASSERT_NOT_NULL(strstr(reply, "\"profile\":\"esp32c6\""));
+  TEST_ASSERT_NOT_NULL(strstr(reply, "\"profile\":\"esp32s3\""));
   TEST_ASSERT_NOT_NULL(strstr(reply, "\"revision\":\"unknown\""));
 
   /* The viewer wants the build date to be the date part of the timestamp,

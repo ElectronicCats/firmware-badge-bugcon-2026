@@ -45,7 +45,7 @@ extern "C" {
 /* The identity the viewer expects. The regex it applies is
    /^(ESP32|C2|C3|C5|C6|C61|H2|S2|S3|S31)SDR 6 burst (\d+)$/ and the burst
    count has to be between 4096 and 16384. */
-#define ESDR_FAMILY_ID        "C6SDR"
+#define ESDR_FAMILY_ID        "S3SDR"
 #define ESDR_PROTOCOL_VERSION 6
 
 /* The lowest and highest frequency Minino can actually tune: the dump engine

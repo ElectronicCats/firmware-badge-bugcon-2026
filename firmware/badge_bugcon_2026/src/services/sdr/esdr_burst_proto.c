@@ -323,14 +323,14 @@ size_t esdr_reply_version(char* out, size_t len) {
   char text[160];
 
   /* The viewer parses this as JSON and compares the profile against the chip
-     it thinks it is talking to, so the profile has to be "esp32c6". The
+     it thinks it is talking to, so the profile has to be "esp32s3". The
      revision is "unknown" because Minino does not embed the git metadata;
      the viewer accepts that and only uses it to warn about an older
      firmware. */
   build_date_iso(date, sizeof(date));
   snprintf(text, sizeof(text),
            "VERSION {\"revision\":\"unknown\",\"build_date\":\"%s\","
-           "\"build_timestamp\":\"%sT00:00:00Z\",\"profile\":\"esp32c6\"}\n",
+           "\"build_timestamp\":\"%sT00:00:00Z\",\"profile\":\"esp32s3\"}\n",
            date, date);
   return emit(out, len, text);
 }
