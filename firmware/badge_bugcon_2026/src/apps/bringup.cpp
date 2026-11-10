@@ -47,6 +47,7 @@
 #include "../services/ir_remote.h"
 #include "../services/battery.h"
 #include "../services/power.h"
+#include "../services/sdr/sdr_host.h"
 #include "../services/sdr/sdr_rx.h"
 #include "../services/secrets.h"
 #include "../services/specials.h"
@@ -3262,14 +3263,18 @@ void runSdr(size_t argc, char **argv) {
   const bool numA = argc > 2 && parseNumber(argv[2], a);
   const bool numB = argc > 3 && parseNumber(argv[3], b);
   if (argc == 1) {
-    Serial.printf("SDR on=%d mhz=%lu heap=%lu largest=%lu min=%lu\r\n",
-                  sdr_rx::active(),
+    Serial.printf("SDR on=%d host=%d mhz=%lu heap=%lu largest=%lu min=%lu\r\n",
+                  sdr_rx::active(), sdr_host::active(),
                   static_cast<unsigned long>(sdr_rx::frequency()),
                   static_cast<unsigned long>(ESP.getFreeHeap()),
                   static_cast<unsigned long>(ESP.getMaxAllocHeap()),
                   static_cast<unsigned long>(ESP.getMinFreeHeap()));
   } else if (strcmp(mode, "on") == 0 && argc == 2) {
     Serial.println(sdr_rx::begin() ? "OK" : "ERR sin USB, AP encendido o Wi-Fi");
+  } else if (strcmp(mode, "host") == 0 && argc == 2) {
+    // Tras el OK el puerto es del visor hasta RELEASE, `sdr off` o 1 min en silencio
+    Serial.println(sdr_host::begin() ? "OK host"
+                                     : "ERR sesión activa, sin USB, AP encendido o Wi-Fi");
   } else if (strcmp(mode, "off") == 0 && argc == 2) {
     sdr_rx::end();
     Serial.println("OK");
@@ -3305,7 +3310,7 @@ void runSdr(size_t argc, char **argv) {
     Serial.println("OK");
   } else {
     Serial.println("ERR uso: sdr [on | off | freq <MHz> | gain auto|<0..79> | "
-                   "cap [n] [80|40|16] | tx [n] | raw [k]]");
+                   "cap [n] [80|40|16] | tx [n] | raw [k] | host]");
   }
 }
 
