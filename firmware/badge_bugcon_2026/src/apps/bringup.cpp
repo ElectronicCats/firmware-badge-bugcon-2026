@@ -58,6 +58,7 @@
 #include "../ui/theme.h"
 #include "cup.h"
 #include "futbolito.h"
+#include "lowbattery.h"
 #include "penalty.h"
 #include "remote.h"
 
@@ -297,6 +298,7 @@ constexpr const char *HELP =
     "                    0 = BOOT (pull-down), 17 = IR (IO18 sin salida);\r\n"
     "                    en `pwr deep`, el ULP baja el botón\r\n"
     "  pwr bat [mAh]     pilas consumidas (uAh) y nivel; con mAh las fija\r\n"
+    "  pwr low           aviso \"Cambia las pilas\" y deep sleep (brownout)\r\n"
     "  pwr cpu <MHz>     frecuencia de CPU (80/160/240)\r\n"
     "  pwr light|deep <s> duerme s segundos tras 10 s para desconectar el "
     "USB\r\n"
@@ -1745,6 +1747,11 @@ void startPower(const char *mode, long value) {
                   static_cast<unsigned long>(battery::consumedUah()),
                   static_cast<int>(battery::level()));
     return;
+  }
+  if (strcmp(mode, "low") == 0) { // Como el arranque tras un brownout
+    Serial.println("OK");
+    Serial.flush();
+    lowbattery::sleepNow();
   }
   if (strcmp(mode, "wake") == 0) {
     Serial.println(power::testWake(static_cast<int8_t>(value))
