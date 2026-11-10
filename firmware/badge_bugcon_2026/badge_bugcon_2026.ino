@@ -81,6 +81,7 @@
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
 #include "src/apps/lights.h"
+#include "src/apps/lowbattery.h"
 #include "src/apps/menu.h"
 #include "src/apps/penalty.h"
 #include "src/apps/qa.h"
@@ -99,12 +100,12 @@
 #include "src/peripherals/leds.h"
 #include "src/sensors/accelerometer.h"
 #include "src/services/album.h"
+#include "src/services/battery.h"
 #include "src/services/card.h"
 #include "src/services/challenge_engine.h"
 #include "src/services/champion.h"
 #include "src/services/identity.h"
 #include "src/services/ir_link.h"
-#include "src/services/battery.h"
 #include "src/services/power.h"
 #include "src/services/secrets.h"
 #include "src/services/specials.h"
@@ -198,6 +199,12 @@ void setup() {
   }
   if (!app_manager::init(APPS, sizeof(APPS) / sizeof(APPS[0]))) {
     LOG_E(TAG, "no se pudo suscribir la UI");
+  }
+  // Pilas casi agotadas: aviso y deep sleep, sin LEDs ni radio. Con USB no:
+  // lo alimenta el host (Q1 deja fuera las pilas) y es como se rescata.
+  if (esp_reset_reason() == ESP_RST_BROWNOUT &&
+      !power::usbPresent(cfg::power::USB_BOOT_WAIT_MS)) {
+    lowbattery::sleepNow();
   }
   if (!ir_share::init()) {
     LOG_E(TAG, "no se pudo suscribir la app de intercambio IR");
