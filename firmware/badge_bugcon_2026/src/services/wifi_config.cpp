@@ -20,6 +20,7 @@
 #include "card.h"
 #include "identity.h"
 #include "power.h"
+#include "sdr/sdr_rx.h"
 #include "wifi_page.h"
 
 namespace wifi_config {
@@ -318,6 +319,11 @@ bool start() {
   if (jobDone == nullptr) {
     return false;
   }
+#if BADGE_SDR
+  if (sdr_rx::active()) {
+    return false; // El receptor tiene el radio
+  }
+#endif
   makeCredentials();
   job = IDLE;
   closing = false;

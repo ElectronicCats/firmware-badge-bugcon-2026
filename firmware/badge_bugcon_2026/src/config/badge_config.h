@@ -709,6 +709,30 @@ constexpr uint32_t IR_REPLY_MS = 1500; // Espera por eco (2 tramas cortas)
 } // namespace qa
 
 // ---------------------------------------------------------------------------
+// Receptor SDR (services/sdr/sdr_rx, solo con BADGE_SDR)
+// ---------------------------------------------------------------------------
+namespace sdr {
+// Ventana de SRAM donde el MAC dump del S3 escribe las muestras
+// (SENSITIVE_INTERNAL_SRAM_MAC_DUMP_USAGE = 4). Se saca del heap.
+constexpr uint32_t WINDOW_START = 0x3fcd0000;
+constexpr uint32_t WINDOW_END = 0x3fce0000;
+constexpr uint32_t MAX_SAMPLES = 16380; // Lo que anuncia "S3SDR 6 burst"
+constexpr uint32_t CAPTURE_TIMEOUT_US = 20000; // La ráfaga mayor tarda ~1 ms
+constexpr uint32_t SETTLE_US = 3000; // Tras sintonizar, antes de capturar
+// Canales Wi-Fi de 2.4 GHz: la PHY solo se probó en sus centros.
+constexpr uint32_t FREQ_MIN_MHZ = 2412;
+constexpr uint32_t FREQ_MAX_MHZ = 2472;
+constexpr uint32_t GAIN_MAX = 79; // Índice de phy_force_rx_gain
+// Búferes del Wi-Fi: el receptor no usa las tramas, pero en promiscuo el
+// driver llenaba los 32 RX dinámicos del core (~51 KB) con el tráfico ajeno y
+// el heap mínimo caía a 1 KB. Con los mínimos, las que no caben se pierden.
+constexpr int STATIC_RX_BUFFERS = 2;  // 2..25 (core: 8)
+constexpr int DYNAMIC_RX_BUFFERS = 4; // ≥ los estáticos; 0 = sin límite (core: 32)
+constexpr int STATIC_TX_BUFFERS = 1;  // 1..64 (core: 8)
+constexpr int MGMT_SHORT_BUFFERS = 6; // 6..32 (core: 32)
+} // namespace sdr
+
+// ---------------------------------------------------------------------------
 // Sistema: eventos, planificador y depuración
 // ---------------------------------------------------------------------------
 namespace sys {
