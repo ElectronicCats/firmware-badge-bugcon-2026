@@ -297,6 +297,7 @@ constexpr const char *HELP =
     "  sdr freq <MHz>    centro de canal 2412..2472\r\n"
     "  sdr gain auto|<i> AGC o índice fijo 0..79\r\n"
     "  sdr cap [n] [r]   ráfaga de n muestras (4096) a r = 80|40|16 MS/s\r\n"
+    "  sdr tx [n]        n probe requests crudas (5) en el canal sintonizado\r\n"
     "  sdr raw [k]       primeras k muestras de la ráfaga: 'I Q ganancia'\r\n"
 #endif
     "  pwr               estado de energía, holds, ms sin entrada,\r\n"
@@ -3283,6 +3284,18 @@ void runSdr(size_t argc, char **argv) {
   } else if (strcmp(mode, "cap") == 0 && argc <= 4 && (argc < 3 || numA) &&
              (argc < 4 || numB)) {
     runSdrCapture(argc > 2 ? a : 4096, argc > 3 ? b : 80);
+  } else if (strcmp(mode, "tx") == 0 && argc <= 3 && (argc < 3 || numA)) {
+    const uint32_t want = argc > 2 ? a : cfg::sdr::TX_FRAMES;
+    const uint32_t sent = sdr_rx::transmit(want);
+    if (sent == 0) {
+      Serial.printf("ERR tx (1..%lu, sdr on?)\r\n",
+                    static_cast<unsigned long>(cfg::sdr::TX_MAX_FRAMES));
+    } else {
+      Serial.printf("TX mhz=%lu sent=%lu/%lu\r\n",
+                    static_cast<unsigned long>(sdr_rx::frequency()),
+                    static_cast<unsigned long>(sent),
+                    static_cast<unsigned long>(want));
+    }
   } else if (strcmp(mode, "raw") == 0 && argc <= 3 && (argc < 3 || numA)) {
     // Primeras k muestras de la última ráfaga como "I Q ganancia"
     const uint32_t *iq = reinterpret_cast<const uint32_t *>(cfg::sdr::WINDOW_START);
@@ -3295,7 +3308,7 @@ void runSdr(size_t argc, char **argv) {
     Serial.println("OK");
   } else {
     Serial.println("ERR uso: sdr [on | off | freq <MHz> | gain auto|<0..79> | "
-                   "cap [n] [80|40|16] | raw [k]]");
+                   "cap [n] [80|40|16] | tx [n] | raw [k]]");
   }
 }
 #endif
