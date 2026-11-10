@@ -40,7 +40,7 @@ firmware/
         │   ├── futbolito.h/.cpp      Futbolito de mesa: el badge acostado, inclinar = barras, golpe = patear
         │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por villa, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
-        │   ├── settings.h/.cpp       Ajustes: borrar el progreso o todos los datos, con confirmación
+        │   ├── settings.h/.cpp       Ajustes: pilas nuevas, y borrar el progreso o todos los datos, con confirmación
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, nickname con el teclado, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle y aviso de especial
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
@@ -363,6 +363,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
 | `chal` · `chal clear` · `chal add <x> <y>` | Retos de N3: `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad: `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
+| `pwr bat [mAh]` | Pilas consumidas (µAh) y nivel del indicador; con mAh las fija (prueba de los iconos) |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
 Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
@@ -906,6 +907,9 @@ provisionado).
 
 ### Ajustes (`src/apps/settings`)
 
+**Pilas nuevas** no borra nada: A pregunta "¿Pilas nuevas?" (A = Sí, B = No, un
+toque basta) y vuelve el indicador de pilas a lleno (ver abajo). Las otras dos:
+
 | Opción | Borra | Se queda |
 |---|---|---|
 | Borrar progreso | `games.bin` (récords de los penales), `album.bin` (todas las estampas, especiales y de retos incluidas), `chal.bin` (tiros de N3 recibidos) y `campeon.bin` (la estampa de campeón; si el reloj ya pasó el cierre, se vuelve a tomar con lo que quede) | Mi estampa, identidad, slots, vestidor |
@@ -920,6 +924,23 @@ provisionado).
   siguiente tecla, y en el log (`[ajustes] Borrar progreso: ok`).
 - **Después de borrar:** como un badge nuevo, el siguiente botón vuelve a dar
   "Debut" y, tras reiniciar, se abren las luces de N1.
+
+### Indicador de pilas (`src/services/battery`)
+
+El hardware no mide la batería: `battery::update()` (cada 60 s) suma, por cada
+estado de `power`, el tiempo × la corriente estimada de
+`cfg::battery::STATE_UA` (ACTIVO 30 mA, REPOSO 5, SUEÑO 4.5, USB 0) y lo resta
+de `cfg::battery::CAPACITY_UAH` (750 mAh). Lo consumido está en `battery.bin`
+(LittleFS, cada ~1.5 mAh); el tiempo de SUEÑO en deep sleep también cuenta
+(`counted[]` en la memoria RTC). El badge no distingue un cambio de pilas de un
+apagado con SW1: se reinicia con *Ajustes › Pilas nuevas*.
+
+La barra de estado (`app_manager::setBattery`) dibuja una pila de 5 niveles
+(lo que queda: > 75 %, > 50 %, > 25 %, > 10 % y vacía), **sin porcentaje**:
+es una estimación. Las corrientes salen del presupuesto de energía y se deben
+ajustar con el perfilador; `STATE_UA` y `CAPACITY_UAH` son la perilla.
+Consola: `pwr bat` lee `consumido_uah` y `nivel`; `pwr bat <mAh>` los fija (para
+ver cada icono). `tools/test_battery.py` revisa los límites de los niveles.
 
 ### Estampa de campeón (`src/services/champion`)
 
