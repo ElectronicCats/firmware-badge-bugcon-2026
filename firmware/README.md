@@ -321,8 +321,16 @@ en pantalla. Con `--vestidor DIR` graba en la misma pasada
 del reto N3 y el tiro de ese badge, que genera `tools/challenges/` (privado,
 fuera de este repositorio hasta el evento).
 
+Los badges maestros de villa se provisionan con `--villa V` (0..9, el orden
+del catálogo de villas): dorsal `901 + V` y, con PASS, `CARD` deja en su
+estampa la villa `V` y su nombre de nickname ("Live Hacking" para la 9: el
+nickname mide 16 B). El repuesto de un maestro se provisiona igual: comparte
+el dorsal con otra MAC (solo 901..910 lo permiten) y `verify_album.py` prueba
+todas las MAC de ese dorsal.
+
 ```bash
 ./tools/provision.py -p /dev/ttyACM0 --master <K_master hex> --vestidor <DIR>
+./tools/provision.py -p /dev/ttyACM0 --master <K_master hex> --vestidor <DIR> --villa 3
 # Varios puertos: una instancia por puerto con el mismo CSV
 # --no 17 fija el dorsal · --no-flash solo provisiona y corre la QA (y graba
 # el vestidor si se pasa --vestidor)
@@ -556,13 +564,17 @@ badge que exporta para los dorsales sin MAC: Eco y las estampas de prueba del
 DevKit). Una estampa repetida en la exportación (mismo tipo y número) o la del
 propio badge no cuentan. Las especiales y de reto se verifican con la
 clave del que exporta (`especial, firma OK`) y no llevan token: no son
-intercambios. Sale con 0 solo si todo se verificó. Con
+intercambios. La línea `villas: n/10 verificadas` cuenta las estampas de los
+maestros (901..910) con firma y token válidos, y la especial "Gira de villas"
+solo vale con las 10: si no, queda `sin respaldo (n/10)` y no cuenta (el
+badge la pega con solo ver los dorsales). Sale con 0 solo si todo se verificó. Con
 `--qr "<texto>" --mac NO=MAC` verifica el texto del QR del álbum: el
 tag y las estampas del bitmap.
 `tools/test_verify_album.py` (`python3 -m unittest tools/test_verify_album.py`)
 prueba esos rechazos sin badge: firma alterada o de otro badge, token
 falsificado, de otro receptor o con otro nonce, repetidas, la propia, otra
-`K_master`, exportaciones truncadas, el álbum lleno y el QR del álbum
+`K_master`, exportaciones truncadas, el álbum lleno, la gira de villas
+(10/10, un maestro falsificado, el repuesto con otra MAC) y el QR del álbum
 (bitmap o dorsal alterados, otra maestra o MAC, texto mal formado), y el
 `.json` `bb26-album` (ida y vuelta, resumen que no coincide, mal
 formado).
