@@ -322,7 +322,7 @@ void runFlag(const char *arg) {
 // Tiros de N3: el mío primero, como x:y en hex. Solo con la etapa 3
 // abierta.
 void runShares(const char *) {
-  if (challenge_engine::state(challenge_engine::count() - 1) ==
+  if (challenge_engine::state(challenge_engine::FINAL_STAGE) ==
       challenge_engine::State::Locked) {
     replyErr("locked");
     return;

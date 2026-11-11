@@ -12,11 +12,16 @@
  *   cifrado ni tiro, y ninguna flag es correcta.
  * - Etapas: STAGES[] en challenge_engine.cpp, en el orden de la cadena. Cada
  *   una da su estampa de reto (specials::Id::Stage1..3).
+ * - Reto de villas (VILLA_STAGE, después de la cadena): no depende de N3,
+ *   se abre con la especial "Gira de villas" (specials::Id::VillaTour) y da
+ *   su estampa (specials::Id::VillaCtf). Su hash y su pista van en un bloque
+ *   aparte del vestidor (0x3000, magic BB26VLA1); sin él el reto no está
+ *   disponible, aunque N3 sí.
  * - Verificación: el vestidor solo trae
  *   SHA-256("BB26FLAG" || etapa (u8, desde 1) || flag en UTF-8) por etapa
  *   (tools/identity.py flag). El flash se puede leer, así que el hash
  *   se puede atacar fuera de línea: cada flag lleva ≥ 64 bits al azar.
- * - Estados: Locked (falta la etapa anterior), Open o Solved. Solved = tengo
+ * - Estados: Locked (falta la etapa anterior o la gira), Open o Solved. Solved = tengo
  *   la estampa de la etapa en el álbum, así que el progreso no necesita
  *   archivo propio y sobrevive a todo lo que sobrevive el álbum. Una flag
  *   correcta de una etapa bloqueada no cuenta.
@@ -45,13 +50,17 @@ namespace challenge_engine {
 
 constexpr size_t HASH_BYTES = 32;
 constexpr size_t SHARE_BYTES = ir_session::SHARE_BYTES;
+/** Tanda final (la de los tiros), última etapa de N3. */
+constexpr size_t FINAL_STAGE = 2;
+/** Reto de villas: la entrada después de N3. */
+constexpr size_t VILLA_STAGE = 3;
 
 enum class State : uint8_t { Locked, Open, Solved };
 
 enum class Result : uint8_t {
   Solved, // Flag correcta: estampa pegada (o ya la tenía)
   Wrong,  // No es la flag de ninguna etapa
-  Locked, // Es la de una etapa cuya anterior no está resuelta
+  Locked, // Es la de una etapa cuya anterior (o la gira) no está resuelta
   Error,  // Correcta, pero no se pudo guardar la estampa (álbum)
 };
 
@@ -59,10 +68,10 @@ enum class Result : uint8_t {
  * MODULES[] después de ir_link. */
 bool init();
 
-/** El vestidor tiene datos de N3. */
+/** El vestidor tiene datos de N3 (el reto de villas puede estar sin ellos). */
 bool available();
 
-/** Número de etapas. */
+/** Número de etapas (N3 + reto de villas). */
 size_t count();
 
 State state(size_t stage);
@@ -71,7 +80,8 @@ const char *stateName(State state);
 /** Estampa que da la etapa (su nombre es el de la etapa). */
 specials::Id award(size_t stage);
 
-/** Pista de la etapa; nullptr mientras esté bloqueada o sin vestidor. */
+/** Pista de la etapa; nullptr mientras esté bloqueada o sin su bloque en el
+ * vestidor. */
 const char *hint(size_t stage);
 
 /** Texto cifrado de la etapa 1 ("Acerca de"); nullptr sin vestidor. */

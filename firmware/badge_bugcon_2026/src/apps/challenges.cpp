@@ -57,7 +57,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     hint = "Supera la etapa anterior\npara ver la pista.";
   }
   fb.drawText(body.x + 2, y, hint, font, Color::Black);
-  if (selected == ce::count() - 1 && ce::state(selected) != ce::State::Locked) {
+  if (selected == ce::FINAL_STAGE &&
+      ce::state(selected) != ce::State::Locked) {
     char shares[24];
     snprintf(shares, sizeof(shares), "Tiros reunidos: %u",
              static_cast<unsigned>(ce::shareCount()));

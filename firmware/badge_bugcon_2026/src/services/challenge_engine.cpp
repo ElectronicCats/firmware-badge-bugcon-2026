@@ -21,8 +21,12 @@ namespace {
 constexpr const char *TAG = "retos";
 
 constexpr specials::Id STAGES[] = {specials::Id::Stage1, specials::Id::Stage2,
-                                   specials::Id::Stage3};
+                                   specials::Id::Stage3,
+                                   specials::Id::VillaCtf};
 constexpr size_t COUNT = sizeof(STAGES) / sizeof(STAGES[0]);
+static_assert(VILLA_STAGE == COUNT - 1 && FINAL_STAGE + 1 == VILLA_STAGE,
+              "la cadena N3 va primero y el reto de villas al final");
+constexpr size_t N3 = FINAL_STAGE + 1; // Etapas de la cabecera
 
 constexpr char DOMAIN[] = "BB26FLAG";
 
@@ -31,14 +35,26 @@ constexpr char DOMAIN[] = "BB26FLAG";
 constexpr char MAGIC[8] = {'B', 'B', '2', '6', 'V', 'S', 'T', '2'};
 struct Vestidor {
   char magic[8];
-  uint8_t hash[COUNT][HASH_BYTES]; // 0x008
+  uint8_t hash[N3][HASH_BYTES];    // 0x008
   uint8_t share[SHARE_BYTES];      // 0x068: mi tiro
   uint16_t shares;                 // 0x07A: x en la tabla de tiros (1..n)
   uint8_t reserved[4];             // 0x07C
   char cipher[512];                // 0x080: etapa 1, renglones de ≤ 40
-  char hint[COUNT][128];           // 0x280: renglones de ≤ 32
+  char hint[N3][128];              // 0x280: renglones de ≤ 32
 };
 static_assert(sizeof(Vestidor) == 0x400, "la cabecera del vestidor mide 1 KB");
+
+// Bloque del reto de villas, independiente de la cabecera (un vestidor sin
+// N3 puede traerlo, y uno de antes sin él sigue valiendo para N3). Lo genera
+// tools/challenges/; si cambia, cambiar VILLA_MAGIC.
+constexpr uint32_t VILLA_AT = 0x3000;
+constexpr char VILLA_MAGIC[8] = {'B', 'B', '2', '6', 'V', 'L', 'A', '1'};
+struct Villa {
+  char magic[8];
+  uint8_t hash[HASH_BYTES]; // 0x08: SHA-256("BB26FLAG" || 4 || flag)
+  char hint[128];           // 0x28: renglones de ≤ 32
+};
+static_assert(sizeof(Villa) == 0xA8, "el bloque de villas mide 168 B");
 
 // Tabla de tiros: COMMIT_BYTES por x = 1..shares,
 // SHA-256("BB26TIRO" || tiro)[:8]. Un tiro que no coincide es inventado.
@@ -49,6 +65,8 @@ constexpr char SHARE_DOMAIN[] = "BB26TIRO";
 const esp_partition_t *part = nullptr;
 Vestidor vestidor;
 bool loaded = false;
+Villa villa;
+bool villaLoaded = false;
 
 constexpr const char *FILE_NAME = "chal.bin";
 constexpr uint16_t FILE_VERSION = 1;
@@ -57,21 +75,36 @@ size_t receivedCount = 0;
 
 uint16_t xOf(const uint8_t *share) { return share[0] | share[1] << 8; }
 
-bool loadVestidor() {
+// Lee un bloque del vestidor que empieza con su magic de 8 B.
+bool readBlock(uint32_t at, void *out, size_t size, const char *magic) {
+  return part != nullptr && esp_partition_read(part, at, out, size) == ESP_OK &&
+         memcmp(out, magic, 8) == 0;
+}
+
+void loadVestidor() {
   part = esp_partition_find_first(
       ESP_PARTITION_TYPE_DATA,
       static_cast<esp_partition_subtype_t>(cfg::storage::VESTIDOR_SUBTYPE),
       cfg::storage::VESTIDOR_LABEL);
-  if (part == nullptr ||
-      esp_partition_read(part, 0, &vestidor, sizeof(vestidor)) != ESP_OK ||
-      memcmp(vestidor.magic, MAGIC, sizeof(MAGIC)) != 0) {
-    return false;
+  loaded = readBlock(0, &vestidor, sizeof(vestidor), MAGIC);
+  if (loaded) {
+    vestidor.cipher[sizeof(vestidor.cipher) - 1] = '\0';
+    for (auto &h : vestidor.hint) {
+      h[sizeof(h) - 1] = '\0';
+    }
   }
-  vestidor.cipher[sizeof(vestidor.cipher) - 1] = '\0';
-  for (auto &h : vestidor.hint) {
-    h[sizeof(h) - 1] = '\0';
+  villaLoaded = readBlock(VILLA_AT, &villa, sizeof(villa), VILLA_MAGIC);
+  if (villaLoaded) {
+    villa.hint[sizeof(villa.hint) - 1] = '\0';
   }
-  return true;
+}
+
+// Hash de la flag de la etapa; nullptr si su bloque no está en el vestidor.
+const uint8_t *expectedHash(size_t stage) {
+  if (stage == VILLA_STAGE) {
+    return villaLoaded ? villa.hash : nullptr;
+  }
+  return loaded ? vestidor.hash[stage] : nullptr;
 }
 
 // El tiro está en la tabla del vestidor: sin esto, tiros inventados
@@ -107,7 +140,7 @@ void onLinkChanged(const Event &event, void *) {
 } // namespace
 
 bool init() {
-  loaded = loadVestidor();
+  loadVestidor();
   if (loaded) {
     ir_link::setShare(vestidor.share);
   }
@@ -117,8 +150,8 @@ bool init() {
   if (length >= 0 && version == FILE_VERSION && length % SHARE_BYTES == 0) {
     receivedCount = length / SHARE_BYTES;
   }
-  LOG_I(TAG, "vestidor %s, %u tiros", loaded ? "OK" : "vacío",
-        static_cast<unsigned>(shareCount()));
+  LOG_I(TAG, "vestidor %s, villas %s, %u tiros", loaded ? "OK" : "vacío",
+        villaLoaded ? "OK" : "no", static_cast<unsigned>(shareCount()));
   return event_bus::subscribe(EventType::IrLinkChanged, onLinkChanged);
 }
 
@@ -129,6 +162,10 @@ size_t count() { return COUNT; }
 State state(size_t stage) {
   if (specials::owned(STAGES[stage])) {
     return State::Solved;
+  }
+  if (stage == VILLA_STAGE) {
+    return specials::owned(specials::Id::VillaTour) ? State::Open
+                                                    : State::Locked;
   }
   return stage == 0 || state(stage - 1) == State::Solved ? State::Open
                                                          : State::Locked;
@@ -142,8 +179,10 @@ const char *stateName(State state) {
 specials::Id award(size_t stage) { return STAGES[stage]; }
 
 const char *hint(size_t stage) {
-  return !loaded || state(stage) == State::Locked ? nullptr
-                                                  : vestidor.hint[stage];
+  if (expectedHash(stage) == nullptr || state(stage) == State::Locked) {
+    return nullptr;
+  }
+  return stage == VILLA_STAGE ? villa.hint : vestidor.hint[stage];
 }
 
 const char *cipher() { return loaded ? vestidor.cipher : nullptr; }
@@ -170,14 +209,15 @@ Result submit(const char *flag, size_t &stage) {
   }
   // Los hashes se leen del flash: comparar en tiempo constante no protege
   // nada.
-  for (stage = 0; loaded && stage < COUNT; ++stage) {
+  for (stage = 0; stage < COUNT; ++stage) {
+    const uint8_t *expected = expectedHash(stage);
     uint8_t hash[HASH_BYTES];
     flagHash(stage + 1, flag, length, hash);
-    if (memcmp(hash, vestidor.hash[stage], HASH_BYTES) == 0) {
+    if (expected != nullptr && memcmp(hash, expected, HASH_BYTES) == 0) {
       break;
     }
   }
-  if (!loaded || stage == COUNT) {
+  if (stage == COUNT) {
     return Result::Wrong;
   }
   if (state(stage) == State::Locked) {
