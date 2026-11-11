@@ -137,6 +137,10 @@ bool heldActive();
 bool transmitting();
 
 void setLoopback(bool on, bool echo);
+/** Dorsal del Eco (ECHO_NO por omisión): estampa, clave, firma y tiro. Con
+ *  los de maestro de villa, un solo badge recorre las 10 villas. */
+void setEchoNo(uint16_t badgeNo);
+uint16_t echoNo();
 bool loopback();
 /** Con el lazo y el par virtual: "Eco" busca (yo debo tener el puerto
  * activo para contestar). */

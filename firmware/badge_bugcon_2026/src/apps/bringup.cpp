@@ -194,8 +194,9 @@ constexpr const char *HELP =
     "  ir                estado del enlace IR, contadores y Copa por IR\r\n"
     "  ir port <0|1>     puerto IR activo (10 min)\r\n"
     "  ir send|cancel    busca otro badge e intercambia / cancela\r\n"
-    "  ir loop <0|1>     lazo con el par virtual 'Eco' (probar la UI con un\r\n"
-    "                    solo badge: A+B en el gafete intercambia con Eco)\r\n"
+    "  ir loop <0|1> [n] lazo con el par virtual 'Eco' (probar la UI con un\r\n"
+    "                    solo badge: A+B en el gafete intercambia con Eco);\r\n"
+    "                    n = dorsal del Eco (999; 901..910 = maestros)\r\n"
     "  ir echo           con 'ir loop 1': Eco busca (probar el puerto "
     "activo)\r\n"
     "  ir cupecho        con 'ir loop 1': el Eco de la Copa busca (probar "
@@ -1277,7 +1278,7 @@ void startIrExchange(uint32_t runs) {
   irWaiting = false;
   irSentAt = millis() - cfg::ir::LINGER_MS - bc::IR_TX_PERIOD_MS;
   irPreviousPort = ir_link::portActive();
-  identity::devKey(ir_link::ECHO_NO, irEchoKey);
+  identity::devKey(ir_link::echoNo(), irEchoKey);
   ir_link::setLoopback(true, true);
   Serial.printf("Intercambio por el lazo contra 'Eco': %lu veces\r\n",
                 static_cast<unsigned long>(runs));
@@ -1316,10 +1317,10 @@ void updateIrExchange() {
     const uint16_t me = card::get().badgeNo;
     const bool signedOk =
         identity::verifyCard(irEchoKey, &peer.card) &&
-        identity::verifyToken(irEchoKey, ir_link::ECHO_NO, me, peer.localNonce,
+        identity::verifyToken(irEchoKey, ir_link::echoNo(), me, peer.localNonce,
                               peer.token) &&
         identity::verifyCard(identity::key(), &atEcho.card) &&
-        identity::verifyToken(identity::key(), me, ir_link::ECHO_NO,
+        identity::verifyToken(identity::key(), me, ir_link::echoNo(),
                               atEcho.localNonce, atEcho.token);
     const bool ok = result == ir_session::Result::Ok &&
                     strncmp(peer.card.nickname, "Eco", 3) == 0 &&
@@ -1644,7 +1645,10 @@ void runIr(const char *mode, size_t argc, const long *numbers) {
     ok = ir_link::startExchange();
   } else if (strcmp(mode, "cancel") == 0 && argc == 2) {
     ir_link::cancel();
-  } else if (strcmp(mode, "loop") == 0 && argc == 3) {
+  } else if (strcmp(mode, "loop") == 0 && (argc == 3 || argc == 4)) {
+    ir_link::setEchoNo(argc == 4 && numbers[3] > 0 && numbers[3] < 65536
+                           ? numbers[3]
+                           : ir_link::ECHO_NO);
     ir_link::setLoopback(numbers[2] != 0, numbers[2] != 0);
   } else if (strcmp(mode, "echo") == 0 && argc == 2) {
     ok = ir_link::echoSearch();
@@ -2782,10 +2786,6 @@ void printAlbum() {
                 static_cast<unsigned>(album::teamCount(card::NONE)));
 }
 
-void listAlbum() {
-  for (size_t i = 0; i < album::count(); ++i) {
-    const album::Entry &e = *album::at(i);
-    char nick[card::NICK_BYTES + 1] = {};
 void printVilla() {
   const uint16_t no = identity::badgeNo();
   char bitmap[card::TEAM_COUNT + 1];
@@ -2800,6 +2800,10 @@ void printVilla() {
                 villa_tour::visitedCount(), card::TEAM_COUNT, bitmap);
 }
 
+void listAlbum() {
+  for (size_t i = 0; i < album::count(); ++i) {
+    const album::Entry &e = *album::at(i);
+    char nick[card::NICK_BYTES + 1] = {};
     memcpy(nick, e.card.nickname, card::NICK_BYTES);
     Serial.printf("  %3u #%-4u type=%u team=%d rar=%u tok=", e.order,
                   e.card.badgeNo, e.card.type,
@@ -3749,12 +3753,12 @@ void handleLine(char *line) {
     runId(argc, argv);
   } else if (strcmp(cmd, "wifi") == 0) {
     runWifi(argc, argv);
+  } else if (strcmp(cmd, "villa") == 0) {
+    printVilla();
   } else if (strcmp(cmd, "sdr") == 0) {
     runSdr(argc, argv);
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
-  } else if (strcmp(cmd, "villa") == 0) {
-    printVilla();
   } else if (strcasecmp(cmd, "golazo") == 0) {
     // Comando oculto de N2 (services/secrets): no va en HELP. Funciona en un
     // badge provisionado, como FLAG.

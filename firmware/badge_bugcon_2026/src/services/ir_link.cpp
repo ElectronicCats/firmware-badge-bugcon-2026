@@ -46,10 +46,9 @@ Session mine;
 Session echo;             // Par virtual del lazo (setLoopback con echo)
 card::Card echoCard = {}; // Su estampa
 uint8_t echoKey[identity::KEY_BYTES];
-// Tiro falso de Eco: x = ECHO_NO (little endian), y en 0xEC.
-const uint8_t ECHO_SHARE[ir_session::SHARE_BYTES] = {
-    ECHO_NO & 0xFF, ECHO_NO >> 8, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC,
-    0xEC,           0xEC,         0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC, 0xEC};
+uint16_t echoNo_ = ECHO_NO;
+// Tiro falso de Eco: x = su dorsal (little endian), y en 0xEC.
+uint8_t echoShare[ir_session::SHARE_BYTES];
 bool echoActive = false;
 
 // Copa por IR: mi sesión y, con el lazo, un segundo par virtual.
@@ -102,7 +101,7 @@ Stats counters = {};
 uint32_t randomWord() { return esp_random(); }
 
 void echoToken(uint16_t to, uint32_t nonce, uint8_t *out) {
-  identity::tokenWith(echoKey, ECHO_NO, to, nonce, out);
+  identity::tokenWith(echoKey, echoNo_, to, nonce, out);
 }
 
 bool reached(uint32_t now, uint32_t at) {
@@ -322,18 +321,28 @@ void updateCupEcho(uint32_t now) {
 
 } // namespace
 
+void setEchoNo(uint16_t badgeNo) {
+  echoNo_ = badgeNo;
+  echoCard.badgeNo = badgeNo;
+  identity::devKey(badgeNo, echoKey);
+  identity::cardSig(echoKey, &echoCard, echoCard.sig);
+  memset(echoShare, 0xEC, sizeof(echoShare));
+  echoShare[0] = badgeNo & 0xFF;
+  echoShare[1] = badgeNo >> 8;
+  echo.setShare(echoShare);
+}
+
+uint16_t echoNo() { return echoNo_; }
+
 bool init() {
   mine.begin(&card::get(), randomWord, identity::token);
   echoCard.version = card::VERSION;
   echoCard.type = card::ATTENDEE;
-  echoCard.badgeNo = ECHO_NO;
   strncpy(echoCard.nickname, "Eco", sizeof(echoCard.nickname));
   echoCard.team = 0;
   echoCard.position = 0;
-  identity::devKey(ECHO_NO, echoKey);
-  identity::cardSig(echoKey, &echoCard, echoCard.sig);
+  setEchoNo(ECHO_NO);
   echo.begin(&echoCard, randomWord, echoToken);
-  echo.setShare(ECHO_SHARE);
   // Eco Copa: plantilla pareja, sin editar (como la de un asistente
   // que no tocó sus estadísticas), con nombres genéricos.
   for (uint8_t i = 0; i < cup::SQUAD; ++i) {
