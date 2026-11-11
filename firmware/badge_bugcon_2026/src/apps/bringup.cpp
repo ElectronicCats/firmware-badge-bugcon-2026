@@ -54,6 +54,7 @@
 #include "../services/specials.h"
 #include "../services/storage.h"
 #include "../services/usb_protocol.h"
+#include "../services/villa_tour.h"
 #include "../services/wifi_config.h"
 #include "../services/wifi_page.h"
 #include "../ui/app_manager.h"
@@ -188,6 +189,8 @@ constexpr const char *HELP =
     "  irtv              cada código de TV por el lazo TX->RX contra "
     "la\r\n"
     "                    base. DevKit: puente IO18-IO17 y 'ir carrier 0'\r\n"
+    "  villa             maestro de villa (dorsal 901..910) y villas "
+    "visitadas\r\n"
     "  ir                estado del enlace IR, contadores y Copa por IR\r\n"
     "  ir port <0|1>     puerto IR activo (10 min)\r\n"
     "  ir send|cancel    busca otro badge e intercambia / cancela\r\n"
@@ -2783,6 +2786,20 @@ void listAlbum() {
   for (size_t i = 0; i < album::count(); ++i) {
     const album::Entry &e = *album::at(i);
     char nick[card::NICK_BYTES + 1] = {};
+void printVilla() {
+  const uint16_t no = identity::badgeNo();
+  char bitmap[card::TEAM_COUNT + 1];
+  for (uint8_t v = 0; v < card::TEAM_COUNT; ++v) {
+    bitmap[v] = villa_tour::visited(v) ? '1' : '0';
+  }
+  bitmap[card::TEAM_COUNT] = '\0';
+  Serial.printf("VILLA master=%d villa=%d visited=%u/%u %s\r\n",
+                villa_tour::isMaster(no), villa_tour::villaOf(no) == card::NONE
+                                              ? -1
+                                              : villa_tour::villaOf(no),
+                villa_tour::visitedCount(), card::TEAM_COUNT, bitmap);
+}
+
     memcpy(nick, e.card.nickname, card::NICK_BYTES);
     Serial.printf("  %3u #%-4u type=%u team=%d rar=%u tok=", e.order,
                   e.card.badgeNo, e.card.type,
@@ -3736,6 +3753,8 @@ void handleLine(char *line) {
     runSdr(argc, argv);
   } else if (strcmp(cmd, "pwr") == 0) {
     startPower(argc > 1 ? argv[1] : "", arg(2, 0));
+  } else if (strcmp(cmd, "villa") == 0) {
+    printVilla();
   } else if (strcasecmp(cmd, "golazo") == 0) {
     // Comando oculto de N2 (services/secrets): no va en HELP. Funciona en un
     // badge provisionado, como FLAG.

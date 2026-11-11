@@ -27,6 +27,7 @@
 #include "../peripherals/buttons.h"
 #include "../services/card.h"
 #include "../services/champion.h"
+#include "../services/villa_tour.h"
 #include "../ui/card_face.h"
 #include "../ui/theme.h"
 #include "card.h"
@@ -41,6 +42,8 @@ using gfx::Color;
 constexpr const char *EVENT = "Copa BugCon 2026";
 // Siempre al pie: sin la tarjeta, nada más dice que A abre el menú.
 constexpr const char *MENU_HINT = "A: menú";
+// Badge maestro de villa: siempre escuchando, no hay nada que intercambiar a mano.
+constexpr const char *MASTER_HINT = "Maestro";
 constexpr int16_t MARGIN = 2; // A los lados del texto
 // El nickname más chico del gafete: lo que importa es leer el nombre de lejos.
 // Con 16 caracteres mide 192 px, así que cabe en el panel de 200.
@@ -87,7 +90,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   const int16_t bar = cfg::ui::BAR_HEIGHT;
 
   // Selección: franja negra arriba, como el frente de la playera.
-  const char *team = card::teamName(mine.team);
+  const bool master = villa_tour::isMaster(mine.badgeNo);
+  const char *team =
+      card::teamName(master ? villa_tour::villaOf(mine.badgeNo) : mine.team);
   fb.fillRect(area.x, area.y, area.w, bar, Color::Black);
   theme::drawCentered(fb, area, area.y + 1, team != nullptr ? team : EVENT,
                       Color::White);
@@ -95,7 +100,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   // Pie: cómo abrir el menú y dorsal (la posición va en la estampa).
   int16_t bottom = area.y + area.h - bar;
   fb.drawHLine(area.x, bottom + 1, area.w, Color::Black);
-  theme::drawCentered(fb, area, bottom + 2, MENU_HINT);
+  theme::drawCentered(fb, area, bottom + 2, master ? MASTER_HINT : MENU_HINT);
   if (mine.badgeNo != 0) {
     char number[8];
     snprintf(number, sizeof(number), "#%u", mine.badgeNo);

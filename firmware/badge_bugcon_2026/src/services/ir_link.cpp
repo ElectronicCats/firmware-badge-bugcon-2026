@@ -142,7 +142,9 @@ bool inProgress(State s) {
   return s == State::Searching || s == State::Exchanging;
 }
 void updateIrHold() {
-  if (inProgress(mine.state()) || inProgress(cup_.state()) || held.active) {
+  // El maestro de villa escucha todo el evento: nunca duerme.
+  if (inProgress(mine.state()) || inProgress(cup_.state()) || held.active ||
+      villa_tour::isMaster(identity::badgeNo())) {
     power::holdAwake(power::Hold::Ir);
   } else {
     power::release(power::Hold::Ir);
@@ -345,7 +347,14 @@ bool init() {
 
 void update() {
   const uint32_t now = millis();
-  if (portActive_ && reached(now, portUntil)) {
+  if (villa_tour::isMaster(identity::badgeNo())) {
+    // Maestro de villa: la recepción no vence ni se apaga.
+    if (!portActive_) {
+      setPort(true);
+    } else if (reached(now, portUntil)) {
+      portUntil = now + cfg::ir::PORT_ACTIVE_MS;
+    }
+  } else if (portActive_ && reached(now, portUntil)) {
     setPort(false);
   }
   const bool busy = ir_receiver::busy();
