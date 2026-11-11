@@ -27,9 +27,10 @@ constexpr uint16_t AVATAR_VERSION = 1;
 // los badges no se reordena, solo se agrega al final. La web usa la misma
 // tabla.
 const char *const TEAMS[] = {
-    "Hardware",    "RF",    "Rookie", "OT",      "Payments",
-    "BugBounty",   "WoSec", "APT",    "Chaviza", "Nación Hacker",
-    "Live Hacking"};
+    "Hardware",    "RF Village MX",    "Rookie Village", "OT Village CDMX",      "PaySec LATAM",
+    "BugBounty",   "WoSEC México", "APT", "Nación Hacker", "Live Hacking Villa"
+};
+
 const char *const POSITIONS[] = {"Portero", "Defensa", "Medio", "Delantero",
                                  "Pentester"};
 static_assert(sizeof(TEAMS) / sizeof(TEAMS[0]) == TEAM_COUNT,

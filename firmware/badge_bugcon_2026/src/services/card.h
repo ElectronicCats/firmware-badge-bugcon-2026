@@ -31,7 +31,7 @@ constexpr uint8_t VERSION = 1;      // Versión de la estampa (campo version)
 constexpr size_t NICK_BYTES = 16;   // UTF-8, sin NUL obligatorio
 constexpr size_t HANDLE_BYTES = 20; // UTF-8, sin NUL obligatorio; opcional
 constexpr uint8_t NONE = 0xFF;      // Sin villa o sin posición
-constexpr uint8_t TEAM_COUNT = 11;  // Villas de teamName()
+constexpr uint8_t TEAM_COUNT = 10;  // Villas de teamName()
 
 // Campo flags: los pone el badge según lo que tiene la estampa.
 constexpr uint8_t FLAG_AVATAR = 0x01; // Hay avatar (avatar.bin)
