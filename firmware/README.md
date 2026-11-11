@@ -30,7 +30,7 @@ firmware/
     └── src/                          arduino-cli compila src/ de forma recursiva
         ├── apps/
         │   ├── bringup.h/.cpp        Consola serie de bring-up por bloques (base de la app qa)
-        │   ├── challenges.h/.cpp     App "Retos": etapas de N3, su estado y la pista de la elegida
+        │   ├── challenges.h/.cpp     App "Retos": etapas de N3 y reto de villas, su estado y la pista de la elegida
         │   ├── qa.h/.cpp             QA de producción guiada (A+B sostenidos 2 s al encender, o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
         │   ├── home.h/.cpp           App raíz: el gafete (villa, mi estampa completa con el nickname grande y dorsal); tras el cierre, la estampa de campeón
@@ -373,7 +373,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · villa o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` y en el badge se edita con la app Mi Estampa; la consola queda para pruebas |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y villa, duración del guardado · una línea por estampa (orden, dorsal, tipo, villa, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin villa) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
-| `chal` · `chal clear` · `chal add <x> <y>` | Retos de N3: `CHAL 1=<estado> 2=<estado> 3=<estado> vestidor=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada`; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
+| `chal` · `chal clear` · `chal add <x> <y>` | Retos: `CHAL 1=<estado> 2=<estado> 3=<estado> 4=<estado> vestidor=<0\|1> villas=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada` (4 = reto de villas); `vestidor`/`villas` = el vestidor trae los datos de N3 / el bloque del reto de villas; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad: `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr bat [mAh]` | Pilas consumidas (µAh) y nivel del indicador; con mAh las fija (prueba de los iconos) |
 | `pwr low` | Aviso "Cambia las pilas" y deep sleep, como tras un brownout (el puerto desaparece; un botón despierta) |
@@ -825,7 +825,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   La genera `tools/challenges/` (privado hasta el evento: textos, claves y
   soluciones) y la graba `provision.py --vestidor`; un `arduino-cli upload`
   no la toca. Sin cabecera válida (`chal` → `vestidor=0`), no hay pistas ni
-  texto cifrado y ninguna flag es correcta.
+  texto cifrado y ninguna flag de N3 es correcta; sin el bloque de villas
+  (`villas=0`), tampoco la del reto de villas.
 - **Verificación:** solo hashes,
   `SHA-256("BB26FLAG" || etapa (u8, desde 1) || flag UTF-8)`
   (`./tools/identity.py flag <etapa> '<flag>'`); los espacios de los extremos
@@ -839,7 +840,10 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   empieza en Acerca de." (quien entra sin buscarlos sabe que no son para
   todos) y muestra las etapas con su estado y la
   pista de la elegida (arriba/abajo); una etapa bloqueada no muestra la suya.
-  En la etapa 3 muestra además "Tiros reunidos: n".
+  En la etapa 3 muestra además "Tiros reunidos: n". El reto de villas
+  bloqueado dice "Visita las 10 villas para abrirlo: n/10". Una etapa sin sus
+  datos en el vestidor muestra "-" en lugar del estado y "Este badge no trae
+  este reto." en lugar de la pista.
 - **Tiros:** mi tiro (x u16 + y de 16 B) viaja al final de mi CARD en cada
   intercambio IR (76 → 94 B; una CARD sin tiro sigue valiendo). Los que
   llegan se guardan en `chal.bin` (hasta `cfg::challenges::MAX_SHARES` = 16,
