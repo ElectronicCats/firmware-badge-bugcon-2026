@@ -40,6 +40,27 @@ class Assign(unittest.TestCase):
         with self.assertRaises(provision.Failure):
             provision.assign([], A, 70000)
 
+    def test_master_number_is_shared_with_its_spare(self):
+        self.assertEqual(provision.assign(rows((901, A)), B, 901), 901)
+        with self.assertRaises(provision.Failure):  # Asistente: no
+            provision.assign(rows((400, A)), B, 400)
+
+    def test_villa_nicks_fit(self):
+        self.assertEqual(len(provision.VILLA_NICKS), 10)
+        for nick in provision.VILLA_NICKS:
+            self.assertLessEqual(len(nick.encode()), 16, nick)
+
+    def test_villa_option(self):
+        import subprocess
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "provision.py")
+        for extra in (["--villa", "10"], ["--villa", "-1"],
+                      ["--villa", "1", "--no", "5"]):
+            run = subprocess.run([sys.executable, script, "--master", "00",
+                                  "--esptool", "false", *extra],
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 2, run.stderr)
+
     def test_full(self):
         full = rows(*((n, f"MAC{n}") for n in range(1, 401)))
         with self.assertRaises(provision.Failure):
@@ -69,7 +90,7 @@ class Log(unittest.TestCase):
                 macs, mac = path, []
             macs = verify_album.read_macs(Args)
             self.assertEqual(sorted(macs), [1, 2])
-            self.assertEqual(macs[2].hex(":").upper(), B)
+            self.assertEqual(macs[2][0].hex(":").upper(), B)
 
 
 class Image(unittest.TestCase):
