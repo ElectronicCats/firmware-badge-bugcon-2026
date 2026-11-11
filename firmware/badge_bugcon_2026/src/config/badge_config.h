@@ -308,6 +308,19 @@ constexpr size_t BITMAP_BYTES = (ATTENDEES + 7) / 8;
 } // namespace album
 
 // ---------------------------------------------------------------------------
+// Badges maestros de villa (services/villa_tour)
+// ---------------------------------------------------------------------------
+namespace villa {
+// Dorsal del maestro de la villa v = MASTER_FIRST + v (v = índice de
+// card::teamName()). Fuera de 1..album::ATTENDEES: no cuenta en el x/N del
+// álbum. Igual que MASTER_FIRST en tools/provision.py.
+constexpr uint16_t MASTER_FIRST = 901;
+// card::TEAM_COUNT (services/card.h) no se ve desde aquí: el static_assert
+// de que los 10 dorsales caben fuera de 1..ATTENDEES y de ir_link::ECHO_NO
+// está en services/villa_tour.h.
+} // namespace villa
+
+// ---------------------------------------------------------------------------
 // Slots de imagen del gafete/marco (services/slots; también el Marco del modo
 // Escritorio)
 // ---------------------------------------------------------------------------
