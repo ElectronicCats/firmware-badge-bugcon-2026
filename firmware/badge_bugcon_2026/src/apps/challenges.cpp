@@ -1,12 +1,13 @@
 /**
  * @file challenges.cpp
- * @brief Pantalla de los retos de N3.
+ * @brief Pantalla de los retos: los de N3 y el reto de villas.
  */
 #include "challenges.h"
 
 #include <Arduino.h>
 
 #include "../services/challenge_engine.h"
+#include "../services/villa_tour.h"
 #include "../ui/theme.h"
 
 namespace challenges {
@@ -20,7 +21,12 @@ size_t selected = 0;
 size_t top = 0; // Caben todos: no se mueve
 
 const char *label(size_t i, char *right) {
-  strlcpy(right, ce::stateName(ce::state(i)), theme::LIST_RIGHT);
+  const ce::State state = ce::state(i);
+  // Sin sus datos en el vestidor el reto no se puede jugar: ni "abierta".
+  strlcpy(right,
+          ce::available(i) || state == ce::State::Solved ? ce::stateName(state)
+                                                          : "-",
+          theme::LIST_RIGHT);
   static char name[24];
   snprintf(name, sizeof(name), "%u %s", static_cast<unsigned>(i + 1),
            specials::def(ce::award(i)).name);
@@ -51,8 +57,15 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
       theme::drawList(fb, list, ce::count(), selected, top, label).y + row / 2;
   fb.drawHLine(body.x, y - row / 4, body.w, Color::Black);
   const char *hint = ce::hint(selected);
-  if (!ce::available()) {
-    hint = "Este badge no trae los\nretos.";
+  char tour[48];
+  if (!ce::available(selected)) {
+    hint = "Este badge no trae\neste reto.";
+  } else if (hint == nullptr && selected == ce::VILLA_STAGE) {
+    snprintf(tour, sizeof(tour), "Visita las %u villas\npara abrirlo: %u/%u.",
+             static_cast<unsigned>(card::TEAM_COUNT),
+             static_cast<unsigned>(villa_tour::visitedCount()),
+             static_cast<unsigned>(card::TEAM_COUNT));
+    hint = tour;
   } else if (hint == nullptr) {
     hint = "Supera la etapa anterior\npara ver la pista.";
   }

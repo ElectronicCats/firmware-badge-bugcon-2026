@@ -3747,7 +3747,9 @@ void handleLine(char *line) {
       Serial.printf(" %u=%s", static_cast<unsigned>(i + 1),
                     challenge_engine::stateName(challenge_engine::state(i)));
     }
-    Serial.printf(" vestidor=%d tiros=%u\r\n", challenge_engine::available(),
+    Serial.printf(" vestidor=%d villas=%d tiros=%u\r\n",
+                  challenge_engine::available(0),
+                  challenge_engine::available(challenge_engine::VILLA_STAGE),
                   static_cast<unsigned>(challenge_engine::shareCount()));
   } else if (strcmp(cmd, "id") == 0) {
     runId(argc, argv);

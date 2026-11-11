@@ -155,7 +155,7 @@ bool init() {
   return event_bus::subscribe(EventType::IrLinkChanged, onLinkChanged);
 }
 
-bool available() { return loaded; }
+bool available(size_t stage) { return expectedHash(stage) != nullptr; }
 
 size_t count() { return COUNT; }
 

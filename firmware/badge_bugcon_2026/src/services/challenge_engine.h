@@ -8,7 +8,7 @@
  *   genera tools/challenges/, privado) empieza con la cabecera Vestidor y
  *   en 0x2000 trae la tabla de tiros; el blob de la etapa 2 (0x1000) el
  *   firmware no lo lee. Sin cabecera válida
- *   (DevKit sin provisionar) available() = false: no hay pistas, texto
+ *   (DevKit sin provisionar) available() = false en N3: no hay pistas, texto
  *   cifrado ni tiro, y ninguna flag es correcta.
  * - Etapas: STAGES[] en challenge_engine.cpp, en el orden de la cadena. Cada
  *   una da su estampa de reto (specials::Id::Stage1..3).
@@ -68,8 +68,10 @@ enum class Result : uint8_t {
  * MODULES[] después de ir_link. */
 bool init();
 
-/** El vestidor tiene datos de N3 (el reto de villas puede estar sin ellos). */
-bool available();
+/** El vestidor trae la flag y la pista de la etapa: las de N3 van en la
+ * cabecera y la del reto de villas en su bloque, así que uno puede estar sin
+ * el otro. */
+bool available(size_t stage);
 
 /** Número de etapas (N3 + reto de villas). */
 size_t count();
