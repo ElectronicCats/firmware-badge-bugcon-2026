@@ -51,6 +51,7 @@ enum class Id : uint8_t {
   Stage2,
   Stage3,
   VillaTour, // Los 10 maestros de villa (services/villa_tour)
+  VillaCtf,  // Reto que abre la gira de villas
   Count
 };
 

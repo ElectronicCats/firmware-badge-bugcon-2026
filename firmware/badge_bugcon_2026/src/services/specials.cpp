@@ -52,6 +52,8 @@ const Def DEFS[] = {
        return !villa_tour::isMaster(identity::badgeNo()) &&
               villa_tour::visitedCount() == card::TEAM_COUNT;
      }},
+    {card::CHALLENGE, 4, card::GOLD, "Reto de villas", "Reto de la gira",
+     nullptr},
 };
 static_assert(sizeof(DEFS) / sizeof(DEFS[0]) == static_cast<size_t>(Id::Count),
               "una línea de DEFS por Id");
