@@ -769,7 +769,7 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   30 Gira de villas (los 10 badges maestros, dorsales 901..910).
   La descripción dice cómo se ganó, sin jerga ("Secreto con flechas",
   "Etapa 1 de Retos"): es la línea de abajo del aviso y del detalle.
-  Tipo 1 (reto): 1 La Previa, 2 El Vestidor, 3 Tanda final.
+  Tipo 1 (reto): 1 La Previa, 2 El Vestidor, 3 Tanda final, 4 Reto de villas.
 - **Quién las da:** los hitos de colección (`Def::earned`) los revisa el
   servicio al arrancar y con cada `AlbumChanged` (Primer pase = la primera
   estampa de asistente; 10/50/100 = el contador x/400, que incluye la mía);
@@ -795,7 +795,9 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
 ### Retos de N3 (`src/services/challenge_engine`)
 
 - **Etapas** (`STAGES[]`, en el orden de la cadena): cada una da su estampa
-  de reto (La Previa, El Vestidor, Tanda final).
+  de reto (La Previa, El Vestidor, Tanda final). Después de la cadena va el
+  **reto de villas** (`VILLA_STAGE`, etapa 4 del hash): no depende de N3, se
+  abre con la especial "Gira de villas" y da su estampa (Reto de villas).
 - **Datos en el vestidor, no en el código:** el código es público (GPL-3.0),
   así que nada de N3 vive en el firmware. La partición `vestidor` empieza con
   una cabecera de 1 KB (`struct Vestidor`, magic `BB26VST2`): los 3 hashes de
@@ -803,7 +805,11 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   cifrado de la etapa 1 (lo muestra "Acerca de", `FONT_5X8`, ≤ 10 renglones
   de ≤ 40) y las 3 pistas (≤ 3 renglones de ≤ 32). En `0x2000` va la tabla
   de tiros: 8 B por dorsal, `SHA-256("BB26TIRO" || tiro)[:8]`, que no revela
-  ningún tiro. El blob de la etapa 2 (`0x1000`) el firmware no lo lee.
+  ningún tiro. El blob de la etapa 2 (`0x1000`) el firmware no lo lee. En
+  `0x3000`, aparte de la cabecera, va el bloque del reto de villas
+  (`struct Villa`, magic `BB26VLA1`: hash de su flag y pista); sin él el reto
+  de villas no está disponible y N3 sigue igual, y un vestidor con solo ese
+  bloque (el de los maestros de villa) no trae N3.
   La genera `tools/challenges/` (privado hasta el evento: textos, claves y
   soluciones) y la graba `provision.py --vestidor`; un `arduino-cli upload`
   no la toca. Sin cabecera válida (`chal` → `vestidor=0`), no hay pistas ni
@@ -813,7 +819,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   (`./tools/identity.py flag <etapa> '<flag>'`); los espacios de los extremos
   no cuentan y sí las mayúsculas. El flash se lee, así que el hash se ataca
   fuera de línea: cada flag lleva ≥ 64 bits al azar.
-- **Estados:** `bloqueada` (falta la anterior), `abierta` o `superada`;
+- **Estados:** `bloqueada` (falta la anterior; en el reto de villas, la
+  "Gira de villas"), `abierta` o `superada`;
   superada = la estampa de la etapa está en el álbum, sin archivo propio. Una
   flag correcta de una etapa bloqueada da `ERR locked` y no cuenta.
 - **Pistas:** la app "Retos" (menú) dice arriba "Retos para hackers:
