@@ -11,6 +11,8 @@
 #include "../config/badge_config.h"
 #include "../gfx/qr.h"
 #include "../peripherals/buttons.h"
+#include "../services/battery.h"
+#include "../services/power.h"
 #include "../services/wifi_config.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
@@ -38,6 +40,7 @@ uint32_t shownSeconds() {
 }
 
 bool failed = false;     // start() falló: solo el aviso y B
+bool lowBattery = false; // Pilas casi agotadas y sin USB: no se abre el AP
 uint32_t drawnKey = 0;   // Estado y segundos de lo que hay en pantalla
 gfx::qr::Code qrCode;    // Codificar tarda 12-96 ms: solo si cambia el texto
 char qrEncoded[64] = ""; // Texto de qrCode
@@ -55,7 +58,11 @@ void qrText(char *text, size_t size) {
 }
 
 void onEnter() {
-  failed = !wifi_config::start();
+  // El AP gasta decenas de mA: con el último nivel y sin USB no se abre (con
+  // USB el host alimenta). Es un aviso, no un error: por USB sigue la
+  // configuración.
+  lowBattery = battery::level() == 0 && !power::usbPresent(0);
+  failed = !lowBattery && !wifi_config::start();
   drawnKey = 0;
   qrEncoded[0] = '\0';
 }
@@ -71,6 +78,16 @@ void drawFailed(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, body, y + line, "el Wi-Fi del badge");
 }
 
+void drawLowBattery(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Wi-Fi");
+  body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
+  const int16_t line = theme::FONT.lineHeight;
+  const int16_t y = body.y + (body.h - 3 * line) / 2;
+  theme::drawCentered(fb, body, y, "Pilas casi agotadas");
+  theme::drawCentered(fb, body, y + line, "Cámbialas o conecta");
+  theme::drawCentered(fb, body, y + 2 * line, "el USB para el Wi-Fi");
+}
+
 // Solo tras un fallo: A lo intenta otra vez. Con la estampa ya guardada, B
 // ("Listo") va al gafete actualizado, como al terminar la sesión.
 bool onEvent(const Event &event) {
@@ -79,7 +96,7 @@ bool onEvent(const Event &event) {
     app_manager::popToRoot();
     return true;
   }
-  if (!failed || event.type != EventType::ButtonPressed ||
+  if (lowBattery || !failed || event.type != EventType::ButtonPressed ||
       event.source != static_cast<uint8_t>(buttons::Id::A)) {
     return false;
   }
@@ -89,6 +106,10 @@ bool onEvent(const Event &event) {
 }
 
 void draw(gfx::Framebuffer &fb, const Area &area) {
+  if (lowBattery) {
+    drawLowBattery(fb, area);
+    return;
+  }
   if (failed) {
     drawFailed(fb, area);
     return;
@@ -148,7 +169,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 }
 
 void tick() {
-  if (failed) {
+  if (failed || lowBattery) {
     return;
   }
   if (!wifi_config::active()) {
