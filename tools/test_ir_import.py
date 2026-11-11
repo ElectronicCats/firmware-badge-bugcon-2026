@@ -6,10 +6,16 @@ manda al badge (sin puerto serie).
 
   python3 -m unittest tools/test_ir_import.py -v
 """
+import contextlib
+import io
 import re
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import badge_link
 import ir_import as ii
 
 SRC = Path(__file__).resolve().parent.parent / "firmware/badge_bugcon_2026/src"
@@ -127,6 +133,141 @@ class IrImportTest(unittest.TestCase):
             self.assertEqual(ii.button_of(name), k, name)
         config = (SRC / "config/badge_config.h").read_text()
         self.assertIn(f"MAX_DURATIONS = {ii.MAX_DURATIONS}", config)
+        self.assertIn(f"USER_BRANDS = {ii.USER_BRANDS}", config)
+
+
+def rich_console():
+    from rich.console import Console
+    out = io.StringIO()
+    return Console(file=out, width=120), out
+
+
+class FakeConsole:
+    """ir_import.Console sin puerto: responde con `replies` en orden."""
+
+    def __init__(self, replies):
+        self.replies, self.sent, self.closed = list(replies), [], False
+
+    def run(self, line, **_):
+        self.sent.append(line)
+        return self.replies.pop(0)
+
+    def close(self):
+        self.closed = True
+
+
+def run_import(path, replies, **opts):
+    args = mock.Mock(file=str(path), brand=None, dry_run=False, port=None)
+    args.configure_mock(**opts)
+    console, out = rich_console()
+    con = FakeConsole(replies)
+    with mock.patch.object(ii, "Console", return_value=con):
+        ii.do_import(args, console)
+    return con, out.getvalue()
+
+
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.ir = self.dir / "Cámara.ir"
+        self.ir.write_bytes(FILE.replace("Netflix", "Ñandú").encode("utf-8"))
+
+    def test_reads_and_writes_utf8(self):
+        # El valor por omisión de Windows (cp1252) rompe los acentos
+        real = Path.read_text
+        seen = []
+
+        def spy(self, encoding=None, **kw):
+            seen.append(encoding)
+            return real(self, encoding="utf-8-sig", **kw)
+
+        with mock.patch.object(Path, "read_text", spy):
+            _, out = run_import(self.ir, [], dry_run=True, brand="Cam")
+        self.assertEqual(seen, ["utf-8-sig"])
+        self.assertIn("Ñandú", out)
+        out_file = self.dir / "mi.ir"
+        args = mock.Mock(brand=3, output=str(out_file), port=None)
+        con = FakeConsole([["Filetype: IR signals file", "Version: 1", "#",
+                            "name: Menú", "OK"]])
+        with mock.patch.object(ii, "Console", return_value=con), \
+                mock.patch.object(Path, "write_text", autospec=True,
+                                  side_effect=lambda p, t, encoding=None:
+                                  p.write_bytes(t.encode(encoding))) as w:
+            ii.do_export(args, None)
+        self.assertEqual(w.call_args.kwargs["encoding"], "utf-8")
+        self.assertIn("name: Menú", out_file.read_text(encoding="utf-8"))
+        self.assertTrue(con.closed)
+
+    def test_bom_is_ignored(self):
+        self.ir.write_bytes(b"\xef\xbb\xbf" + FILE.encode())
+        _, out = run_import(self.ir, [], dry_run=True, brand="Cam")
+        self.assertIn("Power", out)
+
+    def test_missing_brand_line(self):
+        with self.assertRaisesRegex(ii.IrError, "número"):
+            run_import(self.ir, [["OK"]], brand="Cam")  # Sin BRAND n
+
+    def test_brand_add_refused(self):
+        with self.assertRaisesRegex(ii.IrError, "8 marcas propias"):
+            run_import(self.ir, [["ERR vacío, repetido, sin lugar"]],
+                       brand="Cam")
+
+    def test_import_table(self):
+        replies = [["BRAND 12 Cam", "OK"]] + [["OK"]] * 6
+        con, out = run_import(self.ir, replies, brand="Cam")
+        self.assertEqual(con.sent[0], "ir brand add Cam")
+        self.assertIn("Marca 'Cam' = 12", out)
+        self.assertIn("cargado", out)
+        self.assertIn("omitido", out)
+        self.assertTrue(con.closed)
+
+    def test_dead_badge_stops_the_import(self):
+        # Un silencio no es un botón omitido: sin respuesta se aborta
+        con = FakeConsole([["BRAND 1 Cam", "OK"]])
+        con.run = lambda line, **_: (_ for _ in ()).throw(TimeoutError("x")) \
+            if "brand" not in line else ["BRAND 1 Cam", "OK"]
+        args = mock.Mock(file=str(self.ir), brand="Cam", dry_run=False,
+                         port=None)
+        with mock.patch.object(ii, "Console", return_value=con):
+            with self.assertRaises(TimeoutError):
+                ii.do_import(args, rich_console()[0])
+
+
+class BrandName(unittest.TestCase):
+    def test_limits(self):
+        self.assertEqual(ii.brand_name("ñ" * 8), "ñ" * 8)  # 16 B
+        with self.assertRaisesRegex(ii.IrError, r"sobran 2"):
+            ii.brand_name("ñ" * 9)
+        for bad in ("", "  ", "a\nir export 1", "a\x00b"):
+            with self.assertRaises(ii.IrError, msg=repr(bad)):
+                ii.brand_name(bad)
+
+
+class Main(unittest.TestCase):
+    def run_main(self, *argv):
+        err = io.StringIO()
+        with mock.patch.object(sys, "argv", ["ir_import.py", *argv]), \
+                contextlib.redirect_stderr(err):
+            return ii.main(), err.getvalue()
+
+    def test_no_badge_is_exit_3_without_traceback(self):
+        with mock.patch.object(badge_link, "connect", side_effect=
+                               badge_link.BadgeConnectionError("No hay")):
+            code, err = self.run_main("export", "1")
+        self.assertEqual(code, badge_link.EXIT_CONNECTION)
+        self.assertIn("error: No hay", err)
+
+    def test_bad_files_are_exit_2(self):
+        code, err = self.run_main("import", "/no/existe.ir", "--dry-run")
+        self.assertEqual(code, badge_link.EXIT_USAGE)
+        with tempfile.NamedTemporaryFile(suffix=".ir") as f:
+            f.write(b"\xff\xfe\x00")
+            f.flush()
+            code, err = self.run_main("import", f.name, "--dry-run")
+        self.assertEqual(code, badge_link.EXIT_USAGE)
+        self.assertNotIn("Traceback", err)
 
 
 if __name__ == "__main__":
