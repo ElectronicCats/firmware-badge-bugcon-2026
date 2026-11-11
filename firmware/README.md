@@ -765,7 +765,8 @@ Las genera el propio badge (no hay roles ni estaciones) y las pega en su
   (campo handle, ≤ 20 B). (tipo, número) identifica la estampa en el álbum,
   `ALBM` y la web: no se renumera. Tipo 2 (especial): 1 Debut,
   2 Primer pase, 3 Convocado (10/400), 4 Titular (50), 5 Capitán (100),
-  10 Guante de Oro, 20 Código Konami, 21 Consola oculta, 22 Mensaje Morse.
+  10 Guante de Oro, 20 Código Konami, 21 Consola oculta, 22 Mensaje Morse,
+  30 Gira de villas (los 10 badges maestros, dorsales 901..910).
   La descripción dice cómo se ganó, sin jerga ("Secreto con flechas",
   "Etapa 1 de Retos"): es la línea de abajo del aviso y del detalle.
   Tipo 1 (reto): 1 La Previa, 2 El Vestidor, 3 Tanda final.
