@@ -18,6 +18,7 @@
 #include "../services/album.h"
 #include "../services/card.h"
 #include "../services/ir_link.h"
+#include "../services/villa_tour.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "card.h"
@@ -197,9 +198,15 @@ bool onReceiveEvent(const Event &event) {
 // --- Resultado ---------------------------------------------------------------
 void drawResult(gfx::Framebuffer &fb, const Area &area) {
   const card::Card &theirs = ir_link::peer().card;
-  char nick[card::NICK_BYTES + 1];
+  // El maestro de una villa se anuncia por la villa, no por su nickname.
+  const bool master = villa_tour::isMaster(theirs.badgeNo);
+  char nick[32]; // Cabe cualquier nombre de villa
   memcpy(nick, theirs.nickname, card::NICK_BYTES);
   nick[card::NICK_BYTES] = '\0';
+  if (master) {
+    strlcpy(nick, card::teamName(villa_tour::villaOf(theirs.badgeNo)),
+            sizeof(nick));
+  }
 
   const Area body = theme::drawSoftkeys(fb, area, "OK", "Atrás");
   const gfx::Font &font = theme::FONT;
@@ -207,11 +214,14 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
   char title[24] = "Estampa recibida";
   const album::Result added = album::lastResult();
   if (added == album::Result::Added) {
-    snprintf(title, sizeof(title), "¡Nueva! %u/%u", album::collected(),
-             cfg::album::ATTENDEES);
+    snprintf(title, sizeof(title), "¡Nueva! %u/%u",
+             master ? villa_tour::visitedCount() : album::collected(),
+             master ? card::TEAM_COUNT : cfg::album::ATTENDEES);
   } else if (added == album::Result::Updated ||
              added == album::Result::Duplicate) {
-    strlcpy(title, "Ya la tenías", sizeof(title)); // Con datos nuevos o no
+    // Con datos nuevos o no
+    strlcpy(title, master ? "Ya tenías esta villa" : "Ya la tenías",
+            sizeof(title));
   } else if (added == album::Result::Full) {
     strlcpy(title, "Álbum lleno", sizeof(title));
   } else if (added != album::Result::None) {
@@ -226,7 +236,7 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
               Color::Black);
 
   // Nickname grande en lo que queda; la villa abajo si cabe.
-  const char *team = card::teamName(theirs.team);
+  const char *team = master ? nullptr : card::teamName(theirs.team);
   int16_t top = body.y + theme::ICON_SIZE + 1;
   int16_t height = body.y + body.h - top;
   if (team != nullptr && height >= 16 + font.lineHeight) {

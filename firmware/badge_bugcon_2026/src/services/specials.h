@@ -50,6 +50,7 @@ enum class Id : uint8_t {
   Stage1, // Cadena de retos N3
   Stage2,
   Stage3,
+  VillaTour, // Los 10 maestros de villa (services/villa_tour)
   Count
 };
 

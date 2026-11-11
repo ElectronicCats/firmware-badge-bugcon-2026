@@ -12,6 +12,7 @@
 #include "../utils/log.h"
 #include "identity.h"
 #include "power.h"
+#include "villa_tour.h"
 
 namespace specials {
 namespace {
@@ -45,6 +46,12 @@ const Def DEFS[] = {
      nullptr},
     {card::CHALLENGE, 3, card::GOLD, "Tanda final", "Etapa 3 de Retos",
      nullptr},
+    // Un maestro de villa no la gana intercambiando con otros maestros.
+    {card::SPECIAL, 30, card::GOLD, "Gira de villas", "Visita las 10 villas",
+     [] {
+       return !villa_tour::isMaster(identity::badgeNo()) &&
+              villa_tour::visitedCount() == card::TEAM_COUNT;
+     }},
 };
 static_assert(sizeof(DEFS) / sizeof(DEFS[0]) == static_cast<size_t>(Id::Count),
               "una línea de DEFS por Id");

@@ -13,6 +13,7 @@
 #include "../services/album.h"
 #include "../services/card.h"
 #include "../services/specials.h"
+#include "../services/villa_tour.h"
 #include "../ui/card_face.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
@@ -50,7 +51,7 @@ void nickname(const card::Card &c, char *out, size_t size) {
 }
 
 // --- Secciones ---------------------------------------------------------------
-enum class Kind : uint8_t { Last, All, Team, Special };
+enum class Kind : uint8_t { Last, All, Team, Special, Villas };
 
 struct Section {
   Kind kind;
@@ -73,9 +74,9 @@ const album::Entry *last() {
 }
 
 // Portada: "Última" (solo si hay), Todas, las villas del catálogo, "Sin villa"
-// (solo si hay) y Especiales.
+// (solo si hay), Especiales y Villas (la gira de los badges maestros).
 size_t sectionCount() {
-  return card::teamCount() + 2 + (hasNoTeam() ? 1 : 0) +
+  return card::teamCount() + 3 + (hasNoTeam() ? 1 : 0) +
          (last() != nullptr ? 1 : 0);
 }
 
@@ -96,7 +97,8 @@ Section sectionAt(size_t index) {
   if (index == teams + 1 && hasNoTeam()) {
     return {Kind::Team, card::NONE};
   }
-  return {Kind::Special, 0};
+  return index == teams + 1 + (hasNoTeam() ? 1 : 0) ? Section{Kind::Special, 0}
+                                                     : Section{Kind::Villas, 0};
 }
 
 const char *sectionName(const Section &s) {
@@ -105,6 +107,9 @@ const char *sectionName(const Section &s) {
   }
   if (s.kind == Kind::Special) {
     return "Especiales";
+  }
+  if (s.kind == Kind::Villas) {
+    return "Villas";
   }
   const char *team = card::teamName(s.team);
   return team != nullptr ? team : "Sin villa";
@@ -169,7 +174,10 @@ const char *sectionLabel(size_t i, char *right) {
              sizeof(text) - strlen("Última: "));
     return text;
   }
-  if (s.kind != Kind::All) {
+  if (s.kind == Kind::Villas) {
+    snprintf(right, theme::LIST_RIGHT, "%u/%u", villa_tour::visitedCount(),
+             card::TEAM_COUNT);
+  } else if (s.kind != Kind::All) {
     snprintf(right, theme::LIST_RIGHT, "%u",
              static_cast<unsigned>(itemCount(s)));
   }
@@ -190,6 +198,7 @@ void drawIndex(gfx::Framebuffer &fb, const Area &area) {
 
 extern const app_manager::App PAGE;
 extern const app_manager::App DETAIL;
+extern const app_manager::App VILLAS;
 
 // "Última" abre su estampa en la página de su villa (vale para cualquier
 // dorsal, también uno fuera de Todas).
@@ -216,6 +225,10 @@ bool onIndexEvent(const Event &event) {
   const Section next = sectionAt(selectedSection);
   if (next.kind == Kind::Last) {
     openLast();
+    return true;
+  }
+  if (next.kind == Kind::Villas) {
+    app_manager::push(VILLAS);
     return true;
   }
   if (next.kind != section.kind || next.team != section.team) {
@@ -513,6 +526,32 @@ void onSpecialAwarded(const Event &event, void *) {
   }
   app_manager::invalidate();
 }
+
+// --- Villas ------------------------------------------------------------------
+size_t villaSelected = 0;
+size_t villaTop = 0;
+
+const char *villaLabel(size_t i, char *right) {
+  strlcpy(right, villa_tour::visited(i) ? "Sí" : "-", theme::LIST_RIGHT);
+  return card::teamName(i);
+}
+
+void drawVillas(gfx::Framebuffer &fb, const Area &area) {
+  char title[24];
+  snprintf(title, sizeof(title), "Villas %u/%u", villa_tour::visitedCount(),
+           card::TEAM_COUNT);
+  Area body = theme::drawTitle(fb, area, title);
+  body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
+  theme::drawList(fb, body, card::TEAM_COUNT, villaSelected, villaTop,
+                  villaLabel);
+}
+
+bool onVillasEvent(const Event &event) {
+  return theme::listEvent(event, card::TEAM_COUNT, villaSelected);
+}
+
+const app_manager::App VILLAS = {"albumvil",    true,       nullptr, nullptr,
+                                 onVillasEvent, drawVillas, nullptr};
 
 const app_manager::App PAGE = {"albumpag",  true,     nullptr, nullptr,
                                onPageEvent, drawPage, nullptr};
