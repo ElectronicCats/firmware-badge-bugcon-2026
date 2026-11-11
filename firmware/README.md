@@ -860,7 +860,7 @@ estampa (Mi Estampa, abajo).
   (60 s) sin botones la UI regresa al gafete, así que no quedan encendidos.
 - **Colores** (orden de `card::teamName()`): Hardware verde, RF amarillo,
   Rookie cian, OT naranja, Payments azul, BugBounty rojo, WoSec morado, APT
-  blanco, Chaviza rosa, Nación Hacker lima, Live Hacking magenta.
+  blanco, Nación Hacker lima, Live Hacking magenta.
 - **Por qué 3 lecturas:** con el LIS3DH del DevKit, una sacudida suave da
   3-5 lecturas de 1.6-1.9 g en ~1 s (una fuerte, hasta 2.9 g), pero levantar
   el badge da un pico solo de ~2 g, que con una lectura bastaba para una
@@ -1282,7 +1282,7 @@ Estilo "SE-retro" de los teléfonos Sony Ericsson, pensado para la e-paper:
   hoja para revisarlos a ojo. `theme::teamLogo(team, shield)` da el de 96 px
   (Luces y el selector de villa) o el escudo de 24 px (`ui/card_face`: Mi
   Estampa, el gafete, el álbum y la estampa recibida); `nullptr` si la villa
-  no tiene logo (hoy Chaviza) y la pantalla deja solo el nombre.
+  no tiene logo (hoy todas lo tienen) y la pantalla deja solo el nombre.
 - **Menú:** cuadrícula 3×3 debajo de la barra de estado; el título es el
   nombre de la sección elegida.
   Izquierda/derecha avanzan en orden, arriba/abajo cambian de fila; todo da la
