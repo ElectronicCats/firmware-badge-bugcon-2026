@@ -34,6 +34,11 @@ bool save(uint8_t n, const uint8_t *image) {
          storage::save(name, FILE_VERSION, image, cfg::slots::BYTES);
 }
 
+bool remove(uint8_t n) {
+  char name[12];
+  return fileName(n, name) && (!storage::exists(name) || storage::remove(name));
+}
+
 bool load(uint8_t n, uint8_t *image) {
   char name[12];
   uint16_t version = 0;

@@ -21,6 +21,9 @@ constexpr uint8_t NONE = 0xFF; // Ningún slot (pantalla en blanco, CLR)
 /** Guarda la imagen `n` (cfg::slots::BYTES). */
 bool save(uint8_t n, const uint8_t *image);
 
+/** Vacía el slot `n` (borra su archivo). true también si ya estaba vacío. */
+bool remove(uint8_t n);
+
 /**
  * Lee la imagen `n` en `image` (cfg::slots::BYTES). false si no existe, está
  * dañada o es de otro tamaño (se guardó con otro panel).

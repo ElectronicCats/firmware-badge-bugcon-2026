@@ -200,6 +200,23 @@ void runHome(const char *arg) {
   }
 }
 
+// DEL <n>: deja el slot n vacío (borra slotN.bin). Si era el inicio, vuelve al
+// gafete; si estaba en pantalla, la deja en blanco. Un slot ya vacío es OK.
+void runDelete(const char *arg) {
+  const uint8_t slot = slotOf(arg);
+  if (!slots::remove(slot)) {
+    replyErr("flash");
+  } else if (slots::home() == slot && !slots::setHome(slots::NONE)) {
+    replyErr("flash");
+  } else if (slots::shown() == slot) {
+    requestShow(slots::NONE);
+    replyDrawn();
+  } else {
+    app_manager::invalidate();
+    replyOk();
+  }
+}
+
 void runClear(const char *) {
   requestShow(slots::NONE);
   replyDrawn();
@@ -475,7 +492,7 @@ const Command COMMANDS[] = {
     {"SHARES", Arg::None, runShares}, {"TIME", Arg::Text, runTime},
     {"LED", Arg::Text, runLed},       {"CAMPEON", Arg::None, runChampion},
     {"TOKENS", Arg::Text, runTokens}, {"HOME", Arg::Text, runHome},
-    {"AVRD", Arg::None, runAvatarRead},
+    {"AVRD", Arg::None, runAvatarRead}, {"DEL", Arg::Slot, runDelete},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.

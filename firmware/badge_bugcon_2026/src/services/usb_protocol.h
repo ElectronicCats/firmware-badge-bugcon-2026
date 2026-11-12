@@ -23,6 +23,8 @@
  *   UPLD <n> + B B   -> OK          guarda el slot n y lo muestra
  *   SHOW <n>         -> OK          muestra el slot n
  *   READ <n>         -> OK <B>\r\n + B bytes
+ *   DEL <n>          -> OK          deja el slot n vacío (si era el inicio,
+ *                                   vuelve al gafete). ERR flash
  *   CLR              -> OK          pantalla en blanco (los slots no cambian)
  *   HOME <n>|OFF     -> OK          el slot n reemplaza al gafete en reposo
  *                                   (franja y pie encima); OFF = el gafete.
