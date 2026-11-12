@@ -27,9 +27,9 @@
  *    la verán los demás; A = "Sí" abre Editar, B = "Después". La abre el
  *    aviso de Debut al cerrarse (apps/album): una vez por álbum, solo si el
  *    nickname sigue siendo el de omisión.
- *  - Recordatorio (exchange()): antes de intercambiar por IR, una vez por
- *    encendido y solo con el nickname de omisión, "¿Ponerle tu nombre?" con
- *    la estampa; A = "Editar", B = "Seguir" (abre el intercambio).
+ *  - Bloqueo (exchange()): con el nickname de omisión no se intercambia por
+ *    IR; sale "Primero ponle tu nombre" con la estampa; A = "Editar",
+ *    B = "Atrás".
  *
  * En todas, B regresa sin guardar. Lo que no se puede (letra de más, sin
  * puntos, nickname vacío) lo dicen los LEDs (led_fx Error). Los cambios
@@ -52,8 +52,8 @@ extern const app_manager::App APP;
 void invite();
 
 /**
- * Abre `app` (Enviar o Recibir por IR). Antes, una vez por encendido, el
- * recordatorio si el nickname es el de omisión; "Seguir" abre `app`.
+ * Abre `app` (Enviar o Recibir por IR), o el bloqueo si el nickname sigue
+ * siendo el de omisión.
  */
 bool exchange(const app_manager::App &app);
 

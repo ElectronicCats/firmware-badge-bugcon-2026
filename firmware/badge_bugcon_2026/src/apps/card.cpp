@@ -385,18 +385,16 @@ bool onInviteEvent(const Event &event) {
 const app_manager::App INVITE = {"invite",      true,       nullptr, nullptr,
                                  onInviteEvent, drawInvite, nullptr};
 
-// Recordatorio: en lugar del intercambio; B ("Seguir") lo abre.
-const app_manager::App *exchangeApp = nullptr;
-// Una vez por encendido: sobrevive al deep sleep, no a apagar con SW1.
-RTC_DATA_ATTR bool reminded = false;
+// Bloqueo: en lugar del intercambio mientras el nickname sea el de omisión
+// (services/ir_link tampoco lo deja salir). B regresa a donde estaba.
 // B se presionó aquí, no es el del A+B del gafete que sigue sostenido.
 bool remindB = false;
 
 void drawRemind(gfx::Framebuffer &fb, const Area &area) {
-  drawOffer(fb, area, "¿Ponerle tu nombre?", "Editar", "Seguir");
+  drawOffer(fb, area, "Primero ponle tu nombre", "Editar", "Atrás");
 }
 
-// B sigue al soltarlo: sostenido regresa al gafete, como en todas partes. Las
+// B regresa al soltarlo; sostenido, al gafete, como en todas partes. Las
 // pulsaciones largas de A y B del A+B que abrió el aviso no lo cierran.
 bool onRemindEvent(const Event &event) {
   const bool isB = event.source == static_cast<uint8_t>(Id::B);
@@ -407,7 +405,6 @@ bool onRemindEvent(const Event &event) {
   } else if (event.type == EventType::ButtonReleased && isB && remindB) {
     remindB = false;
     app_manager::pop();
-    app_manager::push(*exchangeApp);
   } else if (event.type == EventType::ButtonLongPress) {
     if (isB && remindB) {
       remindB = false;
@@ -443,11 +440,9 @@ const uint8_t *avatar() {
 }
 
 bool exchange(const app_manager::App &app) {
-  if (reminded || !card::defaultNickname()) {
+  if (!card::defaultNickname()) {
     return app_manager::push(app);
   }
-  reminded = true;
-  exchangeApp = &app;
   remindB = false;
   return app_manager::push(REMIND);
 }

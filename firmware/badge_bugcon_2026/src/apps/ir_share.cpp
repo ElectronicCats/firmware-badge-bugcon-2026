@@ -102,6 +102,8 @@ bool onMenuEvent(const Event &event) {
       app_manager::open("tvgone"); // apps/tvgone
     } else if (selected == ITEM_REMOTE) {
       app_manager::open("remote"); // apps/remote
+    } else if (!ir_link::portActive() && card::defaultNickname()) {
+      card_app::exchange(RECEIVE); // Bloqueo: pide el nombre
     } else {
       ir_link::setPort(!ir_link::portActive());
     }
