@@ -323,10 +323,12 @@ fuera de este repositorio hasta el evento).
 
 Los badges maestros de villa se provisionan con `--villa V` (0..9, el orden
 del catálogo de villas): dorsal `901 + V` y, con PASS, `CARD` deja en su
-estampa la villa `V` y su nombre de nickname ("Live Hacking" para la 9: el
-nickname mide 16 B). El repuesto de un maestro se provisiona igual: comparte
-el dorsal con otra MAC (solo 901..910 lo permiten) y `verify_album.py` prueba
-todas las MAC de ese dorsal.
+estampa la villa `V`, su nombre de nickname ("Live Hacking" para la 9: el
+nickname mide 16 B) y de handle el pedazo `V` del reto de villas
+(`villa_shares` de `DIR/secrets.json`, 20 hex: `--villa` exige `--vestidor` y
+sin `secrets.json` no graba nada). El repuesto de un maestro se provisiona
+igual: comparte el dorsal y el pedazo con otra MAC (solo 901..910 lo
+permiten) y `verify_album.py` prueba todas las MAC de ese dorsal.
 
 ```bash
 ./tools/provision.py -p /dev/ttyACM0 --master <K_master hex> --vestidor <DIR>
