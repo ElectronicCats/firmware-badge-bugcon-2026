@@ -94,7 +94,7 @@ firmware/
         │   ├── secrets.h/.cpp        Secretos de N2: código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
         │   ├── token_store.h        Páginas de tokens de IA: el análisis de la línea `TOKENS` (sin Arduino, se prueba en la PC)
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, AVRD, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED, TOKENS) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD, DEL..., NICK, CARD, AVTR, AVRD, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED, TOKENS) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos y sprites
@@ -409,6 +409,7 @@ hasta tener la respuesta.
 | `SHOW <n>` | `OK` · `OK slow=<ms>` | Muestra el slot n |
 | `READ <n>` | `OK <B>` + B bytes | Devuelve el slot n tal como se guardó |
 | `CLR` | `OK` · `OK slow=<ms>` | Pantalla en blanco; los slots no cambian |
+| `DEL <n>` | `OK` · `OK slow=<ms>` · `ERR badslot` · `ERR flash` | Deja el slot n vacío (borra su imagen; un slot ya vacío también da `OK`). Si era la imagen de inicio, vuelve al gafete; si estaba en pantalla, la deja en blanco |
 | `HOME <n>` · `HOME OFF` | `OK` · `ERR badslot` · `ERR empty` | El slot n (con imagen) reemplaza al gafete en reposo, con la franja de la selección y el pie encima; `OFF` vuelve al gafete. Se guarda en `home.bin` y sobrevive a un reinicio; la estampa de campeón la reemplaza |
 | `DBG` | `OK busy=<0\|1> float=<0\|1> postrst=<0\|1> panel=<0\|1>` | BUSY en reposo, BUSY flotante (sin panel), BUSY tras un reset y si la e-paper volvió a iniciar |
 | `NICK <texto>` | `OK` | Nickname de mi estampa (UTF-8; quita los espacios de los extremos y recorta a 16 B sin partir un carácter) |
