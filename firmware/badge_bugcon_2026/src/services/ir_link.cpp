@@ -396,7 +396,17 @@ void update() {
   notifyCup(false);
 }
 
+// Sin nickname propio la estampa no sale por IR (ni enviar ni contestar);
+// los maestros de villa se provisionan con el suyo y no se bloquean.
+static bool canShare() {
+  return !card::defaultNickname() || villa_tour::isMaster(identity::badgeNo());
+}
+
 void setPort(bool active) {
+  if (active && !canShare()) {
+    LOG_W(TAG, "sin nickname propio: puerto IR bloqueado");
+    return;
+  }
   portActive_ = active;
   portUntil = millis() + cfg::ir::PORT_ACTIVE_MS;
   mine.setListening(active, millis());
@@ -409,6 +419,10 @@ bool portActive() { return portActive_; }
 uint32_t portRemainingMs() { return portActive_ ? portUntil - millis() : 0; }
 
 bool startExchange() {
+  if (!canShare()) {
+    LOG_W(TAG, "sin nickname propio: no se envía la estampa");
+    return false;
+  }
   const bool started = mine.search(millis());
   notify(false);
   return started;

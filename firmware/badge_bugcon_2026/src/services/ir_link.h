@@ -49,13 +49,14 @@ bool init();
 void update();
 
 // --- Intercambio de estampas ------------------------------------------------
-/** "Puerto IR activo" por cfg::ir::PORT_ACTIVE_MS (o lo apaga). */
+/** "Puerto IR activo" por cfg::ir::PORT_ACTIVE_MS (o lo apaga). Con el
+ * nickname de omisión no lo activa (salvo en un maestro de villa). */
 void setPort(bool active);
 bool portActive();
 uint32_t portRemainingMs();
 
 /** Empieza a buscar otro badge ("Enviar mi estampa"); false si ya hay una
- * búsqueda o un intercambio en curso. */
+ * búsqueda o un intercambio en curso, o con el nickname de omisión. */
 bool startExchange();
 void cancel();
 
