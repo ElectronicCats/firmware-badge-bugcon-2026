@@ -541,17 +541,65 @@ void drawVillas(gfx::Framebuffer &fb, const Area &area) {
   snprintf(title, sizeof(title), "Villas %u/%u", villa_tour::visitedCount(),
            card::TEAM_COUNT);
   Area body = theme::drawTitle(fb, area, title);
-  body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
+  body = theme::drawSoftkeys(
+      fb, body, villa_tour::visited(villaSelected) ? "Ver" : nullptr, "Atrás");
   theme::drawList(fb, body, card::TEAM_COUNT, villaSelected, villaTop,
                   villaLabel);
 }
 
+extern const app_manager::App PIECE;
+
 bool onVillasEvent(const Event &event) {
-  return theme::listEvent(event, card::TEAM_COUNT, villaSelected);
+  if (theme::listEvent(event, card::TEAM_COUNT, villaSelected)) {
+    return true;
+  }
+  if (!isPress(event, Id::A)) {
+    return false;
+  }
+  if (villa_tour::visited(villaSelected)) {
+    app_manager::push(PIECE);
+  }
+  return true;
+}
+
+// Pedazo del reto de villas: el handle del maestro (20 hex), en grupos de 4
+// y en dos renglones si así cabe más grande ("9c0e 77d1 a3f4" / "5b66 20cd").
+void drawPiece(gfx::Framebuffer &fb, const Area &area) {
+  const album::Entry *entry = album::find(
+      card::ATTENDEE, cfg::villa::MASTER_FIRST + villaSelected);
+  if (entry == nullptr) {
+    return; // El álbum se borró desde la consola
+  }
+  Area body = theme::drawTitle(fb, area, card::teamName(villaSelected),
+                               theme::teamLogo(villaSelected, true));
+  body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
+
+  char line[16];
+  snprintf(line, sizeof(line), "Pedazo %u/%u", villaSelected + 1,
+           card::TEAM_COUNT);
+  const int16_t h = theme::FONT.lineHeight;
+  theme::drawCentered(fb, body, body.y + h / 2, line);
+
+  const char *handle = entry->card.handle;
+  const size_t length = strnlen(handle, card::HANDLE_BYTES);
+  char groups[card::HANDLE_BYTES + card::HANDLE_BYTES / 4 + 1];
+  size_t n = 0;
+  for (size_t i = 0; i < length; ++i) {
+    if (i > 0 && i % 4 == 0) {
+      groups[n++] = ' ';
+    }
+    groups[n++] = handle[i];
+  }
+  groups[n] = '\0';
+  const Area box = {body.x, static_cast<int16_t>(body.y + 2 * h), body.w,
+                    static_cast<int16_t>(body.h - 2 * h)};
+  theme::drawBigText(fb, box, n > 0 ? groups : "Sin pedazo");
 }
 
 const app_manager::App VILLAS = {"albumvil",    true,       nullptr, nullptr,
                                  onVillasEvent, drawVillas, nullptr};
+const app_manager::App PIECE = {"albumpza", true,      nullptr, nullptr,
+                                nullptr,    drawPiece, nullptr};
 
 const app_manager::App PAGE = {"albumpag",  true,     nullptr, nullptr,
                                onPageEvent, drawPage, nullptr};
