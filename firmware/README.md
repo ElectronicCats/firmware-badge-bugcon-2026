@@ -884,7 +884,7 @@ estampa (Mi Estampa, abajo).
 - **Dónde:** en el primer arranque queda debajo de la bienvenida mientras el
   badge no tenga "Debut" (el primer botón, `services/specials`), así que el
   asistente la ve al sacar el badge de la caja (la QA de la provisión no da
-  Debut). Después, el D-pad desde el gafete la abre.
+  Debut). Después, ↑/↓ desde el gafete la abren.
 - **Pilas:** al salir apaga sus LEDs (`Fill`/`Wave`) y tras `IDLE_ROOT_MS`
   (60 s) sin botones la UI regresa al gafete, así que no quedan encendidos.
 - **Colores** (orden de `card::teamName()`): Hardware verde, RF amarillo,
@@ -948,7 +948,7 @@ toque basta) y vuelve el indicador de pilas a lleno (ver abajo).
 64 = `cfg::leds::MAX_BRIGHTNESS`) con los 6 LEDs en blanco como vista previa; B
 guarda en `settings.bin` (1 byte, LittleFS) y `settings::init()` lo aplica al
 arrancar. "Borrar datos" lo regresa al de fábrica. **Pantalla de inicio**: lista con
-"Gafete" y los slots que tienen imagen (la activa dice "activa"); A elige y
+"Plantilla" y los slots llenos como "Slot n" (la activa dice "activa"); A elige y
 guarda en `home.bin` (1 byte, LittleFS; "Borrar datos" lo regresa al gafete).
 **Cómo usar**: tres pantallas
 (menú, intercambio por IR, apagado) con A = Siguiente. Las otras dos:
@@ -1147,8 +1147,15 @@ Todas las funciones son opcionales.
   de 24 px: si no cabe junto al avatar, el avatar se achica o se omite. Todo sale del área (probado en la PC también
   a 250×122 y 122×250, por si cambia el panel). A abre el menú **al soltarlo**, para que A+B (en
   cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
-  `app_manager::isHeld()` dice qué botones están presionados. El D-pad abre
-  las luces de N1 (ver [N1](#n1-luces-srcappslights-f92)).
+  `app_manager::isHeld()` dice qué botones están presionados. ↑/↓ abren
+  las luces de N1 (ver [N1](#n1-luces-srcappslights-f92)). ←/→ pasan entre la
+  plantilla y los slots llenos (`slots::next`, los de `used` en `INFO`), con
+  vuelta y refresco completo, y dejan lo elegido como inicio (`home.bin`, el
+  mismo de `HOME`). Si hay algún slot lleno, el pie dice a la izquierda qué se
+  ve: `<Plantilla>` o `<Slot n>` (el número del configurador); sin ninguno,
+  ←/→ no hacen nada y el gafete no cambia. Un inicio cuyo slot ya no está
+  lleno se dibuja como la plantilla (`slots::active`). Con la estampa de
+  campeón ←/→ abren las luces como ↑/↓.
 - **Álbum** (`apps/album`, "Álbum" en el menú):
   - *Portada:* "Álbum x/400" y una lista con Todas, cada villa con cuántas
     tengo, "Sin villa" (solo si hay) y Especiales (arriba desde la primera
