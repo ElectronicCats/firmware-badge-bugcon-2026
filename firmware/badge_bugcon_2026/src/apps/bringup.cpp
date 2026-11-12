@@ -2746,20 +2746,29 @@ uint8_t testRarity(uint16_t number) {
                            : card::COMMON;
 }
 
+// `fill` y `stress` usan un nonce fijo por dorsal: así `album check` rehace
+// cada entrada y la compara con la guardada.
+uint32_t testNonce(uint16_t number) { return number * 0x9E3779B9u; }
+
 // Estampa de asistente firmada y su token hacia mí con `nonce`.
 card::Card testAttendee(uint16_t number, uint8_t team, uint8_t rarity,
                         uint32_t nonce, uint8_t *token) {
   card::Card c = testCard(card::ATTENDEE, number, team, rarity);
+  if (villa_tour::isMaster(number)) {
+    // Un maestro lleva su pedazo del reto de villas (20 hex) en el handle.
+    char piece[card::HANDLE_BYTES + 1];
+    snprintf(piece, sizeof(piece), "%08lx%08lx%04x",
+             static_cast<unsigned long>(testNonce(number)),
+             static_cast<unsigned long>(~testNonce(number)), number);
+    memcpy(c.handle, piece, card::HANDLE_BYTES);
+    c.flags |= card::FLAG_HANDLE;
+  }
   uint8_t key[identity::KEY_BYTES];
   identity::devKey(number, key);
   identity::cardSig(key, &c, c.sig);
   identity::tokenWith(key, number, card::get().badgeNo, nonce, token);
   return c;
 }
-
-// `fill` y `stress` usan un nonce fijo por dorsal: así `album check` rehace
-// cada entrada y la compara con la guardada.
-uint32_t testNonce(uint16_t number) { return number * 0x9E3779B9u; }
 
 card::Card fillCard(uint16_t number, uint8_t *token) {
   return testAttendee(number, number % card::teamCount(), testRarity(number),
