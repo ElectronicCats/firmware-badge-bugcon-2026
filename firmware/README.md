@@ -1034,9 +1034,9 @@ es descubrirlos.
 - **De cabeza** = la gravedad en `cfg::secrets::UPSIDE_AXIS` por `UPSIDE_SIGN`
   baja de −`UPSIDE_MG` (700 mg) y se endereza al subir de −350 mg
   (histéresis); se lee cada `POLL_PERIOD_MS` = 200 ms. El eje y el signo
-  (Y, +) son **VERIFICAR** en la PCB con `acc` colgada del lanyard. No es el
+  son X, + (el borde de arriba; Y es el de los laterales). No es el
   "boca abajo" (eje Z) reservado para SUEÑO.
-- **Prueba sin sensor:** `acc sim 0 -1000 0` lo voltea, `acc sim 0 1000 0`
+- **Prueba sin sensor:** `acc sim -1000 0 0` lo voltea, `acc sim 1000 0 0`
   lo endereza, `acc sim` vuelve al sensor.
 
 ## Animaciones de LEDs (`src/ui/led_fx`)
