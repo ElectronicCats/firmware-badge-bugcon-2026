@@ -248,7 +248,8 @@ const app_manager::App BRIGHT = {"brillo", true,        onBrightEnter,
                                  nullptr};
 
 // --- Pantalla de inicio: el gafete o una de las imágenes subidas --------------
-// entry[0] = el gafete; las demás, los slots que tienen imagen.
+// entry[0] = la plantilla (el gafete); las demás, los slots llenos (los mismos
+// nombres que el pie del gafete y el configurador).
 uint8_t entry[1 + cfg::slots::COUNT];
 size_t entryCount = 0;
 size_t entrySelected = 0;
@@ -276,9 +277,9 @@ const char *homePickLabel(size_t i, char *right) {
     snprintf(right, theme::LIST_RIGHT, "activa");
   }
   if (entry[i] == slots::NONE) {
-    return "Gafete";
+    return "Plantilla";
   }
-  snprintf(entryLabel, sizeof(entryLabel), "Imagen %u", entry[i] + 1);
+  snprintf(entryLabel, sizeof(entryLabel), "Slot %u", entry[i]);
   return entryLabel;
 }
 
@@ -294,7 +295,7 @@ bool onHomePickEvent(const Event &event) {
     const bool ok = slots::setHome(entry[entrySelected]);
     app_manager::pop();
     notice = !ok                                ? "No se pudo guardar"
-             : entry[entrySelected] == slots::NONE ? "Inicio: el gafete"
+             : entry[entrySelected] == slots::NONE ? "Inicio: la plantilla"
                                                    : "Inicio: la imagen";
     app_manager::invalidate();
     return true;
