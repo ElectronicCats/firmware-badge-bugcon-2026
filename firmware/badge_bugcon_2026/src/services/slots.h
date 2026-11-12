@@ -27,6 +27,11 @@ bool save(uint8_t n, const uint8_t *image);
  */
 bool load(uint8_t n, uint8_t *image);
 
+/**
+ * true si el slot `n` está lleno (tiene imagen). Es la única condición de
+ * "lleno" del badge: el `used` de INFO (lo que ve el configurador), HOME,
+ * SHOW, Ajustes, el Marco y el gafete (active(), next()).
+ */
 bool exists(uint8_t n);
 
 /** Slot en pantalla (lo fija apps/frame); NONE si no se muestra ninguno. */
@@ -39,5 +44,19 @@ void setShown(uint8_t n);
  */
 uint8_t home();
 bool setHome(uint8_t n);
+
+/**
+ * Lo que muestra el gafete: home() si ese slot sigue lleno; si no (o es
+ * NONE), NONE = la plantilla. Así un slot que deja de estar lleno no deja el
+ * gafete apuntando a nada.
+ */
+uint8_t active();
+
+/**
+ * El siguiente (step = 1) o anterior (step = -1) de `from` en el ciclo del
+ * gafete con ←/→: la plantilla (NONE) y después los slots llenos en orden,
+ * con vuelta. Con todos vacíos devuelve NONE (se queda en la plantilla).
+ */
+uint8_t next(uint8_t from, int step);
 
 } // namespace slots

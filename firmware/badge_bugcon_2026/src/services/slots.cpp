@@ -80,4 +80,26 @@ bool setHome(uint8_t n) {
   return ok;
 }
 
+uint8_t active() {
+  const uint8_t n = home();
+  return n != NONE && exists(n) ? n : NONE;
+}
+
+uint8_t next(uint8_t from, int step) {
+  // Posición 0 = la plantilla, k = el slot k - 1. La plantilla siempre está,
+  // así que el ciclo termina.
+  constexpr int SPAN = cfg::slots::COUNT + 1;
+  int pos = from < cfg::slots::COUNT ? from + 1 : 0;
+  for (int i = 0; i < SPAN; ++i) {
+    pos = (pos + (step < 0 ? SPAN - 1 : 1)) % SPAN;
+    if (pos == 0) {
+      return NONE;
+    }
+    if (exists(pos - 1)) {
+      return pos - 1;
+    }
+  }
+  return NONE;
+}
+
 } // namespace slots
