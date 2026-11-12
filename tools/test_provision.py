@@ -61,6 +61,51 @@ class Assign(unittest.TestCase):
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 2, run.stderr)
 
+    def test_villa_needs_secrets(self):
+        import subprocess
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "provision.py")
+        with tempfile.TemporaryDirectory() as folder:
+            for extra in ([], ["--vestidor", folder]):  # Sin DIR / sin json
+                run = subprocess.run([sys.executable, script, "--master", "00",
+                                      "--esptool", "false", "--villa", "3",
+                                      *extra], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn("secrets.json", run.stderr)  # Antes de grabar
+
+    def test_master_and_spare_get_the_same_handle(self):
+        import json
+        import badge_usb
+        shares = [f"{v:020x}" for v in range(10)]
+        shares[3] = "9c0e77d1a3f45b6620cd"
+
+        class Badge:  # Lo que set_villa usa del badge
+            def __init__(self):
+                self.sent = None
+
+            def my_card(self):
+                return bytes(64)
+
+            def expect_ok(self, line, payload):
+                self.sent = payload
+
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "secrets.json"), "w") as f:
+                json.dump({"villa_shares": shares}, f)
+            handles = []
+            for _ in ("maestro", "repuesto"):
+                badge = Badge()
+                provision.set_villa(badge, 3,
+                                    provision.villa_share(folder, 3))
+                fields = badge_usb.CARD_FIELDS.unpack(badge.sent)
+                self.assertEqual(fields[4], 3)  # team
+                handles.append(fields[9])
+            self.assertEqual(handles, [b"9c0e77d1a3f45b6620cd"] * 2)
+            with open(os.path.join(folder, "secrets.json"), "w") as f:
+                json.dump({"villa_shares": ["xyz"] * 10}, f)
+            with self.assertRaises(provision.Failure):
+                provision.villa_share(folder, 3)
+
     def test_full(self):
         full = rows(*((n, f"MAC{n}") for n in range(1, 401)))
         with self.assertRaises(provision.Failure):
