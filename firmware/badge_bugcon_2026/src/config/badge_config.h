@@ -608,9 +608,9 @@ namespace secrets {
 constexpr uint32_t POLL_PERIOD_MS = 200; // Lectura del acelerómetro (10 Hz)
 // "De cabeza" = la gravedad en el eje UPSIDE_AXIS (0 = X, 1 = Y, 2 = Z) por
 // UPSIDE_SIGN baja de -UPSIDE_MG; se endereza al subir de -UPSIDE_MG / 2.
-// VERIFICAR con `acc` en la PCB colgada del lanyard: el eje que lee
-// ~+1000 mg con la pantalla derecha, con su signo.
-constexpr uint8_t UPSIDE_AXIS = 1;
+// En la PCB el borde de arriba mueve X y los laterales Y (ver
+// futbolito::TILT_AXIS); con U10 atrás, +X apunta al borde de arriba.
+constexpr uint8_t UPSIDE_AXIS = 0;
 constexpr int8_t UPSIDE_SIGN = 1;
 constexpr int16_t UPSIDE_MG = 700;
 constexpr uint32_t UPSIDE_CONFIRM_MS = 1000; // Sostenido antes del Morse
