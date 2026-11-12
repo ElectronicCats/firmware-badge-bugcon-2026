@@ -1186,13 +1186,14 @@ Todas las funciones son opcionales.
     (`card::defaultNickname()`); B sostenido sobre el aviso la salta. Como
     Debut se gana una vez por álbum, no necesita un archivo propio: borrar el
     álbum la vuelve a ofrecer.
-  - *Recordatorio antes de intercambiar:* A+B en el gafete e Infrarrojo ›
-    Enviar o Recibir pasan por `card_app::exchange()`: con el nickname de
-    omisión, la primera vez de cada encendido sale "¿Ponerle tu nombre?" con
-    la misma estampa; A = "Editar" (como "Sí"), B = "Seguir" abre el
-    intercambio al soltarla y B sostenido regresa al gafete. Las pulsaciones
-    largas del A+B que lo abrió no lo cierran. La bandera vive en RTC (`RTC_DATA_ATTR`): sobrevive al deep
-    sleep y se borra al apagar con SW1.
+  - *Sin nombre no hay intercambio:* A+B en el gafete e Infrarrojo ›
+    Enviar, Recibir o Activar puerto pasan por `card_app::exchange()`: con el
+    nickname de omisión sale "Primero ponle tu nombre" con la misma estampa;
+    A = "Editar" (como "Sí"), B = "Atrás" al soltarla y B sostenido regresa
+    al gafete. Las pulsaciones largas del A+B que lo abrió no lo cierran.
+    `ir_link` también lo hace cumplir: `startExchange()` devuelve false y
+    `setPort(true)` no activa el puerto (los maestros de villa no se
+    bloquean), así que tampoco sale por la consola USB.
   - *Editar:* Nickname, Villa, Posición, Estadísticas y "Desde el
     teléfono" (abre `apps/wifi_setup`, abajo). En todas, B regresa sin
     guardar y lo que no se puede lo dicen los LEDs (`led_fx` Error); en el
