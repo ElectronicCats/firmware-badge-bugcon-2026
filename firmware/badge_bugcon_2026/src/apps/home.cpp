@@ -13,9 +13,15 @@
  * campeón: la copa arriba, el nickname y las estadísticas congeladas sobre
  * el pie (en lugar de las de la estampa).
  *
- * Con una imagen de inicio (services/slots::home, la fijan Ajustes y el
- * comando HOME) la imagen ocupa todo el panel y solo quedan encima la franja
- * y el pie; la estampa de campeón la reemplaza.
+ * Con una imagen de inicio (services/slots::active: la fijan ←/→ aquí,
+ * Ajustes y el comando HOME) la imagen ocupa todo el panel y solo quedan
+ * encima la franja y el pie; la estampa de campeón la reemplaza.
+ *
+ * ←/→ pasan entre la plantilla (el gafete) y los slots llenos
+ * (slots::next) y lo dejan como inicio, así sigue ahí al despertar. Si hay
+ * algún slot lleno, el pie dice a la izquierda cuál se ve ("<Plantilla>",
+ * "<Slot 2>"); sin ninguno no hay a dónde ir y el gafete no cambia. ↑/↓
+ * abren las luces de N1 (la porra).
  *
  * Todo sale del área, así que sirve con el panel acostado o de pie. Sin barra
  * de estado ni animaciones: es la imagen que se queda en la e-paper al dormir o
@@ -50,6 +56,9 @@ constexpr const char *EVENT = "Copa BugCon 2026";
 constexpr const char *MENU_HINT = "A: menú";
 // Badge maestro de villa: siempre escuchando, no hay nada que intercambiar a mano.
 constexpr const char *MASTER_HINT = "Maestro";
+// Lo que se ve, en el pie, si hay slots llenos: el mismo nombre y número
+// que en el configurador.
+constexpr const char *TEMPLATE = "Plantilla";
 constexpr int16_t MARGIN = 2; // A los lados del texto
 // El nickname más chico del gafete: lo que importa es leer el nombre de lejos.
 // Con 16 caracteres mide 192 px, así que cabe en el panel de 200.
@@ -99,7 +108,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   // panel y la franja y el pie van encima. La estampa de campeón gana; si el
   // slot no se puede leer, se dibuja el gafete.
   const champion::Stats *final = champion::get();
-  const uint8_t homeSlot = final == nullptr ? slots::home() : slots::NONE;
+  const uint8_t homeSlot = final == nullptr ? slots::active() : slots::NONE;
   const bool picture =
       homeSlot != slots::NONE && frame::drawSlot(fb, area, homeSlot);
 
@@ -117,7 +126,21 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     fb.fillRect(area.x, bottom, area.w, bar, Color::White); // Fondo del texto
   }
   fb.drawHLine(area.x, bottom + 1, area.w, Color::Black);
-  theme::drawCentered(fb, area, bottom + 2, master ? MASTER_HINT : MENU_HINT);
+  const char *hint = master ? MASTER_HINT : MENU_HINT;
+  theme::drawCentered(fb, area, bottom + 2, hint);
+  if (final == nullptr && slots::next(slots::NONE, 1) != slots::NONE) {
+    char item[16];
+    if (picture) {
+      snprintf(item, sizeof(item), "<Slot %u>", homeSlot);
+    } else {
+      snprintf(item, sizeof(item), "<%s>", TEMPLATE);
+    }
+    theme::clip(item, sizeof(item),
+                (area.w - gfx::Framebuffer::textWidth(hint, font)) / 2 -
+                    2 * MARGIN,
+                font);
+    fb.drawText(area.x + MARGIN, bottom + 2, item, font, Color::Black);
+  }
   if (mine.badgeNo != 0) {
     char number[8];
     snprintf(number, sizeof(number), "#%u", mine.badgeNo);
@@ -168,7 +191,21 @@ bool onEvent(const Event &event) {
     menuArmed = false;
     return app_manager::open("menu");
   }
-  // El D-pad abre las luces de N1.
+  // ←/→: la plantilla y los slots llenos. Con todos vacíos se queda en la
+  // plantilla. Con la estampa de campeón no hay nada que cambiar: abren las
+  // luces como ↑/↓.
+  const bool left = event.source == static_cast<uint8_t>(Id::Left);
+  if (event.type == EventType::ButtonPressed &&
+      (left || event.source == static_cast<uint8_t>(Id::Right)) &&
+      champion::get() == nullptr) {
+    const uint8_t from = slots::active();
+    const uint8_t to = slots::next(from, left ? -1 : 1);
+    if (to != from && slots::setHome(to)) {
+      app_manager::invalidate(true); // Otra imagen: sin fantasmas
+    }
+    return true;
+  }
+  // ↑/↓ abren las luces de N1 (la porra).
   if (event.type == EventType::ButtonPressed &&
       event.source <= static_cast<uint8_t>(Id::Right)) {
     return app_manager::open("luces");
