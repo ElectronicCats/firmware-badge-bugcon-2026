@@ -236,6 +236,19 @@ void runAvatar(const char *) {
   expectPayload("AVTR", cfg::card::AVATAR_BYTES, avatarDone);
 }
 
+// AVRD: el avatar que guardó AVTR, como READ (el configurador lo dibuja en
+// la plantilla del gafete). Sin FLAG_AVATAR, "empty".
+void runAvatarRead(const char *) {
+  if (!(card::get().flags & card::FLAG_AVATAR)) {
+    replyErr("empty");
+  } else if (!card::avatar(buffer)) {
+    replyErr("flash");
+  } else {
+    Serial.printf("OK %u\r\n", static_cast<unsigned>(cfg::card::AVATAR_BYTES));
+    Serial.write(buffer, cfg::card::AVATAR_BYTES);
+  }
+}
+
 // Álbum con tokens para tools/verify_album.py: mi
 // estampa y mi MAC en la cabecera y luego las entradas tal como están en
 // album.bin. Bloquea mientras el host lee (~40 ms con el álbum lleno), así
@@ -462,6 +475,7 @@ const Command COMMANDS[] = {
     {"SHARES", Arg::None, runShares}, {"TIME", Arg::Text, runTime},
     {"LED", Arg::Text, runLed},       {"CAMPEON", Arg::None, runChampion},
     {"TOKENS", Arg::Text, runTokens}, {"HOME", Arg::Text, runHome},
+    {"AVRD", Arg::None, runAvatarRead},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.

@@ -94,7 +94,7 @@ firmware/
         │   ├── secrets.h/.cpp        Secretos de N2: código Konami, comando oculto y Morse de cabeza
         │   ├── slots.h/.cpp          4 imágenes del gafete/marco (slotN.bin) en el formato del keychain
         │   ├── token_store.h        Páginas de tokens de IA: el análisis de la línea `TOKENS` (sin Arduino, se prueba en la PC)
-        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED, TOKENS) y entrada serie de la consola
+        │   └── usb_protocol.h/.cpp   Protocolo USB (INFO, UPLD..., NICK, CARD, AVTR, AVRD, ALBM, PWR, QA, FLAG, GOLAZO, SHARES, TIME, LED, TOKENS) y entrada serie de la consola
         ├── ui/
         │   ├── app_manager.h/.cpp    Pila de apps, tabla APPS[], ruteo de botones y barra de estado
         │   ├── theme.h/.cpp          Tema "SE-retro": fuente, barras de título y de teclas, dibujo de iconos y sprites
@@ -414,6 +414,7 @@ hasta tener la respuesta.
 | `NICK <texto>` | `OK` | Nickname de mi estampa (UTF-8; quita los espacios de los extremos y recorta a 16 B sin partir un carácter) |
 | `CARD` + 48 B | `OK` | Campos editables de mi estampa; el badge la firma |
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
+| `AVRD` | `OK <A>` + A bytes · `ERR empty` | Devuelve el avatar que guardó `AVTR` (`empty` si no hay); el configurador lo dibuja en la plantilla del gafete |
 | `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
 | `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> completo_ms=<ms> completo_max_ms=<ms> parcial_ms=<ms> parcial_max_ms=<ms> epd_timeouts=<n> ir=<n> apps=<app>:<ms>,…` | Energía: tiempo en cada estado, sueños, refrescos de la e-paper con la duración del último y la más larga de cada tipo (salud del panel: ~1.5 s completo y ~0.64 s parcial en el DevKit), transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
 | `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción; también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |

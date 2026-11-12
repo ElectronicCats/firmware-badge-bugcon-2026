@@ -32,6 +32,8 @@
  *                                   de los extremos y lo que pase de 16 B)
  *   CARD + 48 B      -> OK          campos editables de mi estampa
  *   AVTR + A B       -> OK          avatar
+ *   AVRD             -> OK <A>\r\n + A bytes   el avatar guardado
+ *                                   ERR empty (sin avatar) | flash
  *   ALBM             -> OK <bytes>\r\n + bytes   álbum con tokens
  *   PWR              -> OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms>
  *                       USB=<ms> ligero=<n> dormido=<ms> profundo=<n>
