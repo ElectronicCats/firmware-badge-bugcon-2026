@@ -33,14 +33,14 @@ firmware/
         │   ├── challenges.h/.cpp     App "Retos": etapas de N3 y reto de villas, su estado y la pista de la elegida
         │   ├── qa.h/.cpp             QA de producción guiada (A+B sostenidos 2 s al encender, o `QA`) y badge dorado (`QA GOLD`)
         │   ├── boot.h/.cpp           Pantalla de arranque (copa fija + ola de LEDs)
-        │   ├── home.h/.cpp           App raíz: el gafete (villa, mi estampa completa con el nickname grande y dorsal); tras el cierre, la estampa de campeón
+        │   ├── home.h/.cpp           App raíz: el gafete (villa, mi estampa completa con el nickname grande y dorsal) o, si se eligió, una imagen de inicio a pantalla completa; tras el cierre, la estampa de campeón
         │   ├── games.h/.cpp          Lista "Juegos": Penales, Copa BugCon y Futbolito
         │   ├── penalty.h/.cpp        Penales contra la CPU (tanda de 5 y muerte súbita, Guante de Oro)
         │   ├── cup.h/.cpp            Copa BugCon: partido por tácticas con la plantilla del álbum
         │   ├── futbolito.h/.cpp      Futbolito de mesa: el badge acostado, inclinar = barras, golpe = patear
         │   ├── lights.h/.cpp         Luces de N1: "Presiona cualquier botón", colores por villa, ola, apagar y porra
         │   ├── menu.h/.cpp           Menú principal en cuadrícula 3×3 con iconos
-        │   ├── settings.h/.cpp       Ajustes: pilas nuevas, brillo de LEDs, cómo usar, y borrar el progreso o todos los datos, con confirmación
+        │   ├── settings.h/.cpp       Ajustes: pilas nuevas, brillo de LEDs, pantalla de inicio, cómo usar, y borrar el progreso o todos los datos, con confirmación
         │   ├── card.h/.cpp           Mi Estampa: vista con avatar, nickname con el teclado, catálogo y reparto de stats
         │   ├── album.h/.cpp          Álbum: portada x/N, páginas con huecos numerados, detalle, aviso de especial y Villas con el pedazo de cada una
         │   ├── ir_share.h/.cpp       Menú Infrarrojo, búsqueda, puerto activo y resultado del intercambio
@@ -404,11 +404,12 @@ hasta tener la respuesta.
 
 | Comando | Respuesta | Acción |
 |---|---|---|
-| `INFO` | `OK BB26 <fw> no=<dorsal> panel=<W>x<H> album=<k>/<N> slots=4 current=<slot\|-1> used=<bits>` | Estado; `used` = un `0`/`1` por slot, el 0 primero |
+| `INFO` | `OK BB26 <fw> no=<dorsal> panel=<W>x<H> album=<k>/<N> slots=4 current=<slot\|-1> used=<bits> home=<slot\|-1>` | Estado; `used` = un `0`/`1` por slot, el 0 primero; `home` = la imagen de inicio (`-1` = el gafete) |
 | `UPLD <n>` + B bytes | `OK` · `OK slow=<ms>` | Guarda el slot n (0–3) y lo muestra; el payload debe llegar completo en 3 s |
 | `SHOW <n>` | `OK` · `OK slow=<ms>` | Muestra el slot n |
 | `READ <n>` | `OK <B>` + B bytes | Devuelve el slot n tal como se guardó |
 | `CLR` | `OK` · `OK slow=<ms>` | Pantalla en blanco; los slots no cambian |
+| `HOME <n>` · `HOME OFF` | `OK` · `ERR badslot` · `ERR empty` | El slot n (con imagen) reemplaza al gafete en reposo, con la franja de la selección y el pie encima; `OFF` vuelve al gafete. Se guarda en `home.bin` y sobrevive a un reinicio; la estampa de campeón la reemplaza |
 | `DBG` | `OK busy=<0\|1> float=<0\|1> postrst=<0\|1> panel=<0\|1>` | BUSY en reposo, BUSY flotante (sin panel), BUSY tras un reset y si la e-paper volvió a iniciar |
 | `NICK <texto>` | `OK` | Nickname de mi estampa (UTF-8; quita los espacios de los extremos y recorta a 16 B sin partir un carácter) |
 | `CARD` + 48 B | `OK` | Campos editables de mi estampa; el badge la firma |
@@ -945,7 +946,10 @@ toque basta) y vuelve el indicador de pilas a lleno (ver abajo).
 **Brillo de LEDs**: Izq/Der eligen entre 5 niveles (8, 16, 32 de fábrica, 48 y
 64 = `cfg::leds::MAX_BRIGHTNESS`) con los 6 LEDs en blanco como vista previa; B
 guarda en `settings.bin` (1 byte, LittleFS) y `settings::init()` lo aplica al
-arrancar. "Borrar datos" lo regresa al de fábrica. **Cómo usar**: tres pantallas
+arrancar. "Borrar datos" lo regresa al de fábrica. **Pantalla de inicio**: lista con
+"Gafete" y los slots que tienen imagen (la activa dice "activa"); A elige y
+guarda en `home.bin` (1 byte, LittleFS; "Borrar datos" lo regresa al gafete).
+**Cómo usar**: tres pantallas
 (menú, intercambio por IR, apagado) con A = Siguiente. Las otras dos:
 
 | Opción | Borra | Se queda |

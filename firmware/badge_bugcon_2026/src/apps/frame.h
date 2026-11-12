@@ -29,4 +29,10 @@ bool show(uint8_t n);
 /** Dibuja la imagen cargada por show(), centrada en `area`. */
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area);
 
+/**
+ * Dibuja el slot `n` centrado en `area` sin abrir el marco ni tocar lo que
+ * muestra (la imagen de inicio de apps/home). false si no se pudo leer.
+ */
+bool drawSlot(gfx::Framebuffer &fb, const app_manager::Area &area, uint8_t n);
+
 } // namespace frame

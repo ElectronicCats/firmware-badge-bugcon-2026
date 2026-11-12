@@ -33,4 +33,11 @@ bool exists(uint8_t n);
 uint8_t shown();
 void setShown(uint8_t n);
 
+/**
+ * Slot que reemplaza al gafete en la pantalla de reposo ("home.bin", 1 byte);
+ * NONE = el gafete (valor de fábrica). Lo fijan el comando HOME y Ajustes.
+ */
+uint8_t home();
+bool setHome(uint8_t n);
+
 } // namespace slots

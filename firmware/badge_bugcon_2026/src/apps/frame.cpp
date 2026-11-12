@@ -61,10 +61,8 @@ bool show(uint8_t n) {
   return loaded;
 }
 
-void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
-  if (!loaded) {
-    return;
-  }
+// Dibuja `image` centrada en `area`.
+static void drawImage(gfx::Framebuffer &fb, const app_manager::Area &area) {
   // Tamaño en pantalla: 1:1 si cabe; si no, reducida conservando la
   // proporción.
   int32_t w = IMG_W;
@@ -97,6 +95,21 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
       }
     }
   }
+}
+
+void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
+  if (loaded) {
+    drawImage(fb, area);
+  }
+}
+
+bool drawSlot(gfx::Framebuffer &fb, const app_manager::Area &area, uint8_t n) {
+  if (!slots::load(n, image)) {
+    return false;
+  }
+  drawImage(fb, area);
+  loaded = false; // El búfer es compartido: show() lo vuelve a llenar
+  return true;
 }
 
 } // namespace frame

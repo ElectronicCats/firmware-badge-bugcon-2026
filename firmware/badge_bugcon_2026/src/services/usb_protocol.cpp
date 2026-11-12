@@ -136,11 +136,13 @@ void runInfo(const char *) {
     used[n] = slots::exists(n) ? '1' : '0';
   }
   const uint8_t shown = slots::shown();
+  const uint8_t home = slots::home();
   Serial.printf("OK BB26 %s no=%u panel=%ux%u album=%u/%u slots=%u "
-                "current=%d used=%s\r\n",
+                "current=%d used=%s home=%d\r\n",
                 cfg::fw::VERSION, card::get().badgeNo, cfg::slots::WIDTH,
                 cfg::slots::HEIGHT, album::collected(), cfg::album::ATTENDEES,
-                cfg::slots::COUNT, shown == slots::NONE ? -1 : shown, used);
+                cfg::slots::COUNT, shown == slots::NONE ? -1 : shown, used,
+                home == slots::NONE ? -1 : home);
 }
 
 void uploadDone() {
@@ -178,6 +180,23 @@ void runRead(const char *arg) {
   } else {
     Serial.printf("OK %u\r\n", static_cast<unsigned>(cfg::slots::BYTES));
     Serial.write(buffer, cfg::slots::BYTES);
+  }
+}
+
+// HOME <n>: el slot n (con imagen) reemplaza al gafete en reposo. HOME OFF
+// vuelve al gafete. Redibuja solo si el gafete está arriba.
+void runHome(const char *arg) {
+  const bool off = strcmp(arg, "OFF") == 0;
+  if (!off && (strlen(arg) != 1 || arg[0] < '0' ||
+               arg[0] >= '0' + cfg::slots::COUNT)) {
+    replyErr("badslot");
+  } else if (!off && !slots::exists(slotOf(arg))) {
+    replyErr("empty");
+  } else if (!slots::setHome(off ? slots::NONE : slotOf(arg))) {
+    replyErr("flash");
+  } else {
+    app_manager::invalidate();
+    replyOk();
   }
 }
 
@@ -442,7 +461,7 @@ const Command COMMANDS[] = {
     {"FLAG", Arg::Text, runFlag},     {"GOLAZO", Arg::None, runGolazo},
     {"SHARES", Arg::None, runShares}, {"TIME", Arg::Text, runTime},
     {"LED", Arg::Text, runLed},       {"CAMPEON", Arg::None, runChampion},
-    {"TOKENS", Arg::Text, runTokens},
+    {"TOKENS", Arg::Text, runTokens}, {"HOME", Arg::Text, runHome},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.

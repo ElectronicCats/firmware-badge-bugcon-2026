@@ -12,6 +12,7 @@
 #include "../services/challenge_engine.h"
 #include "../services/champion.h"
 #include "../services/ir_remote.h"
+#include "../services/slots.h"
 #include "../services/storage.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
@@ -35,6 +36,7 @@ using gfx::Color;
 enum Option : uint8_t {
   BATTERY,
   BRIGHTNESS,
+  HOME_SCREEN,
   HOWTO,
   PROGRESS,
   DATA,
@@ -53,6 +55,7 @@ const Choice CHOICES[OPTION_COUNT] = {
     {"Pilas nuevas", "¿Pilas nuevas?",
      "El indicador de pilas\nvuelve a lleno.", "Indicador de pilas en lleno"},
     {"Brillo de LEDs", nullptr, nullptr, nullptr}, // Pantalla BRIGHT
+    {"Pantalla de inicio", nullptr, nullptr, nullptr}, // Pantalla HOME_PICK
     {"Cómo usar", nullptr, nullptr, nullptr},      // Pantalla HOW
     {"Borrar progreso", "¿Borrar progreso?",
      "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tiros "
@@ -92,6 +95,7 @@ bool erase(size_t option) {
     ok = ir_remote::reset() && ok;
     ok = card::reset() && ok;
     ok = (!storage::exists(FILE_NAME) || storage::remove(FILE_NAME)) && ok;
+    ok = slots::setHome(slots::NONE) && ok;
     led_fx::setBrightness(cfg::leds::DEFAULT_BRIGHTNESS);
   }
   LOG_I(TAG, "%s: %s", CHOICES[option].label, ok ? "ok" : "falló");
@@ -243,6 +247,65 @@ const app_manager::App BRIGHT = {"brillo", true,        onBrightEnter,
                                  onBrightExit, onBrightEvent, drawBright,
                                  nullptr};
 
+// --- Pantalla de inicio: el gafete o una de las imágenes subidas --------------
+// entry[0] = el gafete; las demás, los slots que tienen imagen.
+uint8_t entry[1 + cfg::slots::COUNT];
+size_t entryCount = 0;
+size_t entrySelected = 0;
+size_t entryTop = 0;
+char entryLabel[16];
+
+void onHomePickEnter() {
+  entryCount = 0;
+  entry[entryCount++] = slots::NONE;
+  for (uint8_t n = 0; n < cfg::slots::COUNT; ++n) {
+    if (slots::exists(n)) {
+      entry[entryCount++] = n;
+    }
+  }
+  entrySelected = 0;
+  for (size_t i = 1; i < entryCount; ++i) {
+    if (entry[i] == slots::home()) {
+      entrySelected = i;
+    }
+  }
+}
+
+const char *homePickLabel(size_t i, char *right) {
+  if (entry[i] == slots::home()) {
+    snprintf(right, theme::LIST_RIGHT, "activa");
+  }
+  if (entry[i] == slots::NONE) {
+    return "Gafete";
+  }
+  snprintf(entryLabel, sizeof(entryLabel), "Imagen %u", entry[i] + 1);
+  return entryLabel;
+}
+
+void drawHomePick(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Pantalla de inicio");
+  body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
+  theme::drawList(fb, body, entryCount, entrySelected, entryTop,
+                  homePickLabel);
+}
+
+bool onHomePickEvent(const Event &event) {
+  if (isPress(event, Id::A)) {
+    const bool ok = slots::setHome(entry[entrySelected]);
+    app_manager::pop();
+    notice = !ok                                ? "No se pudo guardar"
+             : entry[entrySelected] == slots::NONE ? "Inicio: el gafete"
+                                                   : "Inicio: la imagen";
+    app_manager::invalidate();
+    return true;
+  }
+  return theme::listEvent(event, entryCount, entrySelected); // B sale
+}
+
+const app_manager::App HOME_PICK = {"inicio", true,         onHomePickEnter,
+                                    nullptr,  onHomePickEvent, drawHomePick,
+                                    nullptr};
+
 // --- Cómo usar: tres pantallas, A pasa a la siguiente --------------------------
 struct Page {
   const char *title;
@@ -308,6 +371,7 @@ bool onEvent(const Event &event) {
   if (isPress(event, Id::A)) {
     app_manager::push(selected == BATTERY      ? CONFIRM_BATTERY
                       : selected == BRIGHTNESS ? BRIGHT
+                      : selected == HOME_SCREEN ? HOME_PICK
                       : selected == HOWTO      ? HOW
                                                : CONFIRM);
   } else if (!theme::listEvent(event, OPTION_COUNT, selected)) {

@@ -13,6 +13,10 @@
  * campeón: la copa arriba, el nickname y las estadísticas congeladas sobre
  * el pie (en lugar de las de la estampa).
  *
+ * Con una imagen de inicio (services/slots::home, la fijan Ajustes y el
+ * comando HOME) la imagen ocupa todo el panel y solo quedan encima la franja
+ * y el pie; la estampa de campeón la reemplaza.
+ *
  * Todo sale del área, así que sirve con el panel acostado o de pie. Sin barra
  * de estado ni animaciones: es la imagen que se queda en la e-paper al dormir o
  * apagar, y no debe mostrar nada que caduque (hora, batería). Los datos vienen
@@ -27,10 +31,12 @@
 #include "../peripherals/buttons.h"
 #include "../services/card.h"
 #include "../services/champion.h"
+#include "../services/slots.h"
 #include "../services/villa_tour.h"
 #include "../ui/card_face.h"
 #include "../ui/theme.h"
 #include "card.h"
+#include "frame.h"
 #include "ir_share.h"
 
 namespace home {
@@ -89,6 +95,14 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   const gfx::Font &font = theme::FONT;
   const int16_t bar = cfg::ui::BAR_HEIGHT;
 
+  // Imagen de inicio (slot elegido en Ajustes o con HOME): ocupa todo el
+  // panel y la franja y el pie van encima. La estampa de campeón gana; si el
+  // slot no se puede leer, se dibuja el gafete.
+  const champion::Stats *final = champion::get();
+  const uint8_t homeSlot = final == nullptr ? slots::home() : slots::NONE;
+  const bool picture =
+      homeSlot != slots::NONE && frame::drawSlot(fb, area, homeSlot);
+
   // Selección: franja negra arriba, como el frente de la playera.
   const bool master = villa_tour::isMaster(mine.badgeNo);
   const char *team =
@@ -99,6 +113,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 
   // Pie: cómo abrir el menú y dorsal (la posición va en la estampa).
   int16_t bottom = area.y + area.h - bar;
+  if (picture) {
+    fb.fillRect(area.x, bottom, area.w, bar, Color::White); // Fondo del texto
+  }
   fb.drawHLine(area.x, bottom + 1, area.w, Color::Black);
   theme::drawCentered(fb, area, bottom + 2, master ? MASTER_HINT : MENU_HINT);
   if (mine.badgeNo != 0) {
@@ -110,7 +127,9 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   }
 
   int16_t top = area.y + bar;
-  const champion::Stats *final = champion::get();
+  if (picture) {
+    return;
+  }
   if (final == nullptr) {
     card_face::draw(fb,
                     {area.x, top, area.w, static_cast<int16_t>(bottom - top)},

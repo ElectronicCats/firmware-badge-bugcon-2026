@@ -19,10 +19,14 @@
  *
  *   INFO             -> OK BB26 <fw> no=<dorsal> panel=<W>x<H> album=<k>/<N>
  *                       slots=<n> current=<slot|-1> used=<bits, slot 0 primero>
+ *                       home=<slot|-1>  (la imagen de inicio; -1 = el gafete)
  *   UPLD <n> + B B   -> OK          guarda el slot n y lo muestra
  *   SHOW <n>         -> OK          muestra el slot n
  *   READ <n>         -> OK <B>\r\n + B bytes
  *   CLR              -> OK          pantalla en blanco (los slots no cambian)
+ *   HOME <n>|OFF     -> OK          el slot n reemplaza al gafete en reposo
+ *                                   (franja y pie encima); OFF = el gafete.
+ *                                   ERR badslot | empty | flash
  *   DBG              -> OK busy=<0|1> float=<0|1> postrst=<0|1> panel=<0|1>
  *   NICK <texto>     -> OK          nickname (UTF-8; se recortan los espacios
  *                                   de los extremos y lo que pase de 16 B)

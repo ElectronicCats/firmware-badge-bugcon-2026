@@ -14,7 +14,11 @@ namespace {
 
 constexpr uint16_t FILE_VERSION = 1; // Formato del registro en storage
 
+constexpr const char *HOME_FILE = "home.bin";
+
 uint8_t shownSlot = NONE;
+uint8_t homeSlot = NONE;
+bool homeRead = false; // homeSlot ya se leyó de HOME_FILE
 
 // "slot0.bin"... false si n no es un slot.
 bool fileName(uint8_t n, char (&name)[12]) {
@@ -46,5 +50,34 @@ bool exists(uint8_t n) {
 uint8_t shown() { return shownSlot; }
 
 void setShown(uint8_t n) { shownSlot = n; }
+
+uint8_t home() {
+  if (!homeRead) {
+    homeRead = true;
+    uint16_t version = 0;
+    uint8_t n = NONE;
+    if (storage::load(HOME_FILE, version, &n, sizeof(n)) ==
+            static_cast<int32_t>(sizeof(n)) &&
+        n < cfg::slots::COUNT) {
+      homeSlot = n;
+    }
+  }
+  return homeSlot;
+}
+
+bool setHome(uint8_t n) {
+  if (n != NONE && n >= cfg::slots::COUNT) {
+    return false;
+  }
+  const bool ok = n == NONE ? (!storage::exists(HOME_FILE) ||
+                               storage::remove(HOME_FILE))
+                            : storage::save(HOME_FILE, FILE_VERSION, &n,
+                                            sizeof(n));
+  if (ok) {
+    homeSlot = n;
+    homeRead = true;
+  }
+  return ok;
+}
 
 } // namespace slots
