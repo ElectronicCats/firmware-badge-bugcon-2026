@@ -381,20 +381,18 @@ void updateTokenLeds(const usb_protocol::Tokens *t) {
   }
 }
 
-// Solo dice si se puede abrir: sin USB el receptor no enciende.
+// Dice dónde está el visor web y si se puede abrir: sin USB el receptor no
+// enciende.
 void drawSdr(gfx::Framebuffer &fb, const Area &body) {
   const bool usb = power::state() == power::State::Usb;
   shown = usb;
   const int16_t line = theme::FONT.lineHeight;
-  const int16_t y = body.y + (body.h - 3 * line) / 2;
+  const int16_t y = body.y + (body.h - 4 * line) / 2;
   theme::drawCentered(fb, body, y, "Receptor de I/Q 2.4 GHz");
-  if (usb) {
-    theme::drawCentered(fb, body, y + line, "Canal, tasa y ráfagas");
-    theme::drawCentered(fb, body, y + 2 * line, "A: abrir");
-  } else {
-    theme::drawCentered(fb, body, y + line, "USB requerido");
-    theme::drawCentered(fb, body, y + 2 * line, "Conecta el badge a la PC");
-  }
+  theme::drawCentered(fb, body, y + line, "Visor web en la PC:");
+  theme::drawCentered(fb, body, y + 2 * line, cfg::sdr::VIEWER_URL);
+  theme::drawCentered(fb, body, y + 3 * line,
+                      usb ? "A: abrir" : "Requiere USB a la PC");
 }
 
 void draw(gfx::Framebuffer &fb, const Area &area) {

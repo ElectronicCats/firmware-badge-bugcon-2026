@@ -58,6 +58,12 @@ void onEnter() {
 // ">" marca la charla en curso o la próxima.
 int current = -1;
 
+// El configurador fija la hora al conectar el badge (URL partida a 33 columnas).
+const char *const NO_CLOCK_HINT[] = {"Conéctalo por USB en:",
+                                     "electroniccats.github.io",
+                                     "/badge-bugcon-2026/configurator"};
+constexpr int NO_CLOCK_HINT_LINES = 3;
+
 const char *label(size_t i, char *) {
   static char text[48];
   snprintf(text, sizeof(text), "%s%s",
@@ -73,17 +79,19 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   const int16_t row = font.lineHeight;
 
   const Now n = now();
-  // Sin hora no hay charla marcada: el pie dice qué hacer (2 renglones).
+  // Sin hora no hay charla marcada: el pie dice qué hacer (4 renglones).
   const char *footer = !n.clock      ? "El badge no tiene la hora."
                        : n.index < 0 ? "Terminó el programa"
                        : n.running   ? "> En curso"
                                      : "> Próxima";
-  const int16_t footerY = body.y + body.h - (n.clock ? 1 : 2) * row;
+  const int16_t footerY =
+      body.y + body.h - (n.clock ? 1 : 1 + NO_CLOCK_HINT_LINES) * row;
   fb.drawHLine(body.x, footerY - 2, body.w, Color::Black);
   theme::drawCentered(fb, body, footerY, footer);
   if (!n.clock) {
-    theme::drawCentered(fb, body, footerY + row,
-                        "Pídela en la mesa de soporte.");
+    for (int i = 0; i < NO_CLOCK_HINT_LINES; i++) {
+      theme::drawCentered(fb, body, footerY + (i + 1) * row, NO_CLOCK_HINT[i]);
+    }
   }
 
   current = n.index;

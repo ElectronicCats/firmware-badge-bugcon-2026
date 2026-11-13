@@ -734,6 +734,9 @@ constexpr uint32_t MAX_SAMPLES = 16380; // Lo que anuncia "S3SDR 6 burst"
 constexpr uint32_t CAPTURE_TIMEOUT_US = 20000; // La ráfaga mayor tarda ~1 ms
 constexpr uint32_t SETTLE_US = 3000; // Tras sintonizar, antes de capturar
 constexpr uint32_t POLL_PERIOD_MS = 200; // Revisa que siga el USB
+// Visor web de ESPARGOS que maneja el receptor por USB (sin "https://": en
+// la tarjeta de escritorio cabe a 6 px por letra).
+constexpr const char *VIEWER_URL = "espargos.net/espsdr/app/";
 // Canales Wi-Fi de 2.4 GHz: la PHY solo se probó en sus centros.
 constexpr uint32_t FREQ_MIN_MHZ = 2412;
 constexpr uint32_t FREQ_MAX_MHZ = 2472;
