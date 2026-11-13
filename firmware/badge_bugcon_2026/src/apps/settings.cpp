@@ -63,7 +63,8 @@ const Choice CHOICES[OPTION_COUNT] = {
      "Progreso borrado"},
     {"Borrar datos", "¿Borrar datos?",
      "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tiros "
-     "de los retos\n- Tu estampa y nickname\nEl badge queda de fábrica.",
+     "de los retos\n- Tu estampa y nickname\n- Imágenes de los slots\nEl "
+     "badge queda de fábrica.",
      "Datos borrados"},
 };
 
@@ -95,6 +96,9 @@ bool erase(size_t option) {
     ok = ir_remote::reset() && ok;
     ok = card::reset() && ok;
     ok = (!storage::exists(FILE_NAME) || storage::remove(FILE_NAME)) && ok;
+    for (uint8_t n = 0; n < cfg::slots::COUNT; ++n) {
+      ok = slots::remove(n) && ok;
+    }
     ok = slots::setHome(slots::NONE) && ok;
     led_fx::setBrightness(cfg::leds::DEFAULT_BRIGHTNESS);
   }
