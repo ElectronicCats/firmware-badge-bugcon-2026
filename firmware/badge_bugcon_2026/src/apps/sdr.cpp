@@ -29,7 +29,7 @@ constexpr uint8_t CHANNELS = 13;
 constexpr uint32_t RATES[] = {0, 1, 6};
 constexpr uint8_t MSPS[] = {80, 40, 16};
 constexpr uint8_t RATE_COUNT = sizeof(RATES) / sizeof(RATES[0]);
-// ↑/↓ recorre las tasas y, después de la última, el modo TX (DS-11).
+// ↑/↓ recorre las tasas y, después de la última, el modo TX.
 constexpr uint8_t TX_MODE = RATE_COUNT;
 constexpr uint8_t MODE_COUNT = RATE_COUNT + 1;
 
