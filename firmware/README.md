@@ -346,7 +346,7 @@ la UI y la pone en pausa mientras dura una prueba (y tras `gfx`, `qr` o
 (`./scripts/flash.sh -m`) y escribe `help`. Al abrir el puerto saluda con un
 banner (ninguna línea empieza con `OK`/`ERR`, así que los clientes del
 protocolo lo saltan como un log). Hay un comando que no sale en `help` (N2,
-ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
+ver [Secretos](#secretos-de-n2-srcservicessecrets)).
 
 | Comando | Prueba |
 |---|---|
@@ -388,7 +388,7 @@ que no sean números completos (`ERR argumento inválido`) y líneas de más de
 llegue en los primeros 200 ms tras abrir el puerto (el eco que Linux devuelve del
 log de arranque). Un script que abra el puerto debe esperar ≥ 0.3 s antes de
 escribir. Las líneas las lee `services/usb_protocol`: las que empiezan con una
-palabra en MAYÚSCULAS son del [protocolo USB](#protocolo-usb-f29-f210-y-f57) y las
+palabra en MAYÚSCULAS son del [protocolo USB](#protocolo-usb) y las
 demás llegan a la consola.
 
 ## Protocolo USB
@@ -418,13 +418,13 @@ hasta tener la respuesta.
 | `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> completo_ms=<ms> completo_max_ms=<ms> parcial_ms=<ms> parcial_max_ms=<ms> epd_timeouts=<n> ir=<n> apps=<app>:<ms>,…` | Energía: tiempo en cada estado, sueños, refrescos de la e-paper con la duración del último y la más larga de cada tipo (salud del panel: ~1.5 s completo y ~0.64 s parcial en el DevKit), transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
 | `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción; también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
 | `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
-| `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3, verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Sin vestidor, todas son `wrong`. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine-f91-f94) |
+| `FLAG <texto>` | `OK <etapa>` · `ERR wrong` · `ERR locked` · `ERR flash` | Flag de un reto de N3, verificada por hash en el badge: pega la estampa de la etapa (también en un badge provisionado). `locked` = es la flag de una etapa cuya anterior falta. Sin vestidor, todas son `wrong`. Ver [Retos](#retos-de-n3-srcserviceschallenge_engine) |
 | `SHARES` | `OK <n> <x>:<y>,<x>:<y>,…` · `ERR locked` | Tiros de N3: el mío primero y los recibidos por IR; `x` en decimal, `y` en hex. `locked` mientras la etapa 3 esté bloqueada |
-| `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2, igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets-f93) |
+| `GOLAZO` | `OK` · `ERR flash` | Comando oculto de N2, igual que `golazo` en la consola; no sale en `help`. Ver [Secretos](#secretos-de-n2-srcservicessecrets) |
 | `TIME <s>` | `OK` · `ERR badtime` | Fija el reloj: segundos desde 1970 **en hora local** (no hay zona horaria; `tools/badge_usb.py time` los calcula con la de la PC). `badtime` si no es un número o es anterior a 2025 |
 | `LED <rrggbb>` | `OK` · `ERR badcolor` | Notificador: los 6 LEDs de ese color, con los límites de `led_fx`; `000000` los apaga. Se apagan solos al quitar el USB (`power` deja el estado USB) o si otro efecto los reemplaza |
 | `TOKENS <entrada> <salida> <caché_lect> <caché_escr> <total_7d> <meta> [<nombre>]` | `OK` · `ERR badtokens` · `ERR full` | Tokens de IA para la vista Tokens del modo Escritorio: los de hoy (día local de la PC) y el total de 7 días, enteros decimales u64 con un espacio entre ellos; `meta` = presupuesto diario (0 = sin meta). `nombre` (herramienta o modelo, 1–`cfg::desk::TOKENS_NAME_MAX` = 27 B de UTF-8, sin espacios en las orillas; `Total` si falta) elige la página: uno nuevo la agrega al final, hasta `TOKENS_PAGES` = 8 (`full`). Todo lo que sigue al 6.º número es el nombre (con espacios: "Claude Code"), así que un 7.º campo no es un error. Solo RAM, con la hora de llegada; no abre la app. `badtokens` si falta un campo, un número no es un entero decimal, se desborda o el nombre es inválido (`tools/badge_usb.py tokens <6 números> [--nombre N]`) |
-| `CAMPEON` | `OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N> penales=<ganados>/<jugados> atajadas=<n> racha=<n> pantalla=<0\|1>` · `ERR flash` | Estampa de campeón (mesa de soporte): toma la foto de las estadísticas y deja el gafete en la e-paper con refresco completo **antes** de responder (~1.7 s), así ya se puede desconectar; `pantalla=0` si no se pudo dibujar. Repetirlo vuelve a tomar la foto (`tools/badge_usb.py campeon`). Ver [Estampa de campeón](#estampa-de-campeón-srcserviceschampion-f112) |
+| `CAMPEON` | `OK album=<k>/<N> especiales=<k>/<N> retos=<k>/<N> penales=<ganados>/<jugados> atajadas=<n> racha=<n> pantalla=<0\|1>` · `ERR flash` | Estampa de campeón (mesa de soporte): toma la foto de las estadísticas y deja el gafete en la e-paper con refresco completo **antes** de responder (~1.7 s), así ya se puede desconectar; `pantalla=0` si no se pudo dibujar. Repetirlo vuelve a tomar la foto (`tools/badge_usb.py campeon`). Ver [Estampa de campeón](#estampa-de-campeón-srcserviceschampion) |
 
 Errores: `ERR badcmd` (comando desconocido o argumento de más), `badslot`,
 `empty`, `timeout` (payload incompleto en 3 s) y `flash`; `NICK` y `CARD`
@@ -1147,7 +1147,7 @@ Todas las funciones son opcionales.
   a 250×122 y 122×250, por si cambia el panel). A abre el menú **al soltarlo**, para que A+B (en
   cualquier orden) sea el modo rápido de intercambio IR sin pasar por el menú.
   `app_manager::isHeld()` dice qué botones están presionados. ↑/↓ abren
-  las luces de N1 (ver [N1](#n1-luces-srcappslights-f92)). ←/→ pasan entre la
+  las luces de N1 (ver [N1](#n1-luces-srcappslights)). ←/→ pasan entre la
   plantilla y los slots llenos (`slots::next`, los de `used` en `INFO`), con
   vuelta y refresco completo, y dejan lo elegido como inicio (`home.bin`, el
   mismo de `HOME`). Si hay algún slot lleno, el pie dice a la izquierda qué se
