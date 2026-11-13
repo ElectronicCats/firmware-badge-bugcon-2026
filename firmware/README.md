@@ -15,7 +15,6 @@ firmware/
 ├── agenda.csv                        Programa del evento (../tools/agenda.py → src/services/agenda.cpp)
 ├── art/                              Iconos y sprites fuente (../tools/img2bitmap.py → src/ui/icons.cpp)
 ├── docs/
-│   ├── BRINGUP.md                    Procedimiento de bring-up en la PCB de producción
 │   └── CONTROL_REMOTO_Y_TV_GONE.md   Guía de uso del control remoto universal y TV-Gone
 ├── scripts/
 │   ├── bootstrap.sh                  Instala arduino-cli y el core esp32:esp32
@@ -381,8 +380,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets-f93)).
 | `pwr low` | Aviso "Cambia las pilas" y deep sleep, como tras un brownout (el puerto desaparece; un botón despierta) |
 | `pwr cpu 80\|160\|240` · `pwr light\|deep <s>` | Frecuencia de CPU · sueño para medir consumo (antes de dormir deja el gafete en pantalla) |
 
-Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`. El procedimiento
-completo está en [docs/BRINGUP.md](docs/BRINGUP.md).
+Cada prueba termina con `RESULT <bloque> PASS|FAIL <detalle>`.
 
 La consola acepta la tecla de borrar e ignora las flechas, rechaza argumentos
 que no sean números completos (`ERR argumento inválido`) y líneas de más de
@@ -1062,7 +1060,7 @@ envía a la cadena los cuadros que cambian.
 - **Corriente:** si la estimación del cuadro (`CHANNEL_MA` por canal a 255)
   rebasa `MAX_CURRENT_MA` (15 mA), el cuadro se dibuja con menos brillo. Los
   colores no cambian, solo se ven más tenues. `CHANNEL_MA` es una estimación
-  hasta medirla en la PCB (`docs/BRINGUP.md` §10).
+  hasta medirla en la PCB (con `led 255 0 0 255` y `led off`).
 - Los efectos de una vez terminan solos y apagan los LEDs; `stop()` también.
   Fuera de uso los LEDs quedan en (0,0,0), lo único que reduce su consumo
   porque no tienen gating.

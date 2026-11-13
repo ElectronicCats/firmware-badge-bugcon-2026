@@ -10,7 +10,6 @@
  *
  * Solo corre una prueba a la vez; las que esperan al operador (botones,
  * confirmación visual, IR) avanzan en update() sin bloquear el loop.
- * Procedimiento completo: firmware/docs/BRINGUP.md.
  */
 #pragma once
 
