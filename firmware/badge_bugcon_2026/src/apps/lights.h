@@ -12,10 +12,9 @@
  * Un gol (la porra o el aviso de "Debut" del primer botón) tapa el color o
  * la ola; al terminar, vuelve lo que había.
  *
- * Se abre en el primer arranque, debajo de la pantalla de bienvenida, hasta
- * que el badge tiene "Debut" (el primer botón, services/specials), y desde el
- * gafete con el D-pad. Al salir apaga sus LEDs; tras cfg::ui::IDLE_ROOT_MS
- * sin botones la UI regresa al gafete, así que no quedan encendidos.
+ * Se abre desde el gafete con el D-pad. Al salir apaga sus LEDs; tras
+ * cfg::ui::IDLE_ROOT_MS sin botones la UI regresa al gafete, así que no
+ * quedan encendidos.
  */
 #pragma once
 

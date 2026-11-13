@@ -369,7 +369,7 @@ void openEdit() {
   app_manager::push(EDIT);
 }
 
-// Invitación: encima de Luces, tras el aviso de Debut. B regresa a Luces.
+// Invitación: tras el aviso de Debut. B regresa a la pantalla de abajo.
 void drawInvite(gfx::Framebuffer &fb, const Area &area) {
   drawOffer(fb, area, "¿Personalizas tu estampa?", "Sí", "Después");
 }

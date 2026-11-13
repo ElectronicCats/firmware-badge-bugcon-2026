@@ -27,8 +27,8 @@
  *    en el menú) muestra las etapas y sus pistas. Sus datos (hashes, pistas,
  *    texto cifrado, mi tiro) vienen de la partición vestidor y los
  *    tiros de otros badges llegan en la CARD de cada intercambio IR.
- *  - N1: apps/lights, "Presiona cualquier botón" en el primer arranque
- *    y con el D-pad desde el gafete: colores, ola, apagar y porra.
+ *  - N1: apps/lights, con el D-pad desde el gafete: colores, ola, apagar
+ *    y porra.
  *  - Secretos de N2: services/secrets pega su estampa especial con el
  *    código Konami, el comando oculto de la consola o el Morse de cabeza.
  *  - Juegos: apps/games es la lista; apps/penalty, penales contra la CPU,
@@ -235,15 +235,11 @@ void setup() {
   }
   remote::init(); // Después de qa: se encadena a su observador IR
   // Se cierra sola y deja la raíz. Tras un deep sleep, el gafete ya está en
-  // la e-paper. A+B al encender: QA de producción. Hasta el
-  // primer botón (Debut), debajo queda "Presiona cualquier botón" (N1).
+  // la e-paper. A+B al encender: QA de producción.
   if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
     if (qa::bootCombo()) {
       app_manager::open("qa");
     } else {
-      if (!specials::owned(specials::Id::Debut)) {
-        app_manager::open("luces");
-      }
       app_manager::push(boot::APP);
     }
   }
