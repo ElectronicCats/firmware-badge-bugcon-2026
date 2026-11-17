@@ -98,7 +98,7 @@ Section sectionAt(size_t index) {
     return {Kind::Team, card::NONE};
   }
   return index == teams + 1 + (hasNoTeam() ? 1 : 0) ? Section{Kind::Special, 0}
-                                                     : Section{Kind::Villas, 0};
+                                                    : Section{Kind::Villas, 0};
 }
 
 const char *sectionName(const Section &s) {
@@ -313,8 +313,9 @@ void drawPage(gfx::Framebuffer &fb, const Area &area) {
   const size_t count = itemCount(section);
   // Las páginas de una villa llevan su escudo en el título, que crece para
   // que quepa; la cuadrícula toma lo que queda.
-  const theme::Sprite *shield =
-      section.kind == Kind::Team ? theme::teamLogo(section.team, true) : nullptr;
+  const theme::Sprite *shield = section.kind == Kind::Team
+                                    ? theme::teamLogo(section.team, true)
+                                    : nullptr;
   const int16_t bar = theme::titleHeight(shield);
   const Area below = {area.x, static_cast<int16_t>(area.y + bar), area.w,
                       static_cast<int16_t>(area.h - bar)};
@@ -565,8 +566,8 @@ bool onVillasEvent(const Event &event) {
 // Pedazo del reto de villas: el handle del maestro (20 hex), en grupos de 4
 // y en dos renglones si así cabe más grande ("9c0e 77d1 a3f4" / "5b66 20cd").
 void drawPiece(gfx::Framebuffer &fb, const Area &area) {
-  const album::Entry *entry = album::find(
-      card::ATTENDEE, cfg::villa::MASTER_FIRST + villaSelected);
+  const album::Entry *entry =
+      album::find(card::ATTENDEE, cfg::villa::MASTER_FIRST + villaSelected);
   if (entry == nullptr) {
     return; // El álbum se borró desde la consola
   }

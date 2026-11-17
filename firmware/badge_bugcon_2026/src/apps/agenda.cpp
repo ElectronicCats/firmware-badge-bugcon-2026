@@ -58,10 +58,11 @@ void onEnter() {
 // ">" marca la charla en curso o la próxima.
 int current = -1;
 
-// El configurador fija la hora al conectar el badge (URL partida a 33 columnas).
-const char *const NO_CLOCK_HINT[] = {"Conéctalo por USB en:",
-                                     "electroniccats.github.io",
-                                     "/badge-bugcon-2026/configurator"};
+// El configurador fija la hora al conectar el badge (URL partida a 33
+// columnas).
+const char *const NO_CLOCK_HINT[] = {
+    "Conéctalo por USB en:", "electroniccats.github.io",
+    "/badge-bugcon-2026/configurator"};
 constexpr int NO_CLOCK_HINT_LINES = 3;
 
 const char *label(size_t i, char *) {

@@ -45,7 +45,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 
 } // namespace
 
-const app_manager::App APP = {"pilas",  false, nullptr, nullptr,
+const app_manager::App APP = {"pilas", false, nullptr, nullptr,
                               nullptr, draw,  nullptr};
 
 void sleepNow() {

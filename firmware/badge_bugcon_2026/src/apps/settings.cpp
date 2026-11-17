@@ -52,11 +52,11 @@ struct Choice {
 
 const Choice CHOICES[OPTION_COUNT] = {
     // Sin borrado: la pantalla es la de CONFIRM_BATTERY, no la de CONFIRM.
-    {"Pilas nuevas", "¿Pilas nuevas?",
-     "El indicador de pilas\nvuelve a lleno.", "Indicador de pilas en lleno"},
-    {"Brillo de LEDs", nullptr, nullptr, nullptr}, // Pantalla BRIGHT
+    {"Pilas nuevas", "¿Pilas nuevas?", "El indicador de pilas\nvuelve a lleno.",
+     "Indicador de pilas en lleno"},
+    {"Brillo de LEDs", nullptr, nullptr, nullptr},     // Pantalla BRIGHT
     {"Pantalla de inicio", nullptr, nullptr, nullptr}, // Pantalla HOME_PICK
-    {"Cómo usar", nullptr, nullptr, nullptr},      // Pantalla HOW
+    {"Cómo usar", nullptr, nullptr, nullptr},          // Pantalla HOW
     {"Borrar progreso", "¿Borrar progreso?",
      "Se borran:\n- Récords de los juegos\n- Estampas del álbum\n- Tiros "
      "de los retos",
@@ -157,7 +157,8 @@ const app_manager::App CONFIRM = {"confirmar",   true,           onConfirmEnter,
                                   onConfirmExit, onConfirmEvent, drawConfirm,
                                   confirmTick};
 
-// --- Pilas nuevas: no borra nada, así que un toque en A basta -----------------
+// --- Pilas nuevas: no borra nada, así que un toque en A basta
+// -----------------
 void drawBattery(gfx::Framebuffer &fb, const Area &area) {
   const Choice &c = CHOICES[BATTERY];
   Area body = theme::drawTitle(fb, area, c.question);
@@ -181,7 +182,8 @@ bool onBatteryEvent(const Event &event) {
 const app_manager::App CONFIRM_BATTERY = {
     "pilas", true, nullptr, nullptr, onBatteryEvent, drawBattery, nullptr};
 
-// --- Brillo de LEDs: Izq/Der cambian y los 6 LEDs muestran el nivel ------------
+// --- Brillo de LEDs: Izq/Der cambian y los 6 LEDs muestran el nivel
+// ------------
 constexpr uint8_t LEVELS[] = {8, 16, cfg::leds::DEFAULT_BRIGHTNESS, 48,
                               cfg::leds::MAX_BRIGHTNESS};
 constexpr size_t LEVEL_COUNT = sizeof(LEVELS);
@@ -247,13 +249,13 @@ bool onBrightEvent(const Event &event) {
   return true;
 }
 
-const app_manager::App BRIGHT = {"brillo", true,        onBrightEnter,
+const app_manager::App BRIGHT = {"brillo",     true,          onBrightEnter,
                                  onBrightExit, onBrightEvent, drawBright,
                                  nullptr};
 
-// --- Pantalla de inicio: el gafete o una de las imágenes subidas --------------
-// entry[0] = la plantilla (el gafete); las demás, los slots llenos (los mismos
-// nombres que el pie del gafete y el configurador).
+// --- Pantalla de inicio: el gafete o una de las imágenes subidas
+// -------------- entry[0] = la plantilla (el gafete); las demás, los slots
+// llenos (los mismos nombres que el pie del gafete y el configurador).
 uint8_t entry[1 + cfg::slots::COUNT];
 size_t entryCount = 0;
 size_t entrySelected = 0;
@@ -290,15 +292,14 @@ const char *homePickLabel(size_t i, char *right) {
 void drawHomePick(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Pantalla de inicio");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
-  theme::drawList(fb, body, entryCount, entrySelected, entryTop,
-                  homePickLabel);
+  theme::drawList(fb, body, entryCount, entrySelected, entryTop, homePickLabel);
 }
 
 bool onHomePickEvent(const Event &event) {
   if (isPress(event, Id::A)) {
     const bool ok = slots::setHome(entry[entrySelected]);
     app_manager::pop();
-    notice = !ok                                ? "No se pudo guardar"
+    notice = !ok                                   ? "No se pudo guardar"
              : entry[entrySelected] == slots::NONE ? "Inicio: la plantilla"
                                                    : "Inicio: la imagen";
     app_manager::invalidate();
@@ -307,11 +308,12 @@ bool onHomePickEvent(const Event &event) {
   return theme::listEvent(event, entryCount, entrySelected); // B sale
 }
 
-const app_manager::App HOME_PICK = {"inicio", true,         onHomePickEnter,
-                                    nullptr,  onHomePickEvent, drawHomePick,
-                                    nullptr};
+const app_manager::App HOME_PICK = {
+    "inicio",        true,         onHomePickEnter, nullptr,
+    onHomePickEvent, drawHomePick, nullptr};
 
-// --- Cómo usar: tres pantallas, A pasa a la siguiente --------------------------
+// --- Cómo usar: tres pantallas, A pasa a la siguiente
+// --------------------------
 struct Page {
   const char *title;
   const char *lines;
@@ -335,10 +337,10 @@ void onHowEnter() { page = 0; }
 
 void drawHow(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, PAGES[page].title);
-  body = theme::drawSoftkeys(fb, body, page + 1 < PAGE_COUNT ? "Siguiente" : "Listo",
-                             "Atrás");
-  fb.drawText(body.x + 2, body.y + theme::FONT.lineHeight / 2, PAGES[page].lines,
-              theme::FONT, Color::Black);
+  body = theme::drawSoftkeys(
+      fb, body, page + 1 < PAGE_COUNT ? "Siguiente" : "Listo", "Atrás");
+  fb.drawText(body.x + 2, body.y + theme::FONT.lineHeight / 2,
+              PAGES[page].lines, theme::FONT, Color::Black);
 }
 
 bool onHowEvent(const Event &event) {
@@ -353,7 +355,7 @@ bool onHowEvent(const Event &event) {
   return true;
 }
 
-const app_manager::App HOW = {"como", true,       onHowEnter, nullptr,
+const app_manager::App HOW = {"como",     true,    onHowEnter, nullptr,
                               onHowEvent, drawHow, nullptr};
 
 // --- Lista -------------------------------------------------------------------
@@ -374,11 +376,11 @@ bool onEvent(const Event &event) {
     app_manager::invalidate();
   }
   if (isPress(event, Id::A)) {
-    app_manager::push(selected == BATTERY      ? CONFIRM_BATTERY
-                      : selected == BRIGHTNESS ? BRIGHT
+    app_manager::push(selected == BATTERY       ? CONFIRM_BATTERY
+                      : selected == BRIGHTNESS  ? BRIGHT
                       : selected == HOME_SCREEN ? HOME_PICK
-                      : selected == HOWTO      ? HOW
-                                               : CONFIRM);
+                      : selected == HOWTO       ? HOW
+                                                : CONFIRM);
   } else if (!theme::listEvent(event, OPTION_COUNT, selected)) {
     return false;
   }

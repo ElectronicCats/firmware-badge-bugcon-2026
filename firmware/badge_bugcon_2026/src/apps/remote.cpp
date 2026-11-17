@@ -463,8 +463,7 @@ bool onButtonsEvent(const Event &event) {
     message[0] = '\0';
     app_manager::invalidate();
   } else if (isPress(event, Id::Right)) {
-    if ((protocols[button] != nullptr || damaged()) &&
-        !ir_link::heldActive()) {
+    if ((protocols[button] != nullptr || damaged()) && !ir_link::heldActive()) {
       openOptions(false);
     }
   } else if (isPress(event, Id::A)) {
@@ -623,9 +622,9 @@ const char *brandLabel(size_t i, char *right) {
 }
 
 const char *buttonLabel(size_t i, char *right) {
-  strcpy(right, protocols[i] ? "Guardado"
-                 : (damagedMask >> i) & 1 ? "(dañado)"
-                                          : "Vacío");
+  strcpy(right, protocols[i]             ? "Guardado"
+                : (damagedMask >> i) & 1 ? "(dañado)"
+                                         : "Vacío");
   return ir_remote::buttonName(i);
 }
 
@@ -667,10 +666,9 @@ void drawButtons(gfx::Framebuffer &fb, const Area &area) {
   body = theme::drawSoftkeys(
       fb, body, protocols[button] || damaged() ? "Enviar" : "Aprender",
       "Atrás");
-  body =
-      theme::drawFooter(fb, body, message,
-                        protocols[button] || damaged() ? "Opciones" : "",
-                        protocols[button] || damaged());
+  body = theme::drawFooter(fb, body, message,
+                           protocols[button] || damaged() ? "Opciones" : "",
+                           protocols[button] || damaged());
   theme::drawList(fb, body, BUTTONS, button, buttonTop, buttonLabel);
 }
 

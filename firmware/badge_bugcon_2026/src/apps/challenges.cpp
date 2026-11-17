@@ -25,7 +25,7 @@ const char *label(size_t i, char *right) {
   // Sin sus datos en el vestidor el reto no se puede jugar: ni "abierta".
   strlcpy(right,
           ce::available(i) || state == ce::State::Solved ? ce::stateName(state)
-                                                          : "-",
+                                                         : "-",
           theme::LIST_RIGHT);
   static char name[24];
   snprintf(name, sizeof(name), "%u %s", static_cast<unsigned>(i + 1),
@@ -70,8 +70,7 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     hint = "Supera la etapa anterior\npara ver la pista.";
   }
   fb.drawText(body.x + 2, y, hint, font, Color::Black);
-  if (selected == ce::FINAL_STAGE &&
-      ce::state(selected) != ce::State::Locked) {
+  if (selected == ce::FINAL_STAGE && ce::state(selected) != ce::State::Locked) {
     char shares[24];
     snprintf(shares, sizeof(shares), "Tiros reunidos: %u",
              static_cast<unsigned>(ce::shareCount()));

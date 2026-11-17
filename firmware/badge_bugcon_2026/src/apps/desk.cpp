@@ -36,13 +36,11 @@ enum class View : uint8_t {
   Count
 };
 // El título lleva "< 1/5 >": dice que hay más vistas y que ←/→ las recorren.
-constexpr const char *VIEW_TITLES[] = {"Reloj", "Marco", "Temporizador",
-                                       "Tokens de IA",
-                                       "SDR",
+constexpr const char *VIEW_TITLES[] = {
+    "Reloj", "Marco", "Temporizador", "Tokens de IA", "SDR",
 };
-constexpr const char *VIEW_NAMES[] = {"reloj", "marco", "temporizador",
-                                      "tokens",
-                                      "sdr",
+constexpr const char *VIEW_NAMES[] = {
+    "reloj", "marco", "temporizador", "tokens", "sdr",
 };
 static_assert(sizeof(VIEW_NAMES) / sizeof(VIEW_NAMES[0]) ==
                   static_cast<size_t>(View::Count),

@@ -38,6 +38,7 @@
 #include "../peripherals/leds.h"
 #include "../sensors/accelerometer.h"
 #include "../services/album.h"
+#include "../services/battery.h"
 #include "../services/card.h"
 #include "../services/challenge_engine.h"
 #include "../services/identity.h"
@@ -45,7 +46,6 @@
 #include "../services/ir_link.h"
 #include "../services/ir_protocol.h"
 #include "../services/ir_remote.h"
-#include "../services/battery.h"
 #include "../services/power.h"
 #include "../services/sdr/esdr_burst_proto.h"
 #include "../services/sdr/sdr_host.h"
@@ -310,7 +310,8 @@ constexpr const char *HELP =
     "  sdr freq <MHz>    centro de canal 2412..2472\r\n"
     "  sdr gain auto|<i> AGC o índice fijo 0..79\r\n"
     "  sdr cap [n] [r]   ráfaga de n muestras (4096) a r = 80|40|16 MS/s\r\n"
-    "  sdr tx [n]        n probe requests crudas (5) en el canal sintonizado\r\n"
+    "  sdr tx [n]        n probe requests crudas (5) en el canal "
+    "sintonizado\r\n"
     "  sdr raw [k]       primeras k muestras de la ráfaga: 'I Q ganancia'\r\n"
     "  sdr dump          la última ráfaga en hex con CRC32 (DUMP … / OK)\r\n"
     "  pwr               estado de energía, holds, ms sin entrada,\r\n"
@@ -2802,11 +2803,10 @@ void printVilla() {
     bitmap[v] = villa_tour::visited(v) ? '1' : '0';
   }
   bitmap[card::TEAM_COUNT] = '\0';
-  Serial.printf("VILLA master=%d villa=%d visited=%u/%u %s\r\n",
-                villa_tour::isMaster(no), villa_tour::villaOf(no) == card::NONE
-                                              ? -1
-                                              : villa_tour::villaOf(no),
-                villa_tour::visitedCount(), card::TEAM_COUNT, bitmap);
+  Serial.printf(
+      "VILLA master=%d villa=%d visited=%u/%u %s\r\n", villa_tour::isMaster(no),
+      villa_tour::villaOf(no) == card::NONE ? -1 : villa_tour::villaOf(no),
+      villa_tour::visitedCount(), card::TEAM_COUNT, bitmap);
 }
 
 void listAlbum() {
@@ -3325,7 +3325,9 @@ bool parseNumber(const char *text, long &value) {
 // --- sdr ---------------------------------------------------------------------
 uint32_t sdrSamples = 0; // De la última ráfaga correcta, para `sdr raw`
 
-int signed10(uint32_t v) { return (v & 0x200) ? static_cast<int>(v) - 1024 : v; }
+int signed10(uint32_t v) {
+  return (v & 0x200) ? static_cast<int>(v) - 1024 : v;
+}
 
 // sdr cap [n] [80|40|16]: una ráfaga y su resumen (DC, RMS sin DC, pico,
 // rango del índice de ganancia de la AGC).
@@ -3372,18 +3374,22 @@ void runSdrDump() {
     Serial.println("ERR sin ráfaga (sdr on y sdr cap primero)");
     return;
   }
-  const uint32_t *iq = reinterpret_cast<const uint32_t *>(cfg::sdr::WINDOW_START);
+  const uint32_t *iq =
+      reinterpret_cast<const uint32_t *>(cfg::sdr::WINDOW_START);
   Serial.printf("DUMP mhz=%lu n=%lu msps=%lu crc=%08lx\r\n",
                 static_cast<unsigned long>(b.mhz),
                 static_cast<unsigned long>(b.n),
-                b.rate == 0 ? 80ul : b.rate == 1 ? 40ul : 16ul,
+                b.rate == 0   ? 80ul
+                : b.rate == 1 ? 40ul
+                              : 16ul,
                 static_cast<unsigned long>(esdr_crc32(
                     reinterpret_cast<const uint8_t *>(iq), b.n * 4)));
   char line[64 * 8 + 3];
   for (uint32_t i = 0; i < b.n;) {
     size_t len = 0;
     for (uint32_t k = 0; k < 64 && i < b.n; ++k, ++i) {
-      len += snprintf(line + len, 9, "%08lx", static_cast<unsigned long>(iq[i]));
+      len +=
+          snprintf(line + len, 9, "%08lx", static_cast<unsigned long>(iq[i]));
     }
     line[len++] = '\r';
     line[len++] = '\n';
@@ -3405,11 +3411,14 @@ void runSdr(size_t argc, char **argv) {
                   static_cast<unsigned long>(ESP.getMaxAllocHeap()),
                   static_cast<unsigned long>(ESP.getMinFreeHeap()));
   } else if (strcmp(mode, "on") == 0 && argc == 2) {
-    Serial.println(sdr_rx::begin() ? "OK" : "ERR sin USB, AP encendido o Wi-Fi");
+    Serial.println(sdr_rx::begin() ? "OK"
+                                   : "ERR sin USB, AP encendido o Wi-Fi");
   } else if (strcmp(mode, "host") == 0 && argc == 2) {
-    // Tras el OK el puerto es del visor hasta RELEASE, `sdr off` o 1 min en silencio
-    Serial.println(sdr_host::begin() ? "OK host"
-                                     : "ERR sesión activa, sin USB, AP encendido o Wi-Fi");
+    // Tras el OK el puerto es del visor hasta RELEASE, `sdr off` o 1 min en
+    // silencio
+    Serial.println(sdr_host::begin()
+                       ? "OK host"
+                       : "ERR sesión activa, sin USB, AP encendido o Wi-Fi");
   } else if (strcmp(mode, "dump") == 0 && argc == 2) {
     runSdrDump();
   } else if (strcmp(mode, "off") == 0 && argc == 2) {
@@ -3437,8 +3446,10 @@ void runSdr(size_t argc, char **argv) {
     }
   } else if (strcmp(mode, "raw") == 0 && argc <= 3 && (argc < 3 || numA)) {
     // Primeras k muestras de la última ráfaga como "I Q ganancia"
-    const uint32_t *iq = reinterpret_cast<const uint32_t *>(cfg::sdr::WINDOW_START);
-    const uint32_t k = argc > 2 && a > 0 && a < (long)sdrSamples ? a : sdrSamples;
+    const uint32_t *iq =
+        reinterpret_cast<const uint32_t *>(cfg::sdr::WINDOW_START);
+    const uint32_t k =
+        argc > 2 && a > 0 && a < (long)sdrSamples ? a : sdrSamples;
     for (uint32_t i = 0; i < k; ++i) {
       Serial.printf("%d %d %lu\r\n", signed10(iq[i] & 0x3ff),
                     signed10((iq[i] >> 10) & 0x3ff),
@@ -3614,8 +3625,7 @@ void handleLine(char *line) {
   const bool isText =
       (strcmp(cmd, "card") == 0 && argc > 1 && strcmp(argv[1], "nick") == 0) ||
       strcmp(cmd, "qr") == 0 || strcmp(cmd, "id") == 0 ||
-      strcmp(cmd, "wifi") == 0 || keyEdge ||
-      strcmp(cmd, "sdr") == 0 ||
+      strcmp(cmd, "wifi") == 0 || keyEdge || strcmp(cmd, "sdr") == 0 ||
       (strcmp(cmd, "chal") == 0 && argc > 1 && strcmp(argv[1], "add") == 0) ||
       (strcmp(cmd, "fs") == 0 && argc > 1 && strcmp(argv[1], "rm") == 0);
   const size_t firstNumber =
@@ -3897,8 +3907,8 @@ void update() {
     connectedAt = millis();
     bannerPending = true;
   }
-  if (bannerPending &&
-      (!connected || millis() - connectedAt >= cfg::usb::HOST_CONNECT_GUARD_MS)) {
+  if (bannerPending && (!connected || millis() - connectedAt >=
+                                          cfg::usb::HOST_CONNECT_GUARD_MS)) {
     bannerPending = false;
     if (connected && !sdr_host::active()) {
       Serial.printf(BANNER, cfg::fw::NAME, cfg::fw::VERSION);

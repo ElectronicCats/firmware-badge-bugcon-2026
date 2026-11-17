@@ -54,7 +54,8 @@ using gfx::Color;
 constexpr const char *EVENT = "Copa BugCon 2026";
 // Siempre al pie: sin la tarjeta, nada más dice que A abre el menú.
 constexpr const char *MENU_HINT = "A: menú";
-// Badge maestro de villa: siempre escuchando, no hay nada que intercambiar a mano.
+// Badge maestro de villa: siempre escuchando, no hay nada que intercambiar a
+// mano.
 constexpr const char *MASTER_HINT = "Maestro";
 // Lo que se ve, en el pie, si hay slots llenos: el mismo nombre y número
 // que en el configurador.

@@ -139,7 +139,8 @@ Area drawTitle(gfx::Framebuffer &fb, const Area &area, const char *title,
   const int16_t textY = area.y + (bar - 2 - FONT.lineHeight) / 2;
   if (shield != nullptr) {
     constexpr int16_t GAP = 4; // Del escudo al texto
-    const int16_t width = shield->w + GAP + gfx::Framebuffer::textWidth(title, FONT);
+    const int16_t width =
+        shield->w + GAP + gfx::Framebuffer::textWidth(title, FONT);
     const int16_t x = area.x + (area.w - width) / 2;
     drawSprite(fb, x + shield->w / 2, area.y + (bar - 2) / 2, *shield);
     fb.drawText(x + shield->w + GAP, textY, title, FONT, Color::Black);
