@@ -29,7 +29,16 @@ git clone -q "$PRIV" "$OUT/proj"
 cd "$OUT/proj"
 git branch -q base "$BASE"
 git branch -q -f proj origin/main
-git filter-repo --force --quiet --refs base..proj "${PATHS[@]}" --invert-paths
+
+# hardware/ y .github/ se editan en el público; el privado los borró después de
+# SPLIT. La proyección ignora esos borrados para que el público los conserve.
+SPLIT=3ba988bd59d664764edc2fd36f4ce2efe24a0ff9
+KEEP=$(git ls-tree -r --name-only "$SPLIT" -- hardware .github | sed 's/.*/b"&",/' | tr -d '\n')
+TREES=$(git rev-parse "$SPLIT:hardware" "$SPLIT:.github")
+
+git filter-repo --force --quiet --refs base..proj "${PATHS[@]}" --invert-paths \
+  --commit-callback "keep = {$KEEP}
+commit.file_changes = [c for c in commit.file_changes if not (c.type == b'D' and c.filename in keep)]"
 
 # Gate: nada excluido ni secretos en contenido, rutas o mensajes.
 leak=$({
@@ -40,6 +49,8 @@ leak=$({
 })
 [ -z "$leak" ] || { echo "ABORTA: la proyección filtra firmware o secretos" >&2; exit 1; }
 git merge-base --is-ancestor "$BASE" proj || { echo "ABORTA: la proyección no parte de $BASE" >&2; exit 1; }
+[ "$(git rev-parse proj:hardware proj:.github)" = "$TREES" ] ||
+  { echo "ABORTA: la proyección cambia hardware/ o .github/ (se editan en el público)" >&2; exit 1; }
 
 echo "Proyección: $(git rev-list --count base..proj) commits, tip $(git rev-parse proj)"
 echo "Revisa y publica con:"
