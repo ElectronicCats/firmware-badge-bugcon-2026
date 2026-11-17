@@ -4,7 +4,7 @@ agenda.py — Programa del evento para la app agenda del badge.
 
 Lee firmware/agenda.csv (UTF-8, lo llenan los organizadores) con las
 columnas:
-  dia      AAAA-MM-DD (2026-11-20 o 2026-11-21); vacío = por confirmar
+  dia      AAAA-MM-DD (del 2026-11-24 al 2026-11-27); vacío = por confirmar
   inicio   HH:MM en hora local (la de `TIME`); vacío = por confirmar
   fin      HH:MM, después de inicio; vacío = por confirmar
   sala     texto corto; vacío = "Sala por confirmar"

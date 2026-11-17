@@ -1,2 +1,56 @@
 dia,inicio,fin,sala,ponente,titulo
-,,,,Andrés Sabas,
+2026-11-26,10:00,11:30,Villa Hardware,César Bautista,Del header al dump: hackeando embebidos con un programador de bolsillo
+2026-11-26,11:30,12:00,Villa Hardware,d3vk0,Modificando/creando mi primer placa con MCP y LLM sin saber nada de diseño
+2026-11-26,12:30,13:00,Villa Hardware,Cristofer H. G.,"Computación Cuántica, Post-Cuántica y el Q-Day"
+2026-11-26,14:00,14:30,Villa Hardware,Yuliana Reyna Jimenez,async/await en un chip de Raspberry Pi Pico 2: concurrencia sin RTOS con Rust y Embassy
+2026-11-26,14:30,15:00,Villa Hardware,Pablo López,Minino Reforjado - en GT
+2026-11-26,15:00,15:45,Villa Hardware,Virgilio Castro / Diego Castro,"PWNVIF: Your cam, my pov"
+2026-11-26,16:00,16:30,Villa Hardware,CREATIVE WOMEN Emelyn Medina / Monse Tapia,LUMINA: Hardware que florece
+2026-11-26,17:00,19:00,Villa Hardware,ElectronicCats,Final Reto de soldadura
+2026-11-26,09:00,10:20,Villa APT,APT Village,"Iniciación de la Villa, apertura del escenario de ataque"
+2026-11-26,10:20,11:10,Villa APT,César Ortega,Hacking SmartLock for fun and profit
+2026-11-26,11:20,12:00,Villa APT,Arnold Morales,Bypass de EDR in ATM
+2026-11-26,12:10,12:55,Villa APT,EmiyelFeroz,Movimiento lateral / Deserialización
+2026-11-26,13:00,13:45,Villa APT,Diego Hernández,Hookchain with beacon
+2026-11-26,14:20,15:40,Villa APT,Tierno / Sky blue / Gothix,DACL: La verdad sobre el enterprise / comprometiendo AD & Cloud AD
+2026-11-26,15:50,16:30,Villa APT,Adonai Díaz / Hokma,BOF / PICs / UDRL SLEEPMASK - ¿Cuáles son tus mejores cartas?
+2026-11-26,16:40,17:40,Villa APT,APT Village,El despliegue verdadero de un APT (no todo es lo que ves en reels)
+2026-11-26,17:40,18:00,Villa APT,APT Village,Dinámicas / Premios / Regalos / Cierre de la villa
+2026-11-26,10:00,14:00,Villa Live Hacking,Live Hacking Villa,Live Hacking
+2026-11-26,15:00,19:00,Villa Live Hacking,Live Hacking Villa,Live Hacking
+2026-11-26,10:00,10:05,Villa Payments,César Calderón,Bienvenida e Introducción a la Villa
+2026-11-26,10:05,10:40,Villa Payments,Adrián González,Introducción a magstripe reload
+2026-11-26,10:40,11:25,Villa Payments,Arnold Jared Morales Yepez,DMA for dummy's
+2026-11-26,11:25,12:25,Villa Payments,Isabel Manjarrez,"JanelaRAT, una familia de malware bancario evolucionando rápidamente con estilo latino"
+2026-11-26,14:30,15:15,Villa Payments,Arnold Jared Morales Yepez,"Windows Internals en ATMs: Kernel, Protecciones y Lógicas de Negocio"
+2026-11-26,15:20,17:10,Villa Payments,Salvador Mendoza,ATRium + Plexus: de cero a tu primera mutación EMV
+2026-11-26,10:00,11:00,Villa RF,Andrés Pandemico,Cyberdeck: Keep Android Libre
+2026-11-26,10:00,11:00,Villa RF,Comunidad RF Village MX,Radio & Mesh Party
+2026-11-26,11:00,12:00,Villa RF,Marco Antonio González Vega,Detener un vehículo por medio de RF
+2026-11-26,12:00,13:00,Villa RF,Adriana Berenice Lozano Ruíz,Detector de minas por RF
+2026-11-26,12:00,13:00,Villa RF,Comunidad RF Village MX,Radio & Mesh Party
+2026-11-26,13:00,14:00,Villa RF,Lu31416ta,Esteganografía y satélites
+2026-11-26,15:00,16:00,Villa RF,R4wk,Ghost Signal: Exfiltrating & Hiding Payloads inside a Signal Nobody's Watching with a $300 USD Radio
+2026-11-26,16:00,17:00,Villa RF,Giovanni Manzanilla / Alejandro Sánchez / Manuel Rábade,"Radioafición: ¿qué es, para qué sirve y cómo empezar?"
+2026-11-26,17:00,18:00,Villa RF,Hugo González,Un centinela Wi-Fi de bolsillo: detectar cambios sospechosos con ESP32
+2026-11-26,18:00,19:00,Villa RF,d3v.ko,Agents and Harness for Building Custom Firmwares/Clients for Intelligence and Research in RF
+2026-11-26,18:00,19:00,Villa RF,Comunidad RF Village MX,Radio & Mesh Party
+2026-11-26,10:00,10:05,Villa Rookies,Virgilio Castro,Bienvenida e Introducción a la Villa
+2026-11-26,10:05,11:00,Villa Rookies,Iván Benito Hernández,"El arte de meterse donde no te invitaron: Pivoting, Tunneling, y Port Forwarding"
+2026-11-26,11:00,12:00,Villa Rookies,berserkwings / vicarus,Bypassing de Dispositivos Biométricos
+2026-11-26,12:00,13:00,Villa Rookies,ZLCube,"Shield, el primer paso para una arquitectura segura"
+2026-11-26,13:00,14:00,Villa Rookies,Virgilio Castro / Iván Sánchez,BLITZ - Brief Live Interviews (Technical Zone) - Red and Blue Edition
+2026-11-26,15:00,16:00,Villa Rookies,Aztharot / Tentoumushi,Pagué por 16GB de RAM y me llegó una BOTNET
+2026-11-26,16:00,17:00,Villa Rookies,Brian Azael Cumi Guzmán,De Fable a Haiku: cómo un repositorio malicioso engañó a Claude Code para ejecutar malware
+2026-11-26,17:00,18:00,Villa Rookies,charles.hunt,Breaking In: The Road to a Physical PenTest
+2026-11-26,18:00,19:00,Villa Rookies,Aldair Benítez aka M4lware,De los CTFs al reporte responsable: un caso de IDOR en echoCTF
+2026-11-26,19:00,19:10,Villa Rookies,Rookies Village,Cierre de la villa / premios
+2026-11-26,10:00,11:00,Villa WoSec,WoSec Village,Dinámica - ROOT RACE
+2026-11-26,11:00,11:30,Villa WoSec,Karla Jazmin Ramírez Domínguez,"Prompt, Pivot, Pwn: Secuestrando Agentes de IA desde las Sombras"
+2026-11-26,12:00,12:30,Villa WoSec,Diana Heredia Reynoso,"Zcash: Blockchain, Privacidad y Pruebas de Conocimiento Cero"
+2026-11-26,12:30,13:00,Villa WoSec,Xenia Vazquez Peñalosa,La contradicción de la linealidad de un ciberataque
+2026-11-26,13:00,14:00,Villa WoSec,WoSec Village,Dinámica - ROOT RACE
+2026-11-26,14:00,14:30,Villa WoSec,Hannia Gabriela Morales Barrera,IA en el SOC: del hype al detection engineering real
+2026-11-26,14:30,16:00,Villa WoSec,WoSec Village,Dinámica - ROOT RACE
+2026-11-26,15:30,16:00,Villa WoSec,Maria Dolores Cervantes Araujo,¿Tu IA es racista? El dilema ético detrás de los modelos de IA
+2026-11-26,16:00,16:30,Villa WoSec,Nelly,STAND UP
