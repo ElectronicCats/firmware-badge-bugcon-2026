@@ -36,8 +36,8 @@ constexpr time_t SECONDS_PER_DAY = 24 * 60 * 60;
 // Antes de esta fecha (2025-01-01) el reloj no se ha fijado: tras encender, la
 // hora del sistema empieza en 1970.
 constexpr time_t CLOCK_VALID = 1735689600;
-// `ui time <h> <m>` sin fecha: el día E (2026-11-20).
-constexpr time_t EVENT_DAY = 1795132800;
+// `ui time <h> <m>` sin fecha: el día E (2026-11-24).
+constexpr time_t EVENT_DAY = 1795478400;
 
 const App *const *table = nullptr;
 size_t tableCount = 0;

@@ -699,10 +699,10 @@ constexpr uint8_t TOKENS_NAME_MAX = 27;
 // Estampa de campeón (services/champion)
 // ---------------------------------------------------------------------------
 namespace champion {
-// Cierre del evento en hora local (como TIME): sáb 2026-11-21 18:00.
+// Cierre del evento en hora local (como TIME): vie 2026-11-27 18:00.
 // VERIFICAR la hora de la clausura con los organizadores. Solo
 // dispara si el reloj está fijado; si no, `CAMPEON` por USB en la mesa.
-constexpr int64_t CLOSE_LOCAL = 1795284000;
+constexpr int64_t CLOSE_LOCAL = 1795802400;
 constexpr uint32_t POLL_PERIOD_MS = 1000;
 } // namespace champion
 
