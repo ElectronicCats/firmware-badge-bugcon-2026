@@ -20,7 +20,8 @@
  * ←/→ pasan entre la plantilla (el gafete) y los slots llenos
  * (slots::next) y lo dejan como inicio, así sigue ahí al despertar. Si hay
  * algún slot lleno, el pie dice a la izquierda cuál se ve ("<Plantilla>",
- * "<Slot 2>"); sin ninguno no hay a dónde ir y el gafete no cambia. ↑/↓
+ * "<Slot 2>"); sin ninguno no hay a dónde ir: ←/→ abren un aviso que lo
+ * explica y dice cómo subir una imagen. ↑/↓
  * abren las luces de N1 (la porra).
  *
  * Todo sale del área, así que sirve con el panel acostado o de pie. Sin barra
@@ -170,6 +171,23 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
                      nick);
 }
 
+// ←/→ sin ningún slot lleno: dice para qué sirven y cómo llenar uno. B regresa.
+void drawNoSlots(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Imágenes de inicio");
+  body = theme::drawSoftkeys(fb, body, nullptr, "Atrás");
+  fb.drawText(body.x + 2, body.y + theme::FONT.lineHeight / 2,
+              "Izquierda/Derecha cambian\n"
+              "entre tu gafete y las\n"
+              "imágenes de los slots.\n\n"
+              "Aún no hay ninguna.\n"
+              "Súbelas desde el configurador\n"
+              "(Pantalla completa).",
+              theme::FONT, Color::Black);
+}
+
+const app_manager::App NO_SLOTS = {"noslots", true,        nullptr, nullptr,
+                                   nullptr,   drawNoSlots, nullptr};
+
 // A abre el menú al SOLTARLO: así A+B (en cualquier orden) es el modo rápido
 // de intercambio por IR sin abrir antes el menú. El LED de A responde
 // al presionar (app_manager), así que no se siente más lento.
@@ -192,15 +210,18 @@ bool onEvent(const Event &event) {
     menuArmed = false;
     return app_manager::open("menu");
   }
-  // ←/→: la plantilla y los slots llenos. Con todos vacíos se queda en la
-  // plantilla. Con la estampa de campeón no hay nada que cambiar: abren las
-  // luces como ↑/↓.
+  // ←/→: la plantilla y los slots llenos. Con todos vacíos no hay a dónde
+  // ir: se explica en pantalla. Con la estampa de campeón no hay nada que
+  // cambiar: abren las luces como ↑/↓.
   const bool left = event.source == static_cast<uint8_t>(Id::Left);
   if (event.type == EventType::ButtonPressed &&
       (left || event.source == static_cast<uint8_t>(Id::Right)) &&
       champion::get() == nullptr) {
     const uint8_t from = slots::active();
     const uint8_t to = slots::next(from, left ? -1 : 1);
+    if (slots::next(slots::NONE, 1) == slots::NONE) {
+      return app_manager::push(NO_SLOTS);
+    }
     if (to != from && slots::setHome(to)) {
       app_manager::invalidate(true); // Otra imagen: sin fantasmas
     }
