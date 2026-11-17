@@ -170,8 +170,7 @@ const app_manager::App *const APPS[] = {
     &frame::APP,     &wifi_setup::APP, &penalty_app::APP,   &qa::APP,
     &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
     &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
-    &remote::APP,    &desk::APP,       &agenda_app::APP,
-    &sdr_app::APP,
+    &remote::APP,    &desk::APP,       &agenda_app::APP,    &sdr_app::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app)");

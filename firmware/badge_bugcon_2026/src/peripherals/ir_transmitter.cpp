@@ -64,8 +64,9 @@ bool init() {
 }
 
 bool setCarrier(uint32_t hz, float duty) {
-  if (sending || (hz != 0 && (hz < cfg::ir::CARRIER_MIN_HZ ||
-                              hz > cfg::ir::CARRIER_MAX_HZ)) ||
+  if (sending ||
+      (hz != 0 &&
+       (hz < cfg::ir::CARRIER_MIN_HZ || hz > cfg::ir::CARRIER_MAX_HZ)) ||
       !(duty > 0.0f && duty <= 1.0f)) {
     return false;
   }

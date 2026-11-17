@@ -121,7 +121,7 @@ namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6;  // Pantallas apiladas como máximo
 constexpr size_t NOTICE_QUEUE = 4; // Avisos esperando a que se cierre otro
-constexpr size_t MAX_APPS = 24; // APPS[] del .ino (tiempo por app)
+constexpr size_t MAX_APPS = 24;    // APPS[] del .ino (tiempo por app)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -730,9 +730,9 @@ namespace sdr {
 // (SENSITIVE_INTERNAL_SRAM_MAC_DUMP_USAGE = 4). Se saca del heap.
 constexpr uint32_t WINDOW_START = 0x3fcd0000;
 constexpr uint32_t WINDOW_END = 0x3fce0000;
-constexpr uint32_t MAX_SAMPLES = 16380; // Lo que anuncia "S3SDR 6 burst"
+constexpr uint32_t MAX_SAMPLES = 16380;        // Lo que anuncia "S3SDR 6 burst"
 constexpr uint32_t CAPTURE_TIMEOUT_US = 20000; // La ráfaga mayor tarda ~1 ms
-constexpr uint32_t SETTLE_US = 3000; // Tras sintonizar, antes de capturar
+constexpr uint32_t SETTLE_US = 3000;     // Tras sintonizar, antes de capturar
 constexpr uint32_t POLL_PERIOD_MS = 200; // Revisa que siga el USB
 // Visor web de ESPARGOS que maneja el receptor por USB (sin "https://": en
 // la tarjeta de escritorio cabe a 6 px por letra).
@@ -744,21 +744,22 @@ constexpr uint32_t GAIN_MAX = 79; // Índice de phy_force_rx_gain
 // Búferes del Wi-Fi: el receptor no usa las tramas, pero en promiscuo el
 // driver llenaba los 32 RX dinámicos del core (~51 KB) con el tráfico ajeno y
 // el heap mínimo caía a 1 KB. Con los mínimos, las que no caben se pierden.
-constexpr int STATIC_RX_BUFFERS = 2;  // 2..25 (core: 8)
-constexpr int DYNAMIC_RX_BUFFERS = 4; // ≥ los estáticos; 0 = sin límite (core: 32)
+constexpr int STATIC_RX_BUFFERS = 2; // 2..25 (core: 8)
+constexpr int DYNAMIC_RX_BUFFERS =
+    4; // ≥ los estáticos; 0 = sin límite (core: 32)
 constexpr int STATIC_TX_BUFFERS = 2;  // 1..64 (core: 8); con 1 la TX se atasca
 constexpr int MGMT_SHORT_BUFFERS = 6; // 6..32 (core: 32)
 // TX de prueba: probe requests crudas (sdr_rx::transmit). Una pulsación emite
 // una tanda corta y sale; el límite evita saturar el canal desde la consola.
-constexpr uint32_t TX_FRAMES = 5;        // Tramas por tanda
-constexpr uint32_t TX_MAX_FRAMES = 100;  // Tope por llamada
-constexpr uint32_t TX_GAP_US = 1000;     // Entre tramas y entre reintentos
-constexpr uint32_t TX_RETRIES = 20;      // Si el búfer TX sigue ocupado
+constexpr uint32_t TX_FRAMES = 5;       // Tramas por tanda
+constexpr uint32_t TX_MAX_FRAMES = 100; // Tope por llamada
+constexpr uint32_t TX_GAP_US = 1000;    // Entre tramas y entre reintentos
+constexpr uint32_t TX_RETRIES = 20;     // Si el búfer TX sigue ocupado
 constexpr char TX_SSID[] = "BUGCON-SDR-TX";
 // Sesión del visor web (sdr_host): una tarea que lee el puerto en exclusiva.
-constexpr uint32_t HOST_IDLE_MS = 60000;     // Sin líneas del visor: se cierra
+constexpr uint32_t HOST_IDLE_MS = 60000; // Sin líneas del visor: se cierra
 constexpr uint32_t HOST_WRITE_STALL_MS = 2000; // El visor dejó de leer
-constexpr uint32_t HOST_POLL_MS = 5;         // Espera entre lecturas del puerto
+constexpr uint32_t HOST_POLL_MS = 5; // Espera entre lecturas del puerto
 constexpr uint32_t HOST_STACK_BYTES = 6144;
 } // namespace sdr
 
