@@ -19,7 +19,7 @@
  * so that "FREQ 2412 x" is rejected the way the firmware rejects it.
  * -------------------------------------------------------------------------- */
 
-bool esdr_parse_line(const char* line, esdr_request_t* out) {
+bool esdr_parse_line(const char *line, esdr_request_t *out) {
   if (line == NULL || out == NULL) {
     return false;
   }
@@ -177,22 +177,22 @@ bool esdr_parse_line(const char* line, esdr_request_t* out) {
  * first, with I in bits 0-9 and Q in bits 10-19.
  * -------------------------------------------------------------------------- */
 
-size_t esdr_pack_iq8(uint32_t* words, size_t count) {
-  uint8_t* out = (uint8_t*) words;
+size_t esdr_pack_iq8(uint32_t *words, size_t count) {
+  uint8_t *out = (uint8_t *)words;
 
   for (size_t j = 0; j < count; j++) {
     uint32_t w = words[j];
 
     /* I lives in bits 9-0 and Q in bits 19-10; the viewer wants the upper
        eight bits of each ten bit field. */
-    out[2 * j] = (uint8_t) ((w >> 2) & 0xffu);
-    out[2 * j + 1] = (uint8_t) ((w >> 12) & 0xffu);
+    out[2 * j] = (uint8_t)((w >> 2) & 0xffu);
+    out[2 * j + 1] = (uint8_t)((w >> 12) & 0xffu);
   }
   return 2 * count;
 }
 
-size_t esdr_pack_iq10(uint32_t* words, size_t count) {
-  uint8_t* out = (uint8_t*) words;
+size_t esdr_pack_iq10(uint32_t *words, size_t count) {
+  uint8_t *out = (uint8_t *)words;
 
   /* Two samples in five bytes. The twenty bits of the dump word are already
      laid out as I in the low ten bits and Q in the high ten bits, which is
@@ -201,12 +201,12 @@ size_t esdr_pack_iq10(uint32_t* words, size_t count) {
     uint32_t a = words[j] & 0xfffffu;
     uint32_t b = (j + 1 < count) ? (words[j + 1] & 0xfffffu) : 0u;
 
-    out[0] = (uint8_t) a;
-    out[1] = (uint8_t) (a >> 8);
-    out[2] = (uint8_t) ((a >> 16) | (b << 4));
+    out[0] = (uint8_t)a;
+    out[1] = (uint8_t)(a >> 8);
+    out[2] = (uint8_t)((a >> 16) | (b << 4));
     if (j + 1 < count) {
-      out[3] = (uint8_t) (b >> 4);
-      out[4] = (uint8_t) (b >> 12);
+      out[3] = (uint8_t)(b >> 4);
+      out[4] = (uint8_t)(b >> 12);
     }
     out += 5;
   }
@@ -236,7 +236,7 @@ static const uint32_t s_crc_nibble[16] = {
     0x9b64c2b0u, 0x86d3d2d4u, 0xa00ae278u, 0xbdbdf21cu,
 };
 
-uint32_t esdr_crc32(const uint8_t* data, size_t len) {
+uint32_t esdr_crc32(const uint8_t *data, size_t len) {
   uint32_t crc = 0xffffffffu;
 
   for (size_t j = 0; j < len; j++) {
@@ -251,7 +251,7 @@ uint32_t esdr_crc32(const uint8_t* data, size_t len) {
  * The replies
  * -------------------------------------------------------------------------- */
 
-static size_t emit(char* out, size_t len, const char* text) {
+static size_t emit(char *out, size_t len, const char *text) {
   size_t n = strlen(text);
   if (out == NULL || len < n + 1) {
     return 0;
@@ -261,14 +261,14 @@ static size_t emit(char* out, size_t len, const char* text) {
   return n;
 }
 
-size_t esdr_reply_info(char* out, size_t len) {
+size_t esdr_reply_info(char *out, size_t len) {
   char text[64];
   snprintf(text, sizeof(text), "%s %d burst %" PRIu32 "\n", ESDR_FAMILY_ID,
-           ESDR_PROTOCOL_VERSION, (uint32_t) ESDR_MAX_SAMPLES);
+           ESDR_PROTOCOL_VERSION, (uint32_t)ESDR_MAX_SAMPLES);
   return emit(out, len, text);
 }
 
-size_t esdr_reply_caps(char* out, size_t len) {
+size_t esdr_reply_caps(char *out, size_t len) {
   /* The flags the viewer reads:
      VERSION   the firmware answers VERSION?
      RXLIMITS  the firmware answers LIMITS?
@@ -299,10 +299,10 @@ size_t esdr_reply_caps(char* out, size_t len) {
 /* The compiler hands the build date over as "Mmm dd yyyy"; the viewer wants
    the ISO form, and wants the date of the build to be the date part of the
    timestamp. */
-static void build_date_iso(char* out, size_t len) {
-  static const char* months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+static void build_date_iso(char *out, size_t len) {
+  static const char *months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  const char* date = __DATE__;
+  const char *date = __DATE__;
   int month = 0;
 
   for (int j = 0; j < 12; j++) {
@@ -315,10 +315,10 @@ static void build_date_iso(char* out, size_t len) {
   /* "__DATE__" is "Mmm dd yyyy": the month is 0-2, the day starts at 4 (it is
      blank padded) and the year is 7-10. */
   snprintf(out, len, "%c%c%c%c-%02d-%02d", date[7], date[8], date[9], date[10],
-           month, (int) strtol(&date[4], NULL, 10));
+           month, (int)strtol(&date[4], NULL, 10));
 }
 
-size_t esdr_reply_version(char* out, size_t len) {
+size_t esdr_reply_version(char *out, size_t len) {
   char date[16];
   char text[160];
 
@@ -335,7 +335,7 @@ size_t esdr_reply_version(char* out, size_t len) {
   return emit(out, len, text);
 }
 
-size_t esdr_reply_limits(char* out, size_t len) {
+size_t esdr_reply_limits(char *out, size_t len) {
   /* The viewer validates the shape of this JSON: gain is [min, max, step]
      with the step dividing the range, bandwidth is null or
      [min, max, step, default] in MHz, rates is a list of sample rates it
@@ -345,39 +345,36 @@ size_t esdr_reply_limits(char* out, size_t len) {
               "\"rates\":[80000000,40000000,16000000],\"bits\":[8,10]}\n");
 }
 
-size_t esdr_reply_range(char* out, size_t len) {
+size_t esdr_reply_range(char *out, size_t len) {
   char text[64];
   snprintf(text, sizeof(text), "RANGE %" PRIu32 " %" PRIu32 " 1\n",
-           (uint32_t) ESDR_FREQ_MIN_MHZ, (uint32_t) ESDR_FREQ_MAX_MHZ);
+           (uint32_t)ESDR_FREQ_MIN_MHZ, (uint32_t)ESDR_FREQ_MAX_MHZ);
   return emit(out, len, text);
 }
 
-size_t esdr_reply_transport(char* out, size_t len) {
+size_t esdr_reply_transport(char *out, size_t len) {
   /* The viewer insists on "TRANSPORT USB 0": the number is the baud rate,
      and a USB link has none. */
   return emit(out, len, "TRANSPORT USB 0\n");
 }
 
-size_t esdr_reply_sync(char* out, size_t len, uint64_t nonce) {
+size_t esdr_reply_sync(char *out, size_t len, uint64_t nonce) {
   char text[48];
   snprintf(text, sizeof(text), "SYNC %" PRIu64 "\n", nonce);
   return emit(out, len, text);
 }
 
-size_t esdr_reply_gain(char* out, size_t len, bool manual, uint32_t index) {
+size_t esdr_reply_gain(char *out, size_t len, bool manual, uint32_t index) {
   char text[64];
   snprintf(text, sizeof(text), "GAIN %s %d 0 79 0\n",
-           manual ? "MANUAL" : "HARDWARE", manual ? (int) index : -1);
+           manual ? "MANUAL" : "HARDWARE", manual ? (int)index : -1);
   return emit(out, len, text);
 }
 
-size_t esdr_reply_data(char* out,
-                       size_t len,
-                       uint32_t samples,
-                       uint32_t crc,
+size_t esdr_reply_data(char *out, size_t len, uint32_t samples, uint32_t crc,
                        uint32_t capture_us) {
   char text[64];
   snprintf(text, sizeof(text), "DATA %" PRIu32 " %08" PRIx32 " %" PRIu32 "\n",
-           (uint32_t) samples, crc, (uint32_t) capture_us);
+           (uint32_t)samples, crc, (uint32_t)capture_us);
   return emit(out, len, text);
 }

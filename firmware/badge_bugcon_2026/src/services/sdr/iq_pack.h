@@ -39,36 +39,25 @@ size_t iq_samples_per_words(unsigned int bits, size_t max_words);
  * full scale (2^(bits-1)), rounded and saturated.
  * Returns words written.
  */
-size_t iq_pack(const struct esp_sdr_iq16* s,
-               size_t n,
-               unsigned int bits,
-               int32_t full_scale,
-               uint32_t* words);
+size_t iq_pack(const struct esp_sdr_iq16 *s, size_t n, unsigned int bits,
+               int32_t full_scale, uint32_t *words);
 
 /**
  * Unpack nwords into interleaved int16 I, Q (8 and 12-bit items shifted up to
  * full scale 32767, 16-bit items as they are).
  * Returns samples written, at most max.
  */
-size_t iq_unpack(const uint32_t* words,
-                 size_t nwords,
-                 unsigned int bits,
-                 int16_t* iq,
-                 size_t max);
+size_t iq_unpack(const uint32_t *words, size_t nwords, unsigned int bits,
+                 int16_t *iq, size_t max);
 
 /**
  * Lossless pack/unpack of raw native samples (8-bit: -128..127, 12-bit:
  * -2048..2047, 16-bit: -32768..32767).
  */
-size_t iq_pack_raw(const struct esp_sdr_iq16* s,
-                   size_t n,
-                   unsigned int bits,
-                   uint32_t* words);
-size_t iq_unpack_raw(const uint32_t* words,
-                     size_t nwords,
-                     unsigned int bits,
-                     struct esp_sdr_iq16* s,
-                     size_t max);
+size_t iq_pack_raw(const struct esp_sdr_iq16 *s, size_t n, unsigned int bits,
+                   uint32_t *words);
+size_t iq_unpack_raw(const uint32_t *words, size_t nwords, unsigned int bits,
+                     struct esp_sdr_iq16 *s, size_t max);
 
 #ifdef __cplusplus
 }

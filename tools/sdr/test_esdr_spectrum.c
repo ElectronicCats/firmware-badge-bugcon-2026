@@ -25,7 +25,7 @@ static size_t s_written_len = 0;
 static bool s_stop = false;
 static uint64_t s_clock_ms = 0;
 
-void esdr_host_write(const void* data, size_t len) {
+void esdr_host_write(const void *data, size_t len) {
   if (s_written_len + len < sizeof(s_written)) {
     memcpy(s_written + s_written_len, data, len);
     s_written_len += len;
@@ -33,17 +33,11 @@ void esdr_host_write(const void* data, size_t len) {
   }
 }
 
-bool esdr_host_stop_requested(void) {
-  return s_stop;
-}
+bool esdr_host_stop_requested(void) { return s_stop; }
 
-uint64_t esdr_host_elapsed_ms(void) {
-  return s_clock_ms;
-}
+uint64_t esdr_host_elapsed_ms(void) { return s_clock_ms; }
 
-void esdr_host_yield(void) {
-  s_clock_ms++;
-}
+void esdr_host_yield(void) { s_clock_ms++; }
 
 void setUp(void) {
   s_written_len = 0;
@@ -62,7 +56,7 @@ void tearDown(void) {}
  * same algorithm and compares the result against a direct DFT. If the
  * module's algorithm changes, update this test accordingly.
  */
-static void fft_reference(int16_t* x, unsigned n) {
+static void fft_reference(int16_t *x, unsigned n) {
   /* bit-reversal permutation */
   for (unsigned i = 1, j = 0; i < n; i++) {
     unsigned bit = n >> 1;
@@ -83,35 +77,32 @@ static void fft_reference(int16_t* x, unsigned n) {
     unsigned step = n / len;
     for (unsigned block = 0; block < n; block += len) {
       for (unsigned j = 0; j < half; j++) {
-        double angle = -2.0 * M_PI * (double) (j * step) / (double) n;
-        int32_t wr = (int32_t) lrint(32767.0 * cos(angle));
-        int32_t wi = (int32_t) lrint(32767.0 * sin(angle));
+        double angle = -2.0 * M_PI * (double)(j * step) / (double)n;
+        int32_t wr = (int32_t)lrint(32767.0 * cos(angle));
+        int32_t wi = (int32_t)lrint(32767.0 * sin(angle));
         unsigned a = block + j;
         unsigned b = a + half;
         int32_t ar = x[2 * a], ai = x[2 * a + 1];
         int32_t br = x[2 * b], bi = x[2 * b + 1];
-        uint32_t tr = (uint32_t) (wr * br) + (uint32_t) (wi * bi);
-        uint32_t ti = (uint32_t) (wr * bi) - (uint32_t) (wi * br);
-        uint32_t rr = (uint32_t) (ar * 32767) + 32767u;
-        uint32_t ri = (uint32_t) (ai * 32767) + 32767u;
-        x[2 * a] = (int16_t) ((rr + tr) >> 16);
-        x[2 * a + 1] = (int16_t) ((ri + ti) >> 16);
-        x[2 * b] = (int16_t) ((rr - tr) >> 16);
-        x[2 * b + 1] = (int16_t) ((ri - ti) >> 16);
+        uint32_t tr = (uint32_t)(wr * br) + (uint32_t)(wi * bi);
+        uint32_t ti = (uint32_t)(wr * bi) - (uint32_t)(wi * br);
+        uint32_t rr = (uint32_t)(ar * 32767) + 32767u;
+        uint32_t ri = (uint32_t)(ai * 32767) + 32767u;
+        x[2 * a] = (int16_t)((rr + tr) >> 16);
+        x[2 * a + 1] = (int16_t)((ri + ti) >> 16);
+        x[2 * b] = (int16_t)((rr - tr) >> 16);
+        x[2 * b + 1] = (int16_t)((ri - ti) >> 16);
       }
     }
   }
 }
 
-static void dft_naive(const double* re,
-                      const double* im,
-                      unsigned n,
-                      double* out_re,
-                      double* out_im) {
+static void dft_naive(const double *re, const double *im, unsigned n,
+                      double *out_re, double *out_im) {
   for (unsigned k = 0; k < n; k++) {
     double sr = 0, si = 0;
     for (unsigned j = 0; j < n; j++) {
-      double angle = -2.0 * M_PI * (double) j * (double) k / (double) n;
+      double angle = -2.0 * M_PI * (double)j * (double)k / (double)n;
       sr += re[j] * cos(angle) - im[j] * sin(angle);
       si += re[j] * sin(angle) + im[j] * cos(angle);
     }
@@ -127,10 +118,10 @@ static void test_the_fft_matches_a_direct_transform(void) {
 
   /* A two-tone signal: the spectrum must show both tones. */
   for (unsigned j = 0; j < n; j++) {
-    re[j] = 1000.0 * cos(2.0 * M_PI * 3.0 * (double) j / (double) n) +
-            500.0 * cos(2.0 * M_PI * 11.0 * (double) j / (double) n);
+    re[j] = 1000.0 * cos(2.0 * M_PI * 3.0 * (double)j / (double)n) +
+            500.0 * cos(2.0 * M_PI * 11.0 * (double)j / (double)n);
     im[j] = 0.0;
-    x[2 * j] = (int16_t) re[j];
+    x[2 * j] = (int16_t)re[j];
     x[2 * j + 1] = 0;
   }
 
@@ -141,7 +132,7 @@ static void test_the_fft_matches_a_direct_transform(void) {
   /* The FFT output is in natural order: bin k corresponds to frequency k.
      The FFT is Q15 and the input is in raw units, so the result carries
      the factor 32767/1000. */
-  const double scale = 1.0 / (double) n; /* each butterfly divides by two */
+  const double scale = 1.0 / (double)n; /* each butterfly divides by two */
   for (unsigned k = 0; k < n; k++) {
     double got_re = x[2 * k];
     double got_im = x[2 * k + 1];
@@ -162,7 +153,7 @@ static void test_the_fft_finds_the_tones(void) {
 
   for (unsigned j = 0; j < n; j++) {
     x[2 * j] =
-        (int16_t) (8000.0 * cos(2.0 * M_PI * 5.0 * (double) j / (double) n));
+        (int16_t)(8000.0 * cos(2.0 * M_PI * 5.0 * (double)j / (double)n));
     x[2 * j + 1] = 0;
   }
   fft_reference(x, n);
@@ -172,7 +163,7 @@ static void test_the_fft_finds_the_tones(void) {
   double best = 0;
   for (unsigned k = 0; k < n; k++) {
     double p =
-        (double) x[2 * k] * x[2 * k] + (double) x[2 * k + 1] * x[2 * k + 1];
+        (double)x[2 * k] * x[2 * k] + (double)x[2 * k + 1] * x[2 * k + 1];
     if (p > best) {
       best = p;
       peak = k;
@@ -187,27 +178,27 @@ static void test_the_raw_word_layout_is_i_low_and_q_high(void) {
      and Q in bits 19-10. */
   uint32_t i = 100, q = 200;
   uint32_t word = (i & 0x3FFu) | ((q & 0x3FFu) << 10);
-  TEST_ASSERT_EQUAL_INT((int) i, (int) ((int32_t) (word << 22) >> 22));
-  TEST_ASSERT_EQUAL_INT((int) q, (int) ((int32_t) (word << 12) >> 22));
+  TEST_ASSERT_EQUAL_INT((int)i, (int)((int32_t)(word << 22) >> 22));
+  TEST_ASSERT_EQUAL_INT((int)q, (int)((int32_t)(word << 12) >> 22));
 
   /* And signed, as signed 10-bit values. */
   int32_t neg = -63;
-  uint32_t word_neg = ((uint32_t) (neg & 0x3FF)) | ((uint32_t) (0x3C2) << 10);
-  TEST_ASSERT_EQUAL_INT(-63, (int) ((int32_t) (word_neg << 22) >> 22));
-  TEST_ASSERT_EQUAL_INT(-62, (int) ((int32_t) (word_neg << 12) >> 22));
+  uint32_t word_neg = ((uint32_t)(neg & 0x3FF)) | ((uint32_t)(0x3C2) << 10);
+  TEST_ASSERT_EQUAL_INT(-63, (int)((int32_t)(word_neg << 22) >> 22));
+  TEST_ASSERT_EQUAL_INT(-62, (int)((int32_t)(word_neg << 12) >> 22));
 }
 
 static void test_the_crc_of_a_frame_is_the_one_the_viewer_checks(void) {
   /* The viewer checks the CRC32 of the header and bins. */
   uint8_t frame[32 + 4];
   for (unsigned j = 0; j < 32; j++) {
-    frame[j] = (uint8_t) j;
+    frame[j] = (uint8_t)j;
   }
   uint32_t crc = esdr_crc32(frame, 32);
-  frame[32] = (uint8_t) crc;
-  frame[33] = (uint8_t) (crc >> 8);
-  frame[34] = (uint8_t) (crc >> 16);
-  frame[35] = (uint8_t) (crc >> 24);
+  frame[32] = (uint8_t)crc;
+  frame[33] = (uint8_t)(crc >> 8);
+  frame[34] = (uint8_t)(crc >> 16);
+  frame[35] = (uint8_t)(crc >> 24);
   /* The CRC of the full frame is not the CRC of the body: the viewer
      computes it over the header and bins, and compares it against the
      last four bytes. */

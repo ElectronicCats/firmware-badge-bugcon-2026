@@ -56,4 +56,3 @@ struct Burst {
 Burst lastBurst();
 
 } // namespace sdr_rx
-

@@ -65,10 +65,17 @@ Burst last = {};
 
 bool rateBits(uint32_t rate, uint32_t &bits) {
   switch (rate) {
-  case 0: bits = 0; return true;        // 80 MS/s
-  case 1: bits = 1u << 15; return true; // 40 MS/s
-  case 6: bits = 1u << 16; return true; // 16 MS/s
-  default: return false;
+  case 0:
+    bits = 0;
+    return true; // 80 MS/s
+  case 1:
+    bits = 1u << 15;
+    return true; // 40 MS/s
+  case 6:
+    bits = 1u << 16;
+    return true; // 16 MS/s
+  default:
+    return false;
   }
 }
 
@@ -109,8 +116,7 @@ bool begin() {
        esp_wifi_init(&init) == ESP_OK &&
        esp_wifi_set_storage(WIFI_STORAGE_RAM) == ESP_OK &&
        esp_wifi_set_mode(WIFI_MODE_STA) == ESP_OK &&
-       esp_wifi_start() == ESP_OK &&
-       esp_wifi_set_ps(WIFI_PS_NONE) == ESP_OK &&
+       esp_wifi_start() == ESP_OK && esp_wifi_set_ps(WIFI_PS_NONE) == ESP_OK &&
        esp_wifi_set_promiscuous(true) == ESP_OK;
   if (!on) {
     LOG_E(TAG, "no se pudo encender el Wi-Fi");
@@ -177,15 +183,26 @@ uint32_t transmit(uint32_t n) {
   static uint32_t seq = 0;
   constexpr size_t SSID_LEN = sizeof(cfg::sdr::TX_SSID) - 1;
   uint8_t f[24 + 2 + SSID_LEN + 10 + 3] = {
-      0x40, 0x00, 0x00, 0x00,                   // Probe request, duración
-      0xff, 0xff, 0xff, 0xff, 0xff, 0xff,       // Destino: broadcast
-      0x02, 0xbc, 0x26, 0,    0,    0,          // Origen: local + contador
-      0xff, 0xff, 0xff, 0xff, 0xff, 0xff,       // BSSID: broadcast
-      0x00, 0x00,                               // Secuencia (la rellena el MAC)
-      0x00, SSID_LEN};                          // Etiqueta SSID
+      0x40, 0x00,    0x00, 0x00,             // Probe request, duración
+      0xff, 0xff,    0xff, 0xff, 0xff, 0xff, // Destino: broadcast
+      0x02, 0xbc,    0x26, 0,    0,    0,    // Origen: local + contador
+      0xff, 0xff,    0xff, 0xff, 0xff, 0xff, // BSSID: broadcast
+      0x00, 0x00,                            // Secuencia (la rellena el MAC)
+      0x00, SSID_LEN};                       // Etiqueta SSID
   memcpy(&f[26], cfg::sdr::TX_SSID, SSID_LEN);
-  const uint8_t tail[] = {0x01, 8,    0x82, 0x84, 0x8b, 0x96,   // Tasas
-                          0x0c, 0x12, 0x18, 0x24, 0x03, 1, static_cast<uint8_t>((mhz - 2407) / 5)};
+  const uint8_t tail[] = {0x01,
+                          8,
+                          0x82,
+                          0x84,
+                          0x8b,
+                          0x96, // Tasas
+                          0x0c,
+                          0x12,
+                          0x18,
+                          0x24,
+                          0x03,
+                          1,
+                          static_cast<uint8_t>((mhz - 2407) / 5)};
   memcpy(&f[26 + SSID_LEN], tail, sizeof(tail));
   uint32_t sent = 0;
   for (uint32_t i = 0; i < n; ++i, ++seq) {
@@ -212,7 +229,7 @@ bool capture(uint32_t n, uint32_t rate, const uint32_t **words,
   if (!on || n == 0 || n > cfg::sdr::MAX_SAMPLES || !rateBits(rate, bits)) {
     return false;
   }
-  last = {}; // La ventana se sobrescribe desde aquí
+  last = {};              // La ventana se sobrescribe desde aquí
   window[n - 1] = CANARY; // Si sobrevive, el motor no llenó la ráfaga
   frontEnd();
 
@@ -249,4 +266,3 @@ bool capture(uint32_t n, uint32_t rate, const uint32_t **words,
 Burst lastBurst() { return last; }
 
 } // namespace sdr_rx
-

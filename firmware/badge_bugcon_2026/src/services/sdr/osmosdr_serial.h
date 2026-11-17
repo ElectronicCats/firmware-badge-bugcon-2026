@@ -6,10 +6,10 @@
 #ifndef OSMOSDR_SERIAL_H_
 #define OSMOSDR_SERIAL_H_
 
+#include "esdr_proto.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include "esdr_proto.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,7 +31,7 @@ typedef struct {
   bool radio_dirty;
 } osmosdr_settings_t;
 
-typedef void (*osmosdr_escape_cb_t)(void* arg);
+typedef void (*osmosdr_escape_cb_t)(void *arg);
 
 typedef struct {
   osmosdr_settings_t settings;
@@ -51,7 +51,7 @@ typedef struct {
   uint8_t escape_match_idx;
   bool minino_escape_triggered;
   osmosdr_escape_cb_t escape_cb;
-  void* escape_cb_arg;
+  void *escape_cb_arg;
 
   /* Outgoing response frame */
   uint8_t out_buf[sizeof(struct esdr_ser_hdr) + ESDR_SER_MAX_DATA];
@@ -61,14 +61,13 @@ typedef struct {
 /**
  * Initialize context with default parameters.
  */
-void osmosdr_serial_init(osmosdr_serial_ctx_t* ctx);
+void osmosdr_serial_init(osmosdr_serial_ctx_t *ctx);
 
 /**
  * Register callback to be called when MININO escape is received.
  */
-void osmosdr_serial_set_escape_cb(osmosdr_serial_ctx_t* ctx,
-                                  osmosdr_escape_cb_t cb,
-                                  void* arg);
+void osmosdr_serial_set_escape_cb(osmosdr_serial_ctx_t *ctx,
+                                  osmosdr_escape_cb_t cb, void *arg);
 
 /**
  * Round sample rate to nearest supported rate (250k,
@@ -79,48 +78,38 @@ uint32_t osmosdr_rate_round(uint32_t hz);
 /**
  * Direct command handlers (OUT and IN).
  */
-int osmosdr_handle_out(osmosdr_serial_ctx_t* ctx,
-                       uint8_t req,
-                       uint16_t value,
-                       const uint8_t* data,
-                       size_t len);
-int osmosdr_handle_in(osmosdr_serial_ctx_t* ctx,
-                      uint8_t req,
-                      uint8_t* buf,
+int osmosdr_handle_out(osmosdr_serial_ctx_t *ctx, uint8_t req, uint16_t value,
+                       const uint8_t *data, size_t len);
+int osmosdr_handle_in(osmosdr_serial_ctx_t *ctx, uint8_t req, uint8_t *buf,
                       size_t max);
 
 /**
  * Feed bytes into the serial state machine.
  * Returns true if a complete frame was received or MININO escape occurred.
  */
-bool osmosdr_serial_feed_byte(osmosdr_serial_ctx_t* ctx, uint8_t b);
-size_t osmosdr_serial_feed_bytes(osmosdr_serial_ctx_t* ctx,
-                                 const uint8_t* buf,
+bool osmosdr_serial_feed_byte(osmosdr_serial_ctx_t *ctx, uint8_t b);
+size_t osmosdr_serial_feed_bytes(osmosdr_serial_ctx_t *ctx, const uint8_t *buf,
                                  size_t len);
 
 /**
  * Dispatch received frame and prepare response in ctx->out_buf.
  * Returns 0 on success or negative errno.
  */
-int osmosdr_serial_dispatch(osmosdr_serial_ctx_t* ctx);
+int osmosdr_serial_dispatch(osmosdr_serial_ctx_t *ctx);
 
 /**
  * Check and clear MININO escape flag.
  */
-bool osmosdr_serial_is_minino_escape(const osmosdr_serial_ctx_t* ctx);
-void osmosdr_serial_clear_minino_escape(osmosdr_serial_ctx_t* ctx);
+bool osmosdr_serial_is_minino_escape(const osmosdr_serial_ctx_t *ctx);
+void osmosdr_serial_clear_minino_escape(osmosdr_serial_ctx_t *ctx);
 
 /**
  * Helper to build a binary request frame for host/test.
  * Returns total frame size in bytes.
  */
-size_t osmosdr_build_request_frame(uint8_t req,
-                                   uint8_t flags,
-                                   uint16_t value,
-                                   const uint8_t* data,
-                                   uint16_t len,
-                                   uint8_t* out_buf,
-                                   size_t max_out);
+size_t osmosdr_build_request_frame(uint8_t req, uint8_t flags, uint16_t value,
+                                   const uint8_t *data, uint16_t len,
+                                   uint8_t *out_buf, size_t max_out);
 
 #ifdef __cplusplus
 }

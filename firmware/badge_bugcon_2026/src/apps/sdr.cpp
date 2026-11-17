@@ -37,9 +37,9 @@ constexpr uint8_t MODE_COUNT = RATE_COUNT + 1;
 uint8_t channel = 6; // 2437 MHz
 uint8_t rate = 0;
 
-uint32_t bursts = 0;     // Ráfagas correctas desde que se abrió
-uint32_t txFrames = 0;   // Tramas que el driver aceptó desde que se abrió
-bool measured = false;   // Hay nivel de la última ráfaga
+uint32_t bursts = 0;   // Ráfagas correctas desde que se abrió
+uint32_t txFrames = 0; // Tramas que el driver aceptó desde que se abrió
+bool measured = false; // Hay nivel de la última ráfaga
 float dbfs = 0;
 int peak = 0;
 uint32_t burstUs = 0;
@@ -104,7 +104,8 @@ void capture() {
 void transmit() {
   const uint32_t sent = sdr_rx::transmit(cfg::sdr::TX_FRAMES);
   txFrames += sent;
-  message = sent == cfg::sdr::TX_FRAMES ? "Tanda emitida" : "Falló la emisión\nA: reintentar";
+  message = sent == cfg::sdr::TX_FRAMES ? "Tanda emitida"
+                                        : "Falló la emisión\nA: reintentar";
   LOG_I(TAG, "tx mhz=%lu enviadas=%lu/%lu total=%lu",
         static_cast<unsigned long>(channelMhz()),
         static_cast<unsigned long>(sent),
@@ -140,9 +141,11 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
     return;
   }
   const bool tx = rate == TX_MODE;
-  body = theme::drawSoftkeys(
-      fb, body, !sdr_rx::active() ? "Reintentar" : tx ? "Emitir" : "Capturar",
-      "Salir");
+  body = theme::drawSoftkeys(fb, body,
+                             !sdr_rx::active() ? "Reintentar"
+                             : tx              ? "Emitir"
+                                               : "Capturar",
+                             "Salir");
   body = theme::drawFooter(fb, body, message, "Izq/Der canal Arr/Ab modo");
   const int16_t line = theme::FONT.lineHeight;
   constexpr int16_t ROWS = 5;
@@ -155,7 +158,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
   if (tx) {
     theme::drawCentered(fb, body, y, "Modo TX - Wi-Fi 802.11");
     y += line;
-    snprintf(text, sizeof(text), "Tramas: %lu", static_cast<unsigned long>(txFrames));
+    snprintf(text, sizeof(text), "Tramas: %lu",
+             static_cast<unsigned long>(txFrames));
     theme::drawCentered(fb, body, y, text);
     y += line;
     theme::drawCentered(fb, body, y, "Emite en el aire.");
@@ -166,7 +170,8 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
            static_cast<unsigned long>(cfg::sdr::MAX_SAMPLES));
   theme::drawCentered(fb, body, y, text);
   y += line;
-  snprintf(text, sizeof(text), "Ráfagas: %lu", static_cast<unsigned long>(bursts));
+  snprintf(text, sizeof(text), "Ráfagas: %lu",
+           static_cast<unsigned long>(bursts));
   theme::drawCentered(fb, body, y, text);
   y += line;
   if (measured) {
@@ -217,8 +222,8 @@ bool onEvent(const Event &event) {
     return true;
   case Id::Up:
   case Id::Down:
-    rate = (rate + (static_cast<Id>(event.source) == Id::Up ? MODE_COUNT - 1
-                                                             : 1)) %
+    rate = (rate +
+            (static_cast<Id>(event.source) == Id::Up ? MODE_COUNT - 1 : 1)) %
            MODE_COUNT;
     measured = false;
     message = nullptr;
@@ -251,7 +256,7 @@ void tick() {
 
 } // namespace
 
-const app_manager::App APP = {"sdr", true, onEnter, onExit, onEvent, draw, tick};
+const app_manager::App APP = {"sdr",   true, onEnter, onExit,
+                              onEvent, draw, tick};
 
 } // namespace sdr_app
-

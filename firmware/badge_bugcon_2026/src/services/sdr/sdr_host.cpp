@@ -66,7 +66,8 @@ void portReply(const char *text, size_t len) {
   }
 }
 
-// Una línea por llamada: 1 = completa en `line`, -1 = demasiado larga, 0 = sigue.
+// Una línea por llamada: 1 = completa en `line`, -1 = demasiado larga, 0 =
+// sigue.
 int feed(uint8_t c) {
   if (c == '\r') {
     return 0;
@@ -118,7 +119,8 @@ bool sendCapture(uint32_t samples, uint32_t rate, esdr_format_t format) {
   const size_t bytes = format == ESDR_FORMAT_IQ8
                            ? esdr_pack_iq8(packed, samples)
                            : esdr_pack_iq10(packed, samples);
-  const uint32_t crc = esdr_crc32(reinterpret_cast<const uint8_t *>(packed), bytes);
+  const uint32_t crc =
+      esdr_crc32(reinterpret_cast<const uint8_t *>(packed), bytes);
   if (esdr_reply_data(reply, sizeof(reply), samples, crc, captureUs) == 0) {
     portLine("ERR reply\n");
     return false;
@@ -139,22 +141,37 @@ using ReplyFn = size_t (*)(char *, size_t);
 // Termina la sesión (RELEASE o MININO): true.
 bool handle(const esdr_request_t &req) {
   char reply[ESDR_REPLY_MAX];
-  const auto simple = [&](ReplyFn fn) { portReply(reply, fn(reply, sizeof(reply))); };
+  const auto simple = [&](ReplyFn fn) {
+    portReply(reply, fn(reply, sizeof(reply)));
+  };
 
   switch (req.cmd) {
   case ESDR_CMD_SYNC:
     portReply(reply, esdr_reply_sync(reply, sizeof(reply), req.nonce));
     break;
-  case ESDR_CMD_INFO:      simple(esdr_reply_info); break;
-  case ESDR_CMD_CAPS:      simple(esdr_reply_caps); break;
-  case ESDR_CMD_VERSION:   simple(esdr_reply_version); break;
-  case ESDR_CMD_LIMITS:    simple(esdr_reply_limits); break;
-  case ESDR_CMD_RANGE:     simple(esdr_reply_range); break;
-  case ESDR_CMD_TRANSPORT: simple(esdr_reply_transport); break;
+  case ESDR_CMD_INFO:
+    simple(esdr_reply_info);
+    break;
+  case ESDR_CMD_CAPS:
+    simple(esdr_reply_caps);
+    break;
+  case ESDR_CMD_VERSION:
+    simple(esdr_reply_version);
+    break;
+  case ESDR_CMD_LIMITS:
+    simple(esdr_reply_limits);
+    break;
+  case ESDR_CMD_RANGE:
+    simple(esdr_reply_range);
+    break;
+  case ESDR_CMD_TRANSPORT:
+    simple(esdr_reply_transport);
+    break;
 
   case ESDR_CMD_GAIN:
     if (req.gain_query) {
-      portReply(reply, esdr_reply_gain(reply, sizeof(reply), gainManual, gainIndex));
+      portReply(reply,
+                esdr_reply_gain(reply, sizeof(reply), gainManual, gainIndex));
     } else if (!sdr_rx::setGain(req.gain_manual, req.gain_index)) {
       portLine("ERR gain\n");
     } else {
@@ -169,18 +186,26 @@ bool handle(const esdr_request_t &req) {
   case ESDR_CMD_FREQ:
     portLine(sdr_rx::tune(req.freq_mhz) ? "OK\n" : "ERR frequency\n");
     break;
-  case ESDR_CMD_BANDWIDTH: portLine("OK\n"); break;
-  case ESDR_CMD_GPIO:      portLine("ERR gpio\n"); break;
-  case ESDR_CMD_BAUD:      portLine("ERR baud_transport\n"); break;
+  case ESDR_CMD_BANDWIDTH:
+    portLine("OK\n");
+    break;
+  case ESDR_CMD_GPIO:
+    portLine("ERR gpio\n");
+    break;
+  case ESDR_CMD_BAUD:
+    portLine("ERR baud_transport\n");
+    break;
 
   case ESDR_CMD_CAP16:
   case ESDR_CMD_CAP20:
     if (!rateSupported(req.rate)) {
       portLine("ERR rate\n");
-    } else if (req.samples < ESDR_MIN_SAMPLES || req.samples > ESDR_MAX_SAMPLES) {
+    } else if (req.samples < ESDR_MIN_SAMPLES ||
+               req.samples > ESDR_MAX_SAMPLES) {
       portLine("ERR samples\n");
     } else {
-      sendCapture(req.samples, req.rate, static_cast<esdr_format_t>(req.format));
+      sendCapture(req.samples, req.rate,
+                  static_cast<esdr_format_t>(req.format));
     }
     break;
 
@@ -200,7 +225,8 @@ bool handle(const esdr_request_t &req) {
       if (esdr_host_stop_requested()) {
         break;
       }
-      ok = sendCapture(req.samples, req.rate, static_cast<esdr_format_t>(req.format));
+      ok = sendCapture(req.samples, req.rate,
+                       static_cast<esdr_format_t>(req.format));
       esdr_host_yield();
     }
     if (ok) {
@@ -210,7 +236,8 @@ bool handle(const esdr_request_t &req) {
   }
 
   case ESDR_CMD_SPEC:
-    // El espectro lo calcula el badge y el comando sigue hasta que el visor lo corta.
+    // El espectro lo calcula el badge y el comando sigue hasta que el visor lo
+    // corta.
     esdr_spectrum_command(req.args, sdr_rx::frequency(), sdr_rx::capture);
     break;
 
@@ -291,7 +318,8 @@ bool begin(const char *firstLine) {
   usb_protocol::claim(true);
   running = true;
   if (xTaskCreatePinnedToCore(session, "sdr-host", cfg::sdr::HOST_STACK_BYTES,
-                              nullptr, 1, nullptr, ARDUINO_RUNNING_CORE) != pdPASS) {
+                              nullptr, 1, nullptr,
+                              ARDUINO_RUNNING_CORE) != pdPASS) {
     running = false;
     usb_protocol::claim(false);
     if (ownsRadio) {
@@ -342,4 +370,3 @@ uint64_t esdr_host_elapsed_ms(void) { return millis() - sdr_host::startedAt; }
 void esdr_host_yield(void) { vTaskDelay(1); }
 
 } // extern "C"
-

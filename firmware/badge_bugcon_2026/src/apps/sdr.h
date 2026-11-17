@@ -31,4 +31,3 @@ namespace sdr_app {
 extern const app_manager::App APP;
 
 } // namespace sdr_app
-

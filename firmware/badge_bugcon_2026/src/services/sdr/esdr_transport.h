@@ -22,7 +22,7 @@ extern "C" {
 /**
  * @brief Write bytes to the port.
  */
-void esdr_host_write(const void* data, size_t len);
+void esdr_host_write(const void *data, size_t len);
 
 /**
  * @brief Whether the client asked to stop.

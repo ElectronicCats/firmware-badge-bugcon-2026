@@ -10,7 +10,8 @@
  *
  * Se abre de tres formas: el visor manda su primer `SYNC` (usb_protocol lo
  * reconoce y lo pasa como `firstLine`, para contestarlo antes de que el visor
- * reinicie el badge por DTR), la app SDR (mantener A) o la consola (`sdr host`).
+ * reinicie el badge por DTR), la app SDR (mantener A) o la consola (`sdr
+ * host`).
  *
  * Termina con RELEASE o MININO del visor, `end()`, un minuto sin líneas
  * (cfg::sdr::HOST_IDLE_MS), el receptor apagado (`sdr off`, sin USB) o un
@@ -33,4 +34,3 @@ void end();
 bool active();
 
 } // namespace sdr_host
-

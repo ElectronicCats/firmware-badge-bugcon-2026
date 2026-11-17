@@ -28,7 +28,7 @@ extern "C" {
 /* Longest command line the firmware accepts, and the longest reply it
    produces. The viewer reads a reply with a 256 byte budget and the browser
    refuses anything longer, so every reply has to stay well below that. */
-#define ESDR_LINE_MAX  128
+#define ESDR_LINE_MAX 128
 #define ESDR_REPLY_MAX 256
 
 /* A burst is at most this long: the dump engine writes 16380 words and the
@@ -45,7 +45,7 @@ extern "C" {
 /* The identity the viewer expects. The regex it applies is
    /^(ESP32|C2|C3|C5|C6|C61|H2|S2|S3|S31)SDR 6 burst (\d+)$/ and the burst
    count has to be between 4096 and 16384. */
-#define ESDR_FAMILY_ID        "S3SDR"
+#define ESDR_FAMILY_ID "S3SDR"
 #define ESDR_PROTOCOL_VERSION 6
 
 /* The lowest and highest frequency Minino can actually tune: the dump engine
@@ -107,7 +107,7 @@ typedef struct {
  * @param out Filled with the decoded command
  * @return true when the line is a command the firmware answers
  */
-bool esdr_parse_line(const char* line, esdr_request_t* out);
+bool esdr_parse_line(const char *line, esdr_request_t *out);
 
 /**
  * @brief Pack the raw dump words as signed 8 bit I then Q, in place.
@@ -117,7 +117,7 @@ bool esdr_parse_line(const char* line, esdr_request_t* out);
  *
  * @return The number of bytes written, 2 * count.
  */
-size_t esdr_pack_iq8(uint32_t* words, size_t count);
+size_t esdr_pack_iq8(uint32_t *words, size_t count);
 
 /**
  * @brief Pack the raw dump words as signed 10 bit I/Q, in place.
@@ -127,7 +127,7 @@ size_t esdr_pack_iq8(uint32_t* words, size_t count);
  *
  * @return The number of bytes written, (count * 20 + 7) / 8.
  */
-size_t esdr_pack_iq10(uint32_t* words, size_t count);
+size_t esdr_pack_iq10(uint32_t *words, size_t count);
 
 /**
  * @brief Bytes a capture of @p count samples takes on the wire.
@@ -140,7 +140,7 @@ size_t esdr_wire_size(size_t count, esdr_format_t format);
  * Same polynomial and conventions as zlib's crc32, so the browser's own
  * implementation agrees byte for byte.
  */
-uint32_t esdr_crc32(const uint8_t* data, size_t len);
+uint32_t esdr_crc32(const uint8_t *data, size_t len);
 
 /**
  * @brief The reply lines, already terminated with a newline.
@@ -148,18 +148,15 @@ uint32_t esdr_crc32(const uint8_t* data, size_t len);
  * Each one returns the number of bytes written, 0 when the buffer was too
  * small.
  */
-size_t esdr_reply_info(char* out, size_t len);
-size_t esdr_reply_caps(char* out, size_t len);
-size_t esdr_reply_version(char* out, size_t len);
-size_t esdr_reply_limits(char* out, size_t len);
-size_t esdr_reply_range(char* out, size_t len);
-size_t esdr_reply_transport(char* out, size_t len);
-size_t esdr_reply_sync(char* out, size_t len, uint64_t nonce);
-size_t esdr_reply_gain(char* out, size_t len, bool manual, uint32_t index);
-size_t esdr_reply_data(char* out,
-                       size_t len,
-                       uint32_t samples,
-                       uint32_t crc,
+size_t esdr_reply_info(char *out, size_t len);
+size_t esdr_reply_caps(char *out, size_t len);
+size_t esdr_reply_version(char *out, size_t len);
+size_t esdr_reply_limits(char *out, size_t len);
+size_t esdr_reply_range(char *out, size_t len);
+size_t esdr_reply_transport(char *out, size_t len);
+size_t esdr_reply_sync(char *out, size_t len, uint64_t nonce);
+size_t esdr_reply_gain(char *out, size_t len, bool manual, uint32_t index);
+size_t esdr_reply_data(char *out, size_t len, uint32_t samples, uint32_t crc,
                        uint32_t capture_us);
 
 #ifdef __cplusplus

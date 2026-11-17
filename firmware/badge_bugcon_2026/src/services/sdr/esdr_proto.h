@@ -38,28 +38,28 @@ enum esdr_mode {
   ESDR_MODE_TEST_OUT = 0x11,
 };
 
-#define ESDR_GAIN_AUTO     0xffffU
+#define ESDR_GAIN_AUTO 0xffffU
 #define ESDR_DGAIN_DEFAULT 0xffffU
-#define ESDR_DGAIN_MAX_DB  42U
+#define ESDR_DGAIN_MAX_DB 42U
 
 #define ESDR_OPT_OFFSET_TUNING 0x0001U
 
-#define ESDR_INFO_MAGIC  0x52445345U /* "ESDR" */
+#define ESDR_INFO_MAGIC 0x52445345U  /* "ESDR" */
 #define ESDR_BLOCK_MAGIC 0x4b4c4245U /* "EBLK" */
 #define ESDR_BLOCK_BYTES 4096U
 
-#define ESDR_SER_MAGIC    0x4c525345U /* "ESRL" */
-#define ESDR_SER_IN       0x01U
-#define ESDR_SER_TX_DATA  0x80U
+#define ESDR_SER_MAGIC 0x4c525345U /* "ESRL" */
+#define ESDR_SER_IN 0x01U
+#define ESDR_SER_TX_DATA 0x80U
 #define ESDR_SER_MAX_DATA 512U
 
 #define ESP_SDR_FREQ_MIN_MHZ 100U
 #define ESP_SDR_FREQ_MAX_MHZ 6000U
-#define ESP_SDR_RX_GAIN_MAX  48U
-#define ESP_SDR_TX_GAIN_MAX  15U
+#define ESP_SDR_RX_GAIN_MAX 48U
+#define ESP_SDR_TX_GAIN_MAX 15U
 
 #define ESDR_RATE_MAX_HZ 250000U
-#define ESDR_RATE_COUNT  5U
+#define ESDR_RATE_COUNT 5U
 
 #pragma pack(push, 1)
 struct esdr_ser_hdr {

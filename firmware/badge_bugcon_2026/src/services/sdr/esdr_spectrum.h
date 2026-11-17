@@ -34,10 +34,9 @@ extern "C" {
  * @param elapsed_us microseconds taken by the capture
  * @return true if the capture succeeded
  */
-typedef bool (*esdr_spectrum_acquire_fn)(uint32_t n,
-                                         uint32_t rate,
-                                         const uint32_t** words,
-                                         uint32_t* elapsed_us);
+typedef bool (*esdr_spectrum_acquire_fn)(uint32_t n, uint32_t rate,
+                                         const uint32_t **words,
+                                         uint32_t *elapsed_us);
 
 /**
  * @brief Handle spectrum commands.
@@ -47,8 +46,7 @@ typedef bool (*esdr_spectrum_acquire_fn)(uint32_t n,
  * @param acquire     callback to acquire a burst
  * @return true if the line was a spectrum command (replied or not)
  */
-bool esdr_spectrum_command(const char* line,
-                           uint32_t freq_mhz,
+bool esdr_spectrum_command(const char *line, uint32_t freq_mhz,
                            esdr_spectrum_acquire_fn acquire);
 
 #ifdef __cplusplus

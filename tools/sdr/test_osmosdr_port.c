@@ -4,10 +4,10 @@
  * host.
  */
 
+#include "unity.h"
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
-#include "unity.h"
 
 #include "esdr_proto.h"
 #include "iq_pack.h"
@@ -16,8 +16,8 @@
 static osmosdr_serial_ctx_t ctx;
 static bool escape_cb_called = false;
 
-static void dummy_escape_cb(void* arg) {
-  bool* flag = (bool*) arg;
+static void dummy_escape_cb(void *arg) {
+  bool *flag = (bool *)arg;
   if (flag != NULL) {
     *flag = true;
   }
@@ -46,22 +46,22 @@ void test_cmd_get_info_binary_request(void) {
   TEST_ASSERT_TRUE(ctx.frame_ready);
 
   int ret = osmosdr_serial_dispatch(&ctx);
-  TEST_ASSERT_EQUAL((int) sizeof(struct esdr_info), ret);
+  TEST_ASSERT_EQUAL((int)sizeof(struct esdr_info), ret);
   TEST_ASSERT_EQUAL(sizeof(struct esdr_ser_hdr) + sizeof(struct esdr_info),
                     ctx.out_len);
 
-  const struct esdr_ser_hdr* rep_hdr = (const struct esdr_ser_hdr*) ctx.out_buf;
+  const struct esdr_ser_hdr *rep_hdr = (const struct esdr_ser_hdr *)ctx.out_buf;
   TEST_ASSERT_EQUAL_HEX32(ESDR_SER_MAGIC, rep_hdr->magic);
   TEST_ASSERT_EQUAL_UINT8(ESDR_REQ_GET_INFO, rep_hdr->req);
   TEST_ASSERT_EQUAL_INT16(0, rep_hdr->status);
 
-  const struct esdr_info* info =
-      (const struct esdr_info*) (ctx.out_buf + sizeof(struct esdr_ser_hdr));
+  const struct esdr_info *info =
+      (const struct esdr_info *)(ctx.out_buf + sizeof(struct esdr_ser_hdr));
   TEST_ASSERT_EQUAL_HEX32(ESDR_INFO_MAGIC, info->magic);
   TEST_ASSERT_EQUAL_UINT16(ESDR_PROTO_VERSION, info->proto_version);
-  TEST_ASSERT_EQUAL_UINT64((uint64_t) ESP_SDR_FREQ_MIN_MHZ * 1000000ULL,
+  TEST_ASSERT_EQUAL_UINT64((uint64_t)ESP_SDR_FREQ_MIN_MHZ * 1000000ULL,
                            info->freq_min_hz);
-  TEST_ASSERT_EQUAL_UINT64((uint64_t) ESP_SDR_FREQ_MAX_MHZ * 1000000ULL,
+  TEST_ASSERT_EQUAL_UINT64((uint64_t)ESP_SDR_FREQ_MAX_MHZ * 1000000ULL,
                            info->freq_max_hz);
   TEST_ASSERT_EQUAL_UINT32(ESDR_RATE_MAX_HZ, info->rx_rate_max_hz);
   TEST_ASSERT_EQUAL_UINT16(ESDR_RATE_COUNT, info->rx_rate_count);
@@ -143,13 +143,13 @@ void test_cmd_set_freq_clamping_and_rejection(void) {
                                                 NULL, sizeof(payload)));
 
   /* Boundary frequencies: exactly MIN and MAX are accepted */
-  uint64_t freq_min = (uint64_t) ESP_SDR_FREQ_MIN_MHZ * 1000000ULL;
+  uint64_t freq_min = (uint64_t)ESP_SDR_FREQ_MIN_MHZ * 1000000ULL;
   memcpy(payload, &freq_min, sizeof(freq_min));
   TEST_ASSERT_EQUAL(0, osmosdr_handle_out(&ctx, ESDR_REQ_SET_FREQ, 0, payload,
                                           sizeof(payload)));
   TEST_ASSERT_EQUAL_UINT32(ESP_SDR_FREQ_MIN_MHZ, ctx.settings.lo_mhz);
 
-  uint64_t freq_max = (uint64_t) ESP_SDR_FREQ_MAX_MHZ * 1000000ULL;
+  uint64_t freq_max = (uint64_t)ESP_SDR_FREQ_MAX_MHZ * 1000000ULL;
   memcpy(payload, &freq_max, sizeof(freq_max));
   TEST_ASSERT_EQUAL(0, osmosdr_handle_out(&ctx, ESDR_REQ_SET_FREQ, 0, payload,
                                           sizeof(payload)));
@@ -310,16 +310,16 @@ void test_cmd_set_mode_and_format(void) {
 void test_cmd_get_state_and_stats(void) {
   struct esdr_state st;
   int ret =
-      osmosdr_handle_in(&ctx, ESDR_REQ_GET_STATE, (uint8_t*) &st, sizeof(st));
-  TEST_ASSERT_EQUAL((int) sizeof(st), ret);
+      osmosdr_handle_in(&ctx, ESDR_REQ_GET_STATE, (uint8_t *)&st, sizeof(st));
+  TEST_ASSERT_EQUAL((int)sizeof(st), ret);
   TEST_ASSERT_EQUAL_UINT64(ctx.settings.freq_hz, st.freq_hz);
   TEST_ASSERT_EQUAL_UINT32(ctx.settings.rate_hz, st.sample_rate_hz);
 
   struct esdr_stats stats;
   ctx.stats.rx_samples = 123456ULL;
-  ret = osmosdr_handle_in(&ctx, ESDR_REQ_GET_STATS, (uint8_t*) &stats,
+  ret = osmosdr_handle_in(&ctx, ESDR_REQ_GET_STATS, (uint8_t *)&stats,
                           sizeof(stats));
-  TEST_ASSERT_EQUAL((int) sizeof(stats), ret);
+  TEST_ASSERT_EQUAL((int)sizeof(stats), ret);
   TEST_ASSERT_EQUAL_UINT64(123456ULL, stats.rx_samples);
 }
 
@@ -329,9 +329,9 @@ void test_cmd_get_state_and_stats(void) {
 
 void test_minino_escape_ascii_newline(void) {
   osmosdr_serial_set_escape_cb(&ctx, dummy_escape_cb, &escape_cb_called);
-  const char* cmd = "MININO\n";
+  const char *cmd = "MININO\n";
   size_t triggered =
-      osmosdr_serial_feed_bytes(&ctx, (const uint8_t*) cmd, strlen(cmd));
+      osmosdr_serial_feed_bytes(&ctx, (const uint8_t *)cmd, strlen(cmd));
   TEST_ASSERT_GREATER_THAN(0, triggered);
   TEST_ASSERT_TRUE(osmosdr_serial_is_minino_escape(&ctx));
   TEST_ASSERT_TRUE(escape_cb_called);
@@ -339,16 +339,16 @@ void test_minino_escape_ascii_newline(void) {
 
 void test_minino_escape_ascii_crlf(void) {
   osmosdr_serial_set_escape_cb(&ctx, dummy_escape_cb, &escape_cb_called);
-  const char* cmd = "MININO\r\n";
-  osmosdr_serial_feed_bytes(&ctx, (const uint8_t*) cmd, strlen(cmd));
+  const char *cmd = "MININO\r\n";
+  osmosdr_serial_feed_bytes(&ctx, (const uint8_t *)cmd, strlen(cmd));
   TEST_ASSERT_TRUE(osmosdr_serial_is_minino_escape(&ctx));
   TEST_ASSERT_TRUE(escape_cb_called);
 }
 
 void test_minino_escape_ascii_raw_sequence(void) {
   osmosdr_serial_set_escape_cb(&ctx, dummy_escape_cb, &escape_cb_called);
-  const char* cmd = "MININO";
-  osmosdr_serial_feed_bytes(&ctx, (const uint8_t*) cmd, strlen(cmd));
+  const char *cmd = "MININO";
+  osmosdr_serial_feed_bytes(&ctx, (const uint8_t *)cmd, strlen(cmd));
   TEST_ASSERT_TRUE(osmosdr_serial_is_minino_escape(&ctx));
   TEST_ASSERT_TRUE(escape_cb_called);
 }
@@ -368,14 +368,14 @@ void test_minino_escape_binary_request(void) {
 
 void test_minino_escape_noise_immunity_and_clear(void) {
   osmosdr_serial_set_escape_cb(&ctx, dummy_escape_cb, &escape_cb_called);
-  const char* noise = "MINI_NOT_CMD_MININX_1234";
-  osmosdr_serial_feed_bytes(&ctx, (const uint8_t*) noise, strlen(noise));
+  const char *noise = "MINI_NOT_CMD_MININX_1234";
+  osmosdr_serial_feed_bytes(&ctx, (const uint8_t *)noise, strlen(noise));
   TEST_ASSERT_FALSE(osmosdr_serial_is_minino_escape(&ctx));
   TEST_ASSERT_FALSE(escape_cb_called);
 
   /* Now send valid MININO and verify clear */
-  const char* cmd = "MININO\n";
-  osmosdr_serial_feed_bytes(&ctx, (const uint8_t*) cmd, strlen(cmd));
+  const char *cmd = "MININO\n";
+  osmosdr_serial_feed_bytes(&ctx, (const uint8_t *)cmd, strlen(cmd));
   TEST_ASSERT_TRUE(osmosdr_serial_is_minino_escape(&ctx));
 
   osmosdr_serial_clear_minino_escape(&ctx);
@@ -386,7 +386,7 @@ void test_serial_resync_on_garbage_bytes(void) {
   uint8_t stream[128];
   /* Prepend 8 bytes of garbage */
   for (int i = 0; i < 8; i++) {
-    stream[i] = (uint8_t) (0xAA + i);
+    stream[i] = (uint8_t)(0xAA + i);
   }
   /* Follow with valid GET_INFO frame */
   size_t req_len = osmosdr_build_request_frame(
@@ -395,7 +395,7 @@ void test_serial_resync_on_garbage_bytes(void) {
   osmosdr_serial_feed_bytes(&ctx, stream, 8 + req_len);
   TEST_ASSERT_TRUE(ctx.frame_ready);
   int ret = osmosdr_serial_dispatch(&ctx);
-  TEST_ASSERT_EQUAL((int) sizeof(struct esdr_info), ret);
+  TEST_ASSERT_EQUAL((int)sizeof(struct esdr_info), ret);
 }
 
 /* --------------------------------------------------------------------------
@@ -409,7 +409,7 @@ void test_iq_pack_16bit_is_lossless(void) {
 
   for (size_t k = 0; k < count; k++) {
     struct esp_sdr_iq16 s[1] = {
-        {.i = values[k], .q = (int16_t) (values[k] ^ 0x5a5a)}};
+        {.i = values[k], .q = (int16_t)(values[k] ^ 0x5a5a)}};
     uint32_t word = 0;
     int16_t out_iq[2] = {0};
 
@@ -424,11 +424,11 @@ void test_iq_pack_8bit_lossless_roundtrip(void) {
   /* Test all 256 signed 8-bit values without loss using raw pack/unpack */
   for (int val = -128; val <= 127; val += 2) {
     struct esp_sdr_iq16 s[2];
-    s[0].i = (int16_t) val;
-    s[0].q = (int16_t) (val == -128 ? 127 : -val);
+    s[0].i = (int16_t)val;
+    s[0].q = (int16_t)(val == -128 ? 127 : -val);
     int val2 = (val + 1 <= 127) ? (val + 1) : 127;
-    s[1].i = (int16_t) val2;
-    s[1].q = (int16_t) (val2 == -128 ? 127 : -val2);
+    s[1].i = (int16_t)val2;
+    s[1].q = (int16_t)(val2 == -128 ? 127 : -val2);
 
     uint32_t words[2];
     struct esp_sdr_iq16 recovered[2];
@@ -456,7 +456,7 @@ void test_iq_pack_12bit_lossless_roundtrip(void) {
     for (int m = 0; m < 4; m++) {
       s[m].i = vals_12bit[k + m];
       s[m].q =
-          (int16_t) (vals_12bit[k + m] == -2048 ? 2047 : -vals_12bit[k + m]);
+          (int16_t)(vals_12bit[k + m] == -2048 ? 2047 : -vals_12bit[k + m]);
     }
 
     uint32_t words[4];
@@ -527,8 +527,8 @@ void test_iq_pack_partial_tail(void) {
       int16_t iq[20];
 
       for (size_t k = 0; k < n; k++) {
-        s[k].i = (int16_t) (16 * (int) k - 64);
-        s[k].q = (int16_t) (-8 * (int) k);
+        s[k].i = (int16_t)(16 * (int)k - 64);
+        s[k].q = (int16_t)(-8 * (int)k);
       }
 
       size_t w = iq_pack(s, n, bits, 512, words);
