@@ -15,7 +15,8 @@ OUT=${1:-$(mktemp -d)}
 EXCLUDE=(
   firmware backend
   tools/agenda.py tools/fontgen.py tools/img2bitmap.py tools/ir_codes.py
-  tools/villa_logos.py tools/sdr/Makefile
+  tools/villa_logos.py tools/sdr/Makefile tools/sdr/test_esdr_burst_proto.c
+  tools/sdr/test_esdr_spectrum.c tools/sdr/test_osmosdr_port.c
   tools/test_agenda.py tools/test_battery.py tools/test_captive_dns.py
   tools/test_cup_link.py tools/test_game_engine.py tools/test_home_slots.py
   tools/test_img2bitmap.py tools/test_ir_codes.py tools/test_ir_import.py
