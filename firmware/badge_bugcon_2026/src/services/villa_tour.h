@@ -19,7 +19,8 @@
 
 namespace villa_tour {
 
-constexpr uint16_t MASTER_LAST = cfg::villa::MASTER_FIRST + card::TEAM_COUNT - 1;
+constexpr uint16_t MASTER_LAST =
+    cfg::villa::MASTER_FIRST + card::TEAM_COUNT - 1;
 static_assert(cfg::villa::MASTER_FIRST > cfg::album::ATTENDEES,
               "los maestros no pueden pisar los dorsales 1..ATTENDEES");
 // ir_link::ECHO_NO (999) tampoco: lo comprueba ir_link.cpp.
@@ -29,7 +30,8 @@ inline bool isMaster(uint16_t badgeNo) {
   return badgeNo >= cfg::villa::MASTER_FIRST && badgeNo <= MASTER_LAST;
 }
 
-/** Villa del maestro con ese dorsal (índice de teamName()); card::NONE si no es. */
+/** Villa del maestro con ese dorsal (índice de teamName()); card::NONE si no
+ * es. */
 inline uint8_t villaOf(uint16_t badgeNo) {
   return isMaster(badgeNo)
              ? static_cast<uint8_t>(badgeNo - cfg::villa::MASTER_FIRST)
@@ -45,7 +47,8 @@ inline bool visited(uint8_t v) {
 /** Villas visitadas, 0..card::TEAM_COUNT. */
 inline uint8_t visitedCount() {
   uint8_t n = 0;
-  for (uint8_t v = 0; v < card::TEAM_COUNT; ++v) n += visited(v);
+  for (uint8_t v = 0; v < card::TEAM_COUNT; ++v)
+    n += visited(v);
   return n;
 }
 

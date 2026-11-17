@@ -35,12 +35,12 @@ constexpr char DOMAIN[] = "BB26FLAG";
 constexpr char MAGIC[8] = {'B', 'B', '2', '6', 'V', 'S', 'T', '2'};
 struct Vestidor {
   char magic[8];
-  uint8_t hash[N3][HASH_BYTES];    // 0x008
-  uint8_t share[SHARE_BYTES];      // 0x068: mi tiro
-  uint16_t shares;                 // 0x07A: x en la tabla de tiros (1..n)
-  uint8_t reserved[4];             // 0x07C
-  char cipher[512];                // 0x080: etapa 1, renglones de ≤ 40
-  char hint[N3][128];              // 0x280: renglones de ≤ 32
+  uint8_t hash[N3][HASH_BYTES]; // 0x008
+  uint8_t share[SHARE_BYTES];   // 0x068: mi tiro
+  uint16_t shares;              // 0x07A: x en la tabla de tiros (1..n)
+  uint8_t reserved[4];          // 0x07C
+  char cipher[512];             // 0x080: etapa 1, renglones de ≤ 40
+  char hint[N3][128];           // 0x280: renglones de ≤ 32
 };
 static_assert(sizeof(Vestidor) == 0x400, "la cabecera del vestidor mide 1 KB");
 

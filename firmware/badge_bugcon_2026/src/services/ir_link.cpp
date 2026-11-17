@@ -20,7 +20,8 @@
 
 namespace ir_link {
 
-static_assert(ECHO_NO < cfg::villa::MASTER_FIRST || ECHO_NO > villa_tour::MASTER_LAST,
+static_assert(ECHO_NO < cfg::villa::MASTER_FIRST ||
+                  ECHO_NO > villa_tour::MASTER_LAST,
               "el Eco no puede tener dorsal de maestro de villa");
 
 namespace {

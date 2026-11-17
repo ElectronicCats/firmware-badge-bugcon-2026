@@ -23,9 +23,9 @@
 #include "champion.h"
 #include "identity.h"
 #include "power.h"
+#include "sdr/sdr_host.h"
 #include "secrets.h"
 #include "slots.h"
-#include "sdr/sdr_host.h"
 
 // El protocolo y hostConnected() suponen el Hardware CDC con
 // Serial en el USB nativo (perfil `badge` de sketch.yaml).
@@ -187,8 +187,8 @@ void runRead(const char *arg) {
 // vuelve al gafete. Redibuja solo si el gafete está arriba.
 void runHome(const char *arg) {
   const bool off = strcmp(arg, "OFF") == 0;
-  if (!off && (strlen(arg) != 1 || arg[0] < '0' ||
-               arg[0] >= '0' + cfg::slots::COUNT)) {
+  if (!off &&
+      (strlen(arg) != 1 || arg[0] < '0' || arg[0] >= '0' + cfg::slots::COUNT)) {
     replyErr("badslot");
   } else if (!off && !slots::exists(slotOf(arg))) {
     replyErr("empty");
@@ -482,16 +482,16 @@ struct Command {
 };
 
 const Command COMMANDS[] = {
-    {"INFO", Arg::None, runInfo},     {"UPLD", Arg::Slot, runUpload},
-    {"SHOW", Arg::Slot, runShow},     {"READ", Arg::Slot, runRead},
-    {"CLR", Arg::None, runClear},     {"DBG", Arg::None, runDebug},
-    {"NICK", Arg::Text, runNick},     {"CARD", Arg::None, runCard},
-    {"AVTR", Arg::None, runAvatar},   {"ALBM", Arg::None, runAlbum},
-    {"PWR", Arg::None, runPower},     {"QA", Arg::Text, runQa},
-    {"FLAG", Arg::Text, runFlag},     {"GOLAZO", Arg::None, runGolazo},
-    {"SHARES", Arg::None, runShares}, {"TIME", Arg::Text, runTime},
-    {"LED", Arg::Text, runLed},       {"CAMPEON", Arg::None, runChampion},
-    {"TOKENS", Arg::Text, runTokens}, {"HOME", Arg::Text, runHome},
+    {"INFO", Arg::None, runInfo},       {"UPLD", Arg::Slot, runUpload},
+    {"SHOW", Arg::Slot, runShow},       {"READ", Arg::Slot, runRead},
+    {"CLR", Arg::None, runClear},       {"DBG", Arg::None, runDebug},
+    {"NICK", Arg::Text, runNick},       {"CARD", Arg::None, runCard},
+    {"AVTR", Arg::None, runAvatar},     {"ALBM", Arg::None, runAlbum},
+    {"PWR", Arg::None, runPower},       {"QA", Arg::Text, runQa},
+    {"FLAG", Arg::Text, runFlag},       {"GOLAZO", Arg::None, runGolazo},
+    {"SHARES", Arg::None, runShares},   {"TIME", Arg::Text, runTime},
+    {"LED", Arg::Text, runLed},         {"CAMPEON", Arg::None, runChampion},
+    {"TOKENS", Arg::Text, runTokens},   {"HOME", Arg::Text, runHome},
     {"AVRD", Arg::None, runAvatarRead}, {"DEL", Arg::Slot, runDelete},
 };
 

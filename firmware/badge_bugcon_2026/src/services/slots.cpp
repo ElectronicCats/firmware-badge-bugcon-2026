@@ -74,10 +74,9 @@ bool setHome(uint8_t n) {
   if (n != NONE && n >= cfg::slots::COUNT) {
     return false;
   }
-  const bool ok = n == NONE ? (!storage::exists(HOME_FILE) ||
-                               storage::remove(HOME_FILE))
-                            : storage::save(HOME_FILE, FILE_VERSION, &n,
-                                            sizeof(n));
+  const bool ok =
+      n == NONE ? (!storage::exists(HOME_FILE) || storage::remove(HOME_FILE))
+                : storage::save(HOME_FILE, FILE_VERSION, &n, sizeof(n));
   if (ok) {
     homeSlot = n;
     homeRead = true;

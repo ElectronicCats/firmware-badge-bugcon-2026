@@ -26,10 +26,11 @@ constexpr uint16_t AVATAR_VERSION = 1;
 // Las villas del evento. El índice viaja en la estampa: una vez repartidos
 // los badges no se reordena, solo se agrega al final. La web usa la misma
 // tabla.
-const char *const TEAMS[] = {
-    "La villa del Hardware", "RF Village MX",    "Rookie Village", "OT Village CDMX",      "PaySec LATAM",
-    "BugBounty",   "WoSEC México", "APT", "Nación Hacker", "Live Hacking Villa"
-};
+const char *const TEAMS[] = {"La villa del Hardware", "RF Village MX",
+                             "Rookie Village",        "OT Village CDMX",
+                             "PaySec LATAM",          "BugBounty",
+                             "WoSEC México",          "APT",
+                             "Nación Hacker",         "Live Hacking Villa"};
 
 const char *const POSITIONS[] = {"Portero", "Defensa", "Medio", "Delantero",
                                  "Pentester"};

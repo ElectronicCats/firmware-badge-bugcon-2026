@@ -21,8 +21,8 @@
  *   SHA-256("BB26FLAG" || etapa (u8, desde 1) || flag en UTF-8) por etapa
  *   (tools/identity.py flag). El flash se puede leer, así que el hash
  *   se puede atacar fuera de línea: cada flag lleva ≥ 64 bits al azar.
- * - Estados: Locked (falta la etapa anterior o la gira), Open o Solved. Solved = tengo
- *   la estampa de la etapa en el álbum, así que el progreso no necesita
+ * - Estados: Locked (falta la etapa anterior o la gira), Open o Solved. Solved
+ * = tengo la estampa de la etapa en el álbum, así que el progreso no necesita
  *   archivo propio y sobrevive a todo lo que sobrevive el álbum. Una flag
  *   correcta de una etapa bloqueada no cuenta.
  * - Logros: resolver una etapa pega su estampa con specials::award(), que

@@ -8,9 +8,9 @@
  * firmware no distingue un cambio de pilas de un apagado con SW1: se reinicia
  * con reset() desde Ajustes › Pilas nuevas.
  *
- * Es una estimación: las corrientes son del presupuesto de energía (VERIFICAR con
- * el perfilador) y la capacidad real de una alcalina depende de la marca, la
- * corriente y la temperatura. Por eso la barra de estado solo muestra cinco
+ * Es una estimación: las corrientes son del presupuesto de energía (VERIFICAR
+ * con el perfilador) y la capacidad real de una alcalina depende de la marca,
+ * la corriente y la temperatura. Por eso la barra de estado solo muestra cinco
  * niveles y nunca un porcentaje. Con USB el tiempo no cuenta.
  */
 #pragma once
@@ -28,11 +28,11 @@ namespace battery {
 constexpr int8_t levelFor(uint32_t consumedUah) {
   const uint32_t cap = cfg::battery::CAPACITY_UAH;
   const uint32_t left = consumedUah >= cap ? 0 : cap - consumedUah;
-  return left > cap / 4 * 3   ? 100
-         : left > cap / 2     ? 75
-         : left > cap / 4     ? 50
-         : left > cap / 10    ? 25
-                              : 0;
+  return left > cap / 4 * 3 ? 100
+         : left > cap / 2   ? 75
+         : left > cap / 4   ? 50
+         : left > cap / 10  ? 25
+                            : 0;
 }
 
 /** Lee lo consumido (LittleFS) y dibuja el nivel en la barra. */
@@ -41,7 +41,8 @@ bool init();
 /** Suma lo consumido desde la última vez; guarda y actualiza la barra. */
 void update();
 
-/** Pilas nuevas: lo consumido vuelve a 0. @return false si no se pudo guardar. */
+/** Pilas nuevas: lo consumido vuelve a 0. @return false si no se pudo guardar.
+ */
 bool reset();
 
 uint32_t consumedUah();
