@@ -212,6 +212,8 @@ Edit setFields(const void *fields) {
   next.team = in.team;
   next.position = in.position;
   memcpy(next.stats, in.stats, sizeof(next.stats));
+  next.flags =
+      (next.flags & ~FLAG_AVATAR_PRIVATE) | (in.flags & FLAG_AVATAR_PRIVATE);
   return commit(next) ? Edit::Ok : Edit::Flash;
 }
 

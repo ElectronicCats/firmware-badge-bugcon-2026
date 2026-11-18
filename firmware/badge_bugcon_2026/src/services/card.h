@@ -99,7 +99,9 @@ Edit setNickname(const char *text);
  * Escribe los campos editables desde los bytes 0..47 de una estampa (comando
  * USB CARD): nickname (no vacío), team, position, stats y handle, con los
  * textos normalizados como setNickname(). version debe ser VERSION; type,
- * badge_no, rarity y flags los pone el badge (se ignoran). Firma y guarda.
+ * badge_no y rarity los pone el badge (se ignoran) y de flags solo cuenta
+ * FLAG_AVATAR_PRIVATE (la casilla "Compartir mi avatar" de las páginas, que
+ * mandan de vuelta los flags que leyeron). Firma y guarda.
  */
 Edit setFields(const void *fields);
 
