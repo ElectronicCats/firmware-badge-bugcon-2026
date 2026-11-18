@@ -300,9 +300,12 @@ const app_manager::App RESULT = {"irresult",    true,       nullptr, nullptr,
 // Una sola pantalla para toda la fase (un refresco de la e-paper frena el
 // enlace): el tiempo que sale es el que queda al dibujarla; el avance va en
 // los LEDs.
+uint32_t phaseAt = 0; // millis() cuando terminó la estampa y empezó la fase
+bool passing = false; // PASSING ya se pidió en esta fase
+
 void drawPassing(gfx::Framebuffer &fb, const Area &area) {
   const Area body = theme::drawSoftkeys(fb, area, nullptr, "Cancelar");
-  const uint32_t used = ir_link::lastExchangeMs();
+  const uint32_t used = ir_link::lastExchangeMs() + (millis() - phaseAt);
   const uint32_t left = used < cfg::ir::POSTURE_MS
                             ? (cfg::ir::POSTURE_MS - used + 999) / 1000
                             : 0;
@@ -312,9 +315,12 @@ void drawPassing(gfx::Framebuffer &fb, const Area &area) {
   drawLines(fb, body, "Pasando avatares...", "No separes los badges", limit);
 }
 
-// Un aviso en la cola que ya no tiene fase se cierra solo.
+// Un aviso en la cola que ya no tiene fase se cierra solo; con la fase en
+// curso, el regreso a la raíz por falta de botones no la corta.
 void onPassingTick() {
-  if (!ir_link::avatarActive()) {
+  if (ir_link::avatarActive()) {
+    app_manager::holdOpen();
+  } else {
     app_manager::pop();
   }
 }
@@ -363,11 +369,12 @@ void onLinkChanged(const Event &event, void *) {
   app_manager::setIrActive(ir_link::portActive());
   const auto result = static_cast<Result>(event.value);
   if (ir_link::avatarActive()) {
-    // La estampa ya llegó: la pantalla de la fase y, hasta que termine, ni un
-    // refresco más.
+    // La estampa ya llegó: hasta que termine la fase, ni un refresco más que
+    // el de PASSING (que sale con el primer trozo; ver onAvatarChanged).
     if (result == Result::Ok && !resultDeferred && !app_manager::paused()) {
       led_fx::meter(0);
-      app_manager::notify(PASSING);
+      phaseAt = millis();
+      passing = false;
     }
     resultDeferred = resultDeferred || result == Result::Ok;
     return;
@@ -392,7 +399,15 @@ void onAvatarChanged(const Event &event, void *) {
     if (resultDeferred && !app_manager::paused()) {
       const uint8_t sent = event.value & 0xFF;
       const uint8_t received = (event.value >> 8) & 0xFF;
-      led_fx::meter(max(sent, received) * 255 / ir_avatar::CHUNKS);
+      const uint8_t done = max(sent, received);
+      led_fx::meter(done * 255 / ir_avatar::CHUNKS);
+      // "Ya tengo el tuyo" confirma los seis trozos de golpe y dura menos de
+      // medio segundo: no merece una pantalla. Una transferencia de verdad
+      // avanza de a un trozo.
+      if (!passing && done < ir_avatar::CHUNKS) {
+        passing = true;
+        app_manager::notify(PASSING);
+      }
     }
     return;
   }
