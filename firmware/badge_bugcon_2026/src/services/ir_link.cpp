@@ -325,7 +325,8 @@ void notify(bool force) {
       avEcho.status = {};
     }
     if (echoFinished && echo.result() == Result::Ok) {
-      avatarStarted |= startAvatar(echo, avEcho, true, now);
+      avatarStarted |=
+          startAvatar(echo, avEcho, !villa_tour::isMaster(echoNo_), now);
     }
   }
   if (!changed && !finished && !force) {
