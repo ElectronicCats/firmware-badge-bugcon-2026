@@ -12,6 +12,7 @@
 #include "../core/event_bus.h"
 #include "../peripherals/ir_receiver.h"
 #include "../peripherals/ir_transmitter.h"
+#include "../ui/theme.h"
 #include "../utils/log.h"
 #include "album_avatars.h"
 #include "card.h"
@@ -177,10 +178,39 @@ void updateIrHold() {
 // sola vez y de nuevo solo si cambia (CardChanged); y lo que anuncia mi HELLO:
 // sin avatar la capacidad se anuncia igual (quiero el del otro), con el
 // interruptor apagado no (HELLO de 10 B de siempre).
+//
+// El maestro de villa no usa avatar.bin: su avatar es el logo de 96 px de su
+// villa (theme::teamLogo), centrado sobre blanco, así viene ya en el firmware.
+bool masterAvatar(uint8_t *full) {
+  const theme::Sprite *logo =
+      theme::teamLogo(villa_tour::villaOf(identity::badgeNo()));
+  if (logo == nullptr) {
+    return false;
+  }
+  constexpr int16_t W = cfg::card::AVATAR_WIDTH;
+  constexpr int16_t H = cfg::card::AVATAR_HEIGHT;
+  memset(full, 0xFF, cfg::card::AVATAR_BYTES); // 1 = blanco
+  const int16_t x0 = (W - logo->w) / 2;
+  const int16_t y0 = (H - logo->h) / 2;
+  const int16_t stride = (logo->w + 7) / 8;
+  for (int16_t row = 0; row < logo->h; ++row) {
+    for (int16_t col = 0; col < logo->w; ++col) {
+      if (logo->ink[row * stride + col / 8] & (0x80 >> (col % 8))) {
+        const int16_t x = x0 + col;
+        full[(y0 + row) * (W / 8) + x / 8] &= ~(0x80 >> (x % 8));
+      }
+    }
+  }
+  return true;
+}
+
 void refreshAvatar() {
   avMine.crc = 0;
   uint8_t full[cfg::card::AVATAR_BYTES];
-  if (cfg::ir::AVATAR_EXCHANGE && card::avatarShared() && card::avatar(full)) {
+  if (cfg::ir::AVATAR_EXCHANGE &&
+      (villa_tour::isMaster(identity::badgeNo())
+           ? masterAvatar(full)
+           : card::avatarShared() && card::avatar(full))) {
     ir_avatar::reduce(full, avMine.image);
     avMine.crc = ir_avatar::crcOf(avMine.image);
   }
