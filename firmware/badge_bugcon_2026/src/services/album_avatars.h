@@ -63,6 +63,15 @@ const char *resultName(Result result);
 /** Guarda el avatar (BYTES) de un asistente del álbum. */
 Result set(uint16_t badgeNo, const uint8_t *image);
 
+/**
+ * Recorre los avatares guardados y válidos (CRC de la imagen correcto), una
+ * lectura de flash por cubeta, y llama visit() con cada uno; con false se
+ * detiene y forEach() también lo devuelve. Es lo que usa la exportación USB.
+ */
+using Visitor = bool (*)(uint16_t badgeNo, uint16_t crc, const uint8_t *image,
+                         void *context);
+bool forEach(Visitor visit, void *context);
+
 /** Cuántos asistentes tienen avatar. */
 uint16_t count();
 

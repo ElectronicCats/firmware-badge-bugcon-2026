@@ -18,6 +18,7 @@
 #include "../ui/led_fx.h"
 #include "../utils/log.h"
 #include "album.h"
+#include "album_avatars.h"
 #include "card.h"
 #include "challenge_engine.h"
 #include "champion.h"
@@ -71,6 +72,7 @@ struct AlbumHeader {
 static_assert(sizeof(AlbumHeader) == sizeof(album::Entry),
               "la cabecera de ALBM mide lo que una entrada");
 constexpr uint8_t ALBUM_FORMAT = 1;
+constexpr uint8_t AVATARS_FORMAT = 1; // ALAV
 
 void replyOk() { Serial.print("OK\r\n"); }
 
@@ -293,6 +295,49 @@ void runAlbum(const char *) {
   }
 }
 
+// ALAV: los avatares recibidos por IR (formato en usb_protocol.h). Si alguno
+// se dañó entre el conteo y la lectura, su lugar sale en ceros (crc 0) para que
+// el largo anunciado sea el que sale.
+struct AvatarExport {
+  uint16_t sent;
+  bool ok;
+};
+
+bool exportAvatar(uint16_t badgeNo, uint16_t crc, const uint8_t *image,
+                  void *context) {
+  auto &out = *static_cast<AvatarExport *>(context);
+  const uint16_t head[2] = {badgeNo, crc};
+  out.ok =
+      writeAll(head, sizeof(head)) && writeAll(image, album_avatars::BYTES);
+  ++out.sent;
+  return out.ok;
+}
+
+void runAlbumAvatars(const char *) {
+  const uint16_t count = album_avatars::count();
+  constexpr size_t RECORD = 4 + album_avatars::BYTES;
+  char reply[16];
+  const int length = snprintf(reply, sizeof(reply), "OK %u\r\n",
+                              static_cast<unsigned>(7 + count * RECORD));
+  const uint8_t head[7] = {'A',
+                           'L',
+                           'A',
+                           'V',
+                           AVATARS_FORMAT,
+                           static_cast<uint8_t>(count),
+                           static_cast<uint8_t>(count >> 8)};
+  if (!writeAll(reply, length) || !writeAll(head, sizeof(head))) {
+    return;
+  }
+  AvatarExport out = {0, true};
+  album_avatars::forEach(exportAvatar, &out);
+  static const uint8_t blank[RECORD] = {};
+  while (out.ok && out.sent < count) {
+    out.ok = writeAll(blank, RECORD);
+    ++out.sent;
+  }
+}
+
 // Instrumentación de energía. Una sola línea, ~300 B con 11 apps: cabe
 // en la cola TX (cfg::sys::SERIAL_TX_BUFFER).
 void runPower(const char *) {
@@ -482,17 +527,29 @@ struct Command {
 };
 
 const Command COMMANDS[] = {
-    {"INFO", Arg::None, runInfo},       {"UPLD", Arg::Slot, runUpload},
-    {"SHOW", Arg::Slot, runShow},       {"READ", Arg::Slot, runRead},
-    {"CLR", Arg::None, runClear},       {"DBG", Arg::None, runDebug},
-    {"NICK", Arg::Text, runNick},       {"CARD", Arg::None, runCard},
-    {"AVTR", Arg::None, runAvatar},     {"ALBM", Arg::None, runAlbum},
-    {"PWR", Arg::None, runPower},       {"QA", Arg::Text, runQa},
-    {"FLAG", Arg::Text, runFlag},       {"GOLAZO", Arg::None, runGolazo},
-    {"SHARES", Arg::None, runShares},   {"TIME", Arg::Text, runTime},
-    {"LED", Arg::Text, runLed},         {"CAMPEON", Arg::None, runChampion},
-    {"TOKENS", Arg::Text, runTokens},   {"HOME", Arg::Text, runHome},
-    {"AVRD", Arg::None, runAvatarRead}, {"DEL", Arg::Slot, runDelete},
+    {"INFO", Arg::None, runInfo},
+    {"UPLD", Arg::Slot, runUpload},
+    {"SHOW", Arg::Slot, runShow},
+    {"READ", Arg::Slot, runRead},
+    {"CLR", Arg::None, runClear},
+    {"DBG", Arg::None, runDebug},
+    {"NICK", Arg::Text, runNick},
+    {"CARD", Arg::None, runCard},
+    {"AVTR", Arg::None, runAvatar},
+    {"ALBM", Arg::None, runAlbum},
+    {"ALAV", Arg::None, runAlbumAvatars},
+    {"PWR", Arg::None, runPower},
+    {"QA", Arg::Text, runQa},
+    {"FLAG", Arg::Text, runFlag},
+    {"GOLAZO", Arg::None, runGolazo},
+    {"SHARES", Arg::None, runShares},
+    {"TIME", Arg::Text, runTime},
+    {"LED", Arg::Text, runLed},
+    {"CAMPEON", Arg::None, runChampion},
+    {"TOKENS", Arg::Text, runTokens},
+    {"HOME", Arg::Text, runHome},
+    {"AVRD", Arg::None, runAvatarRead},
+    {"DEL", Arg::Slot, runDelete},
 };
 
 // La primera palabra va toda en mayúsculas: es del protocolo.

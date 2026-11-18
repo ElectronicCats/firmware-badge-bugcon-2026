@@ -188,6 +188,28 @@ Result set(uint16_t badgeNo, const uint8_t *image) {
   return Result::Saved;
 }
 
+bool forEach(Visitor visit, void *context) {
+  std::unique_ptr<Bucket> b = newBucket();
+  if (!b) {
+    return false;
+  }
+  for (size_t k = 0; k < BUCKETS; ++k) {
+    if (!read(k, *b)) {
+      continue;
+    }
+    for (size_t slot = 0; slot < SLOTS; ++slot) {
+      const Head &h = b->head[slot];
+      const size_t order = k * SLOTS + slot; // Posición en crcs[]
+      if (order < CAPACITY && h.crc != 0 && crcs[order] == h.crc &&
+          ir_avatar::crcOf(b->image[slot]) == h.crc &&
+          !visit(h.badgeNo, h.crc, b->image[slot], context)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 uint16_t count() { return avatars; }
 
 bool clear() {
