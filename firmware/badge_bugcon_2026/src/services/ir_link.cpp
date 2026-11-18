@@ -180,7 +180,7 @@ void updateIrHold() {
 void refreshAvatar() {
   avMine.crc = 0;
   uint8_t full[cfg::card::AVATAR_BYTES];
-  if (cfg::ir::AVATAR_EXCHANGE && card::avatar(full)) {
+  if (cfg::ir::AVATAR_EXCHANGE && card::avatarShared() && card::avatar(full)) {
     ir_avatar::reduce(full, avMine.image);
     avMine.crc = ir_avatar::crcOf(avMine.image);
   }

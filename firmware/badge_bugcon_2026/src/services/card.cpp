@@ -247,6 +247,17 @@ bool avatar(uint8_t *image) {
          version == AVATAR_VERSION;
 }
 
+bool avatarShared() { return !(current.flags & FLAG_AVATAR_PRIVATE); }
+
+bool setAvatarShared(bool shared) {
+  if (shared == avatarShared()) {
+    return true;
+  }
+  Card next = current;
+  next.flags ^= FLAG_AVATAR_PRIVATE;
+  return commit(next);
+}
+
 bool setTeam(uint8_t team) {
   if (team >= TEAM_COUNT && team != NONE) {
     return false;
