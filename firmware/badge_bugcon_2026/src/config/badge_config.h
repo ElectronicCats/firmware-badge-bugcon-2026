@@ -246,6 +246,30 @@ constexpr uint32_t BACKOFF_MAX_MS = 200;
 // Respuesta a un HELLO tras 0-ANSWER_JITTER_MS al azar: si hay varios puertos
 // activos cerca, contesta el primero y los demás lo oyen y se callan.
 constexpr uint32_t ANSWER_JITTER_MS = 40;
+
+// Avatar tras la estampa (services/ir_avatar). En false no se anuncia la
+// capacidad y el intercambio es el de siempre.
+constexpr bool AVATAR_EXCHANGE = true;
+// La fase del avatar termina como mucho a POSTURE_MS del HELLO contestado: es
+// lo que dos personas sostienen los badges juntos (promedio medido). Al llegar,
+// la estampa ya está guardada y el avatar queda con lo que haya llegado.
+constexpr uint32_t POSTURE_MS = 30000;
+// No se empieza si quedan menos: no alcanza ni para el saludo y dos trozos.
+constexpr uint32_t AVATAR_MIN_MS = 5000;
+// A se rinde tras tantos intentos seguidos sin avance (sin respuesta, o
+// respuesta sin nada nuevo): con 20 % de tramas perdidas un intento falla 1 de
+// cada 3 (hay que perder la ida o la vuelta), así que 10 seguidos casi nunca
+// son mala suerte sino una postura rota.
+constexpr uint8_t AVATAR_RETRIES = 10;
+// B, que solo contesta, espera esto a la primera trama de A y a la siguiente
+// mientras le falte algo (más que lo que tarda A en agotar sus intentos entre
+// ráfagas cortas); con todo en su sitio solo espera LINGER_MS.
+constexpr uint32_t AVATAR_SILENCE_MS = 8000;
+// Lo que viaja: el avatar de 96×96 reducido a 64×64, 1 bpp, filas completas,
+// MSB primero, 1 = blanco. Trozos de AVATAR_CHUNK B (máscara de 16 bits).
+constexpr uint16_t AVATAR_SIDE = 64;
+constexpr size_t AVATAR_BYTES = AVATAR_SIDE / 8 * AVATAR_SIDE;
+constexpr size_t AVATAR_CHUNK = 89;
 } // namespace ir
 
 // ---------------------------------------------------------------------------
