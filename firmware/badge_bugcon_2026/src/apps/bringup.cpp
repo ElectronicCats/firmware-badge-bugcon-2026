@@ -38,6 +38,7 @@
 #include "../peripherals/leds.h"
 #include "../sensors/accelerometer.h"
 #include "../services/album.h"
+#include "../services/album_avatars.h"
 #include "../services/battery.h"
 #include "../services/card.h"
 #include "../services/challenge_engine.h"
@@ -281,7 +282,16 @@ constexpr const char *HELP =
     "                    corte de energía\r\n"
     "  album check       verifica lo que dejaron 'fill' y 'stress' tras el "
     "corte\r\n"
-    "  album clear       borra album.bin\r\n"
+    "  album clear       borra album.bin y los avatares\r\n"
+    "  album av [no]     avatares recibidos (dorsal, CRC, cubeta); con no, "
+    "su\r\n"
+    "                    imagen en hex\r\n"
+    "  album avadd <no> [g]  avatar de prueba para el asistente no (patrón "
+    "g)\r\n"
+    "  album avfill [g]  avatar de prueba para cada asistente que no tenga\r\n"
+    "  album avstress    guarda avatares de prueba sin parar hasta 'stop' o "
+    "un\r\n"
+    "                    corte; 'album avcheck' los verifica\r\n"
     "  album qr          texto del QR del álbum, versión y "
     "corrección\r\n"
     "  chal              retos de N3: estado de cada etapa, "
@@ -424,7 +434,8 @@ uint8_t fsRead[bc::FS_TEST_BYTES];
 uint32_t fsSeq = 0;
 
 // album
-uint16_t albumNext = 0; // Siguiente dorsal de `album stress`
+uint16_t albumNext = 0;    // Siguiente dorsal de `album stress`
+bool avatarStress = false; // `album avstress`: albumNext es un índice del álbum
 
 // --- Utilidades --------------------------------------------------------------
 void start(Test test, uint32_t timeout) {
@@ -2794,6 +2805,11 @@ void printAlbum() {
   }
   Serial.printf(" none=%u\r\n",
                 static_cast<unsigned>(album::teamCount(card::NONE)));
+  const album_avatars::Stats a = album_avatars::stats();
+  Serial.printf("AV avatars=%u buckets=%u init=%lums save=%lu/%lums\r\n",
+                a.avatars, a.buckets, static_cast<unsigned long>(a.initMs),
+                static_cast<unsigned long>(a.lastSaveMs),
+                static_cast<unsigned long>(a.maxSaveMs));
 }
 
 void printVilla() {
@@ -2877,6 +2893,7 @@ void runAlbumCheck() {
 // un intercambio IR) para cortar la energía a media escritura. "saved=" sale
 // después de cada guardado completo: tras el corte esa estampa debe seguir.
 void startAlbumStress() {
+  avatarStress = false;
   uint16_t maxNo = 0;
   for (size_t i = 0; i < album::count(); ++i) {
     const card::Card &c = album::at(i)->card;
@@ -2891,7 +2908,13 @@ void startAlbumStress() {
   start(ALBUM, 0);
 }
 
+void updateAvatarStress();
+
 void updateAlbumStress() {
+  if (avatarStress) {
+    updateAvatarStress();
+    return;
+  }
   if (albumNext == card::get().badgeNo) {
     ++albumNext; // La mía no se pega
   }
@@ -2939,6 +2962,153 @@ void fillAlbum(long attendees, long specials) {
                 static_cast<unsigned long>(album::stats().lastSaveMs));
 }
 
+// Avatar de prueba: se reconoce por el dorsal y la generación `gen`, sin
+// guardar nada aparte (`album avcheck` lo vuelve a calcular).
+void testAvatar(uint16_t number, uint8_t gen, uint8_t *out) {
+  for (size_t i = 0; i < album_avatars::BYTES; ++i) {
+    out[i] = static_cast<uint8_t>(number * 37 + i * 11 + gen * 101 + (i >> 3));
+  }
+}
+
+void listAvatars() {
+  for (size_t i = 0; i < album::count(); ++i) {
+    const album::Entry &e = *album::at(i);
+    const uint16_t crc = album_avatars::crc(e.card.badgeNo);
+    if (e.card.type == card::ATTENDEE && crc != 0) {
+      Serial.printf(
+          "  #%-4u crc=%04X order=%u bucket=%u slot=%u\r\n", e.card.badgeNo,
+          crc, e.order,
+          static_cast<unsigned>((e.order - 1) / album_avatars::SLOTS),
+          static_cast<unsigned>((e.order - 1) % album_avatars::SLOTS));
+    }
+  }
+  Serial.printf("OK %u avatares\r\n", album_avatars::count());
+}
+
+void printAvatar(long number) {
+  uint8_t image[album_avatars::BYTES];
+  const uint32_t begin = millis();
+  if (!album_avatars::get(number, image)) {
+    Serial.printf("ERR #%ld no tiene avatar\r\n", number);
+    return;
+  }
+  const uint32_t ms = millis() - begin;
+  Serial.print("OK ");
+  printHex(image, sizeof(image));
+  Serial.printf(" read=%lums\r\n", static_cast<unsigned long>(ms));
+}
+
+void addAvatar(long number, long gen) {
+  uint8_t image[album_avatars::BYTES];
+  testAvatar(number, gen, image);
+  const album_avatars::Result result = album_avatars::set(number, image);
+  Serial.printf("%s %s #%ld avatars=%u save=%lums\r\n",
+                result == album_avatars::Result::Failed ||
+                        result == album_avatars::Result::NoStamp
+                    ? "ERR"
+                    : "OK",
+                album_avatars::resultName(result), number,
+                album_avatars::count(),
+                static_cast<unsigned long>(album_avatars::stats().lastSaveMs));
+}
+
+void fillAvatars(long gen) {
+  const uint32_t begin = millis();
+  uint16_t saved = 0;
+  uint16_t failed = 0;
+  uint8_t image[album_avatars::BYTES];
+  for (size_t i = 0; i < album::count(); ++i) {
+    const card::Card &c = album::at(i)->card;
+    if (c.type != card::ATTENDEE || album_avatars::crc(c.badgeNo) != 0) {
+      continue;
+    }
+    testAvatar(c.badgeNo, gen, image);
+    const album_avatars::Result result = album_avatars::set(c.badgeNo, image);
+    saved += result == album_avatars::Result::Saved;
+    failed += result == album_avatars::Result::Failed;
+  }
+  const album_avatars::Stats s = album_avatars::stats();
+  Serial.printf("%s saved=%u failed=%u avatars=%u buckets=%u total=%lums "
+                "save=%lu/%lums\r\n",
+                failed == 0 ? "OK" : "ERR", saved, failed, s.avatars, s.buckets,
+                static_cast<unsigned long>(millis() - begin),
+                static_cast<unsigned long>(s.lastSaveMs),
+                static_cast<unsigned long>(s.maxSaveMs));
+}
+
+void startAvatarStress() {
+  avatarStress = true;
+  albumNext = 0;
+  Serial.printf("OK guardando avatares de %u estampas ('stop' o corta la "
+                "energía)\r\n",
+                static_cast<unsigned>(album::count()));
+  start(ALBUM, 0);
+}
+
+void updateAvatarStress() {
+  // Tras un corte sigue donde iba: salta a los que ya tienen avatar.
+  while (albumNext < album::count() &&
+         (album::at(albumNext)->card.type != card::ATTENDEE ||
+          album_avatars::crc(album::at(albumNext)->card.badgeNo) != 0)) {
+    ++albumNext;
+  }
+  if (albumNext >= album::count()) {
+    avatarStress = false;
+    finish(true, "avatares=%u de %u estampas", album_avatars::count(),
+           static_cast<unsigned>(album::count()));
+    return;
+  }
+  const uint16_t number = album::at(albumNext)->card.badgeNo;
+  uint8_t image[album_avatars::BYTES];
+  testAvatar(number, 0, image);
+  const album_avatars::Result result = album_avatars::set(number, image);
+  if (result == album_avatars::Result::Failed) {
+    avatarStress = false;
+    finish(false, "#%u: %s", number, album_avatars::resultName(result));
+    return;
+  }
+  Serial.printf("saved=%u #%u %lums\r\n", album_avatars::count(), number,
+                static_cast<unsigned long>(album_avatars::stats().lastSaveMs));
+  ++albumNext;
+}
+
+// Tras `album avfill`/`avstress` y un corte: cada avatar que el índice dice
+// que hay se lee y es el de generación 0 de su dorsal, y ningún lugar vacío
+// dejó algo a medias. tmp=1: el corte dejó el temporal de storage::save().
+void runAvatarCheck() {
+  start(ALBUM, 0);
+  const uint32_t begin = millis();
+  uint16_t checked = 0;
+  uint8_t image[album_avatars::BYTES];
+  uint8_t expected[album_avatars::BYTES];
+  for (size_t i = 0; i < album::count(); ++i) {
+    const card::Card &c = album::at(i)->card;
+    if (c.type != card::ATTENDEE || album_avatars::crc(c.badgeNo) == 0) {
+      continue;
+    }
+    testAvatar(c.badgeNo, 0, expected);
+    const char *problem = !album_avatars::get(c.badgeNo, image) ? "no se lee"
+                          : memcmp(image, expected, sizeof(image)) != 0
+                              ? "contenido distinto"
+                              : nullptr;
+    if (problem != nullptr) {
+      finish(false, "#%u: %s", c.badgeNo, problem);
+      return;
+    }
+    ++checked;
+  }
+  bool tmp = false;
+  char name[16];
+  for (size_t k = 0; k < album_avatars::BUCKETS; ++k) {
+    snprintf(name, sizeof(name), "av%u.bin.tmp", static_cast<unsigned>(k));
+    tmp = tmp || storage::exists(name);
+  }
+  finish(checked == album_avatars::count(),
+         "avatares=%u verificados=%u tmp=%d check=%lums",
+         album_avatars::count(), checked, tmp,
+         static_cast<unsigned long>(millis() - begin));
+}
+
 void runAlbum(const char *mode, size_t argc, const long *numbers) {
   auto arg = [&](size_t i, long fallback) {
     return i < argc ? numbers[i] : fallback;
@@ -2958,6 +3128,25 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
   } else if (strcmp(mode, "stress") == 0) {
     startAlbumStress();
     return;
+  } else if (strcmp(mode, "av") == 0) {
+    if (number < 0) {
+      listAvatars();
+    } else {
+      printAvatar(number);
+    }
+    return;
+  } else if (strcmp(mode, "avadd") == 0 && number > 0 && number <= 0xFFFF) {
+    addAvatar(number, arg(3, 0));
+    return;
+  } else if (strcmp(mode, "avfill") == 0) {
+    fillAvatars(arg(2, 0));
+    return;
+  } else if (strcmp(mode, "avstress") == 0) {
+    startAvatarStress();
+    return;
+  } else if (strcmp(mode, "avcheck") == 0) {
+    runAvatarCheck();
+    return;
   } else if (strcmp(mode, "qr") == 0) {
     char text[album::QR_TEXT_MAX];
     album::qrText(text);
@@ -2969,7 +3158,7 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
   } else if (strcmp(mode, "clear") == 0) {
     const bool ok = album::clear();
     app_manager::invalidate();
-    Serial.println(ok ? "OK" : "ERR no se pudo borrar album.bin");
+    Serial.println(ok ? "OK" : "ERR no se pudo borrar album.bin o avatares");
     return;
   }
   if (strcmp(mode, "award") == 0 && argc < 3) {
@@ -3021,9 +3210,11 @@ void runAlbum(const char *mode, size_t argc, const long *numbers) {
         testCard(card::SPECIAL, number, card::NONE, arg(3, card::GOLD)),
         nullptr, 0);
   } else {
-    Serial.println("ERR uso: album [list | add <no> [team] [rar] | special "
-                   "<id> [rar] | award [i] | forge <no> | fill <n> [s] | "
-                   "stress | check | clear | qr]");
+    Serial.println(
+        "ERR uso: album [list | add <no> [team] [rar] | special "
+        "<id> [rar] | award [i] | forge <no> | fill <n> [s] | "
+        "stress | check | av [no] | avadd <no> [g] | avfill [g] | avstress | "
+        "avcheck | clear | qr]");
     return;
   }
   app_manager::invalidate();
@@ -3306,6 +3497,7 @@ void stop() {
   } else if (active == ALBUM) {
     active = NONE;
     app_manager::invalidate();
+    avatarStress = false;
     Serial.printf("OK stress detenido con %u estampas\r\n",
                   static_cast<unsigned>(album::count()));
   } else {
