@@ -1444,7 +1444,16 @@ Capas, de abajo arriba:
   (trozos con polaridad y máscara de confirmación) hasta `cfg::ir::POSTURE_MS`
   del HELLO contestado. Un maestro de villa solo transmite.
   `cfg::ir::AVATAR_EXCHANGE = false` apaga la capacidad y el HELLO es el de
-  siempre.
+  siempre. Valores de la imagen: `AVATAR_EXCHANGE = true`, 64×64 (512 B, 6
+  tramas de `AVATAR_CHUNK` = 89 B por sentido, con la polaridad que menos
+  tiempo ocupa en el aire) y `POSTURE_MS` = 30 000 ms, que es el tope duro: al
+  llegar, el avatar queda con lo que haya llegado (la estampa ya está
+  guardada). Medido entre dos PCB fijas en la postura "puntas de arriba
+  juntas" (50 intercambios completos): estampa 50/50 y avatar completo en los
+  dos sentidos 50/50, fase de 11.1 s a 12.6 s (p95 11.6 s); con un solo
+  sentido ≈ 8.5 s; con "ya tengo el tuyo" ≈ 0.4 s después de la estampa. Los
+  avatares recibidos se guardan en cubetas `av<k>.bin` de 23 lugares
+  (`services/album_avatars`), una por cada 23 estampas del álbum.
 - **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
   eco propio), no transmite con el canal ocupado (flancos en los últimos 10 ms
   o una trama capturada sin leer) ni antes de `cfg::ir::TX_GAP_MS` (20 ms)

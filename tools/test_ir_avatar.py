@@ -609,7 +609,7 @@ class IrAvatarTest(unittest.TestCase):
 
     def test_budget(self):
         # El tope duro es 30 s del HELLO de cada uno; entre los dos, +1 s de
-        # diferencia de arranque (la meta de AV6: ninguno pasa de 31 s).
+        # diferencia de arranque: ninguno pasa de 31 s.
         for name, r in self.rows.items():
             self.assertLessEqual(r["max"], 31000, name)
         # Con el canal limpio los dos avatares cruzan en unos 14 s o menos.
