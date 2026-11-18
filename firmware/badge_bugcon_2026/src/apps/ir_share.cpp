@@ -274,19 +274,11 @@ const app_manager::App RESULT = {"irresult",    true,       nullptr, nullptr,
                                  onResultEvent, drawResult, nullptr};
 
 // --- Eventos del enlace ------------------------------------------------------
-void onLinkChanged(const Event &event, void *) {
-  app_manager::setIrActive(ir_link::portActive());
-  app_manager::invalidate();
-  if (app_manager::paused()) {
-    return; // La consola está probando; sin LEDs ni pantallas
-  }
-  if (running()) {
-    if (led_fx::current() != led_fx::Effect::Radar) {
-      led_fx::play(led_fx::Effect::Radar);
-    }
-    return;
-  }
-  const auto result = static_cast<Result>(event.value);
+// Con el resultado de la estampa (Ok) ya recibido pero el avatar en camino:
+// la pantalla espera a que termine (un refresco de la e-paper frena el IR).
+bool resultDeferred = false;
+
+void showResult(Result result) {
   const app_manager::App *shown = top();
   if (result == Result::Ok) {
     led_fx::play(led_fx::Effect::Goal);
@@ -305,10 +297,45 @@ void onLinkChanged(const Event &event, void *) {
   }
 }
 
+void onLinkChanged(const Event &event, void *) {
+  app_manager::setIrActive(ir_link::portActive());
+  const auto result = static_cast<Result>(event.value);
+  if (ir_link::avatarActive()) {
+    resultDeferred = resultDeferred || result == Result::Ok;
+    return; // Sin refrescos hasta que termine la fase del avatar
+  }
+  app_manager::invalidate();
+  if (app_manager::paused()) {
+    return; // La consola está probando; sin LEDs ni pantallas
+  }
+  if (running()) {
+    if (led_fx::current() != led_fx::Effect::Radar) {
+      led_fx::play(led_fx::Effect::Radar);
+    }
+    return;
+  }
+  showResult(result);
+}
+
+// source 0 = la fase terminó; 1 = avanzó (nada que dibujar).
+void onAvatarChanged(const Event &event, void *) {
+  if (event.source != 0) {
+    return;
+  }
+  app_manager::invalidate();
+  if (resultDeferred) {
+    resultDeferred = false;
+    if (!app_manager::paused()) {
+      showResult(Result::Ok);
+    }
+  }
+}
+
 } // namespace
 
 bool init() {
-  return event_bus::subscribe(EventType::IrLinkChanged, onLinkChanged);
+  return event_bus::subscribe(EventType::IrLinkChanged, onLinkChanged) &&
+         event_bus::subscribe(EventType::IrAvatarChanged, onAvatarChanged);
 }
 
 const app_manager::App MENU = {"ir",        true,     nullptr, nullptr,

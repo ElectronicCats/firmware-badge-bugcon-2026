@@ -36,6 +36,10 @@ enum class EventType : uint8_t {
   // source = ir_session::State nuevo; value = ir_session::Result si con este
   // cambio terminó un intercambio, 0 (Result::None) si no.
   IrLinkChanged,
+  // La fase del avatar de services/ir_link (después de la estampa) avanzó o
+  // terminó. source = 1 mientras dura, 0 al terminar; value = trozos que ya
+  // mandé | trozos que ya tengo << 8, o ir_avatar::Result al terminar.
+  IrAvatarChanged,
   // services/cup_link cambió de estado o resolvió una jugada. source
   // = cup_link::State nuevo; value = cup_link::Result si con este cambio
   // terminó el intercambio, 0 (Result::None) si no. apps/cup pide la

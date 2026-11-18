@@ -136,6 +136,9 @@ public:
   void taken(uint32_t now);
 
   bool active() const { return active_; }
+  /** Ya llegó una trama del otro (si no, quien contestó puede ceder el
+   * puerto a un HELLO nuevo: el que buscó no llegó o se fue). */
+  bool heard() const { return heard_; }
   Result result() const { return result_; }
   /** true una vez al terminar (result() es válido). */
   bool takeFinished();

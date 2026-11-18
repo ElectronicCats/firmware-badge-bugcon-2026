@@ -33,7 +33,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "album_avatars.h"
 #include "cup_link.h"
+#include "ir_avatar.h"
 #include "ir_frame.h"
 #include "ir_protocol.h"
 #include "ir_session.h"
@@ -68,6 +70,34 @@ uint32_t lastExchangeMs();
 
 /** Tiro de N3 que va en mi CARD (services/challenge_engine; debe vivir). */
 void setShare(const uint8_t *share);
+
+// --- Avatar después de la estampa ------------------------------------------
+/**
+ * Tras una estampa recibida (Result::Ok), si los dos lo anunciaron y alguien
+ * tiene un avatar que el otro no, la fase de services/ir_avatar sigue en el
+ * mismo intercambio, dentro de cfg::ir::POSTURE_MS desde el HELLO contestado.
+ * El avatar completo se guarda en services/album_avatars al terminar (la
+ * estampa ya está en el álbum). Con cfg::ir::AVATAR_EXCHANGE en false no se
+ * anuncia y el enlace es el de siempre. Mientras dura: el badge no duerme, no
+ * contesta HELLO ajenos ni empieza otra búsqueda, y nadie debe refrescar la
+ * e-paper (frena el lazo). Publica EventType::IrAvatarChanged.
+ */
+bool avatarActive();
+
+struct AvatarStatus {
+  bool active;   // En curso
+  bool complete; // El avatar del otro llegó completo y con su CRC
+  bool intact;   // ... y es idéntico al que ofrecía (solo el lazo)
+  ir_avatar::Result result;
+  album_avatars::Result saved; // NoStamp si no se guardó
+  uint8_t sent;     // Trozos míos que el otro ya tiene, de ir_avatar::CHUNKS
+  uint8_t received; // Trozos suyos que ya tengo
+  uint32_t ms;      // Del HELLO contestado al final
+  uint32_t loopMs;  // Peor tiempo entre dos update() durante la fase: lo que
+                    // frena el enlace (e-paper, flash); meta ≤ REPLY_MS
+};
+/** La última fase (o la que va): la mía o, con el lazo, la de Eco. */
+AvatarStatus avatarStatus(bool echoSide = false);
 
 // --- Copa por IR ------------------------------------------------------
 /**
