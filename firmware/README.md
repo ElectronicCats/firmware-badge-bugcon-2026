@@ -415,6 +415,7 @@ hasta tener la respuesta.
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
 | `AVRD` | `OK <A>` + A bytes · `ERR empty` | Devuelve el avatar que guardó `AVTR` (`empty` si no hay); el configurador lo dibuja en la plantilla del gafete |
 | `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
+| `ALAV` | `OK <bytes>` + bytes · `ERR badcmd` (firmware sin avatares) | Los avatares recibidos por IR (`"ALAV"`, formato 1, `count` u16 y `count` × dorsal u16, crc u16, imagen de 512 B de 64×64). El configurador y `badge_usb.py album -o x.json` lo piden tras `ALBM` y guardan el `.json` v2; con `badcmd` guardan el v1 |
 | `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> completo_ms=<ms> completo_max_ms=<ms> parcial_ms=<ms> parcial_max_ms=<ms> epd_timeouts=<n> ir=<n> apps=<app>:<ms>,…` | Energía: tiempo en cada estado, sueños, refrescos de la e-paper con la duración del último y la más larga de cada tipo (salud del panel: ~1.5 s completo y ~0.64 s parcial en el DevKit), transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
 | `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción; también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
 | `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
@@ -451,10 +452,12 @@ estampa no cambia.
   `STAT_BUDGET` = 200, los mismos que aplica la app Mi Estampa; el reparto
   final está por definir) y `handle` (puede ir
   vacío); `version` debe ser 1, y `type`, `badge_no`, `rarity` y `flags` los
-  pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle). Cada cambio se
+  pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle; de lo que llega solo se
+  toma 0x04 = el avatar no sale por IR, la casilla "Compartir mi avatar"). Cada cambio se
   firma (`identity::signCard`), se guarda en `card.bin` y publica
-  `CardChanged`, que redibuja el gafete. El avatar va en `avatar.bin` (no
-  viaja por IR: la estampa mide 64 B).
+  `CardChanged`, que redibuja el gafete. El avatar va en `avatar.bin`; la
+  estampa mide 64 B y el avatar (64×64) sale aparte, después de la estampa
+  (ver Enlace infrarrojo BugBeam).
 - **`ALBM`:** cabecera de 80 B (`"ALBM"`, formato 1, `provisioned`, MAC base,
   `count` u16, 2 B reservados, mi estampa firmada) y `count` entradas de 80 B
   tal como están en `album.bin` (estampa, token, orden, nonce; ver
@@ -532,8 +535,8 @@ está pendiente. No verifica firmas ni tokens: eso lo hace
 álbum web y el `LEEME.txt` tienen una sección "Privacidad" (`id="privacy"` en
 las páginas): no hay servidor ni almacenamiento central; la estampa (nickname,
 villa, posición, stats y dorsal) viaja por IR y se queda en el álbum del
-otro badge; el handle solo va si se marca la casilla; el avatar y el gafete no
-salen del badge; el `.json` (y los `.vcf`) traen nicknames y handles de otros;
+otro badge; el handle solo va si se marca la casilla; el avatar sale por IR (64×64)
+salvo que se desmarque "Compartir mi avatar" y el gafete no sale del badge; el `.json` (y los `.vcf`) traen nicknames y handles de otros;
 y se borra con Ajustes > "Borrar datos". `tools/test_configurator.py` revisa
 que el aviso siga en las cuatro.
 
@@ -1183,7 +1186,7 @@ Todas las funciones son opcionales.
     formato más grande en el que caben con dos cifras. Izquierda/derecha: la
     anterior/siguiente que tengo; B = "Atrás".
   - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
-    (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
+    (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar de un asistente (el que llegó por IR) solo se dibuja en el detalle. La estampa se
     dibuja con `ui/card_face`, igual que en Mi Estampa.
   - El QR del álbum no tiene pantalla: su URL necesita un hosting que no
     hay. `album::qrText()` se queda para `album qr` y
