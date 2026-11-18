@@ -31,6 +31,10 @@ constexpr const char *SOURCE = "github.com/ElectronicCats/\nbadge-bugcon-2026";
 // La misma dirección en una línea, para el QR bajo el logo.
 constexpr const char *SOURCE_URL =
     "https://github.com/ElectronicCats/badge-bugcon-2026";
+// El configurador web, partido en dos renglones de <= 33 columnas: lo dicen el
+// arranque, "Acerca de" y la Agenda sin hora.
+constexpr const char *CONFIGURATOR_HOST = "electroniccats.github.io";
+constexpr const char *CONFIGURATOR_PATH = "/badge-bugcon-2026/configurator";
 } // namespace fw
 
 // ---------------------------------------------------------------------------

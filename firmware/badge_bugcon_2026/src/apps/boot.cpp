@@ -44,9 +44,11 @@ void tick() {
   }
 }
 
-// La copa tan grande como quepa sobre dos líneas de texto, y todo centrado.
+// La copa tan grande como quepa sobre el texto, y todo centrado. Abajo, dónde
+// está el configurador: así se sabe sin leer el README.
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
-  const int16_t textH = 2 * theme::FONT.lineHeight;
+  const int16_t line = theme::FONT.lineHeight;
+  const int16_t textH = 6 * line; // 2 del evento, 1 en blanco, 3 de la URL
   const int16_t scale =
       constrain(min<int16_t>((area.h - textH - GAP) / theme::ICON_SIZE,
                              area.w / (2 * theme::ICON_SIZE)),
@@ -57,7 +59,10 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
                   scale, gfx::Color::Black);
   y += iconSize + GAP;
   theme::drawCentered(fb, area, y, "Copa BugCon 2026");
-  theme::drawCentered(fb, area, y + theme::FONT.lineHeight, "CDMX · 20-21 nov");
+  theme::drawCentered(fb, area, y + line, "CDMX · 20-21 nov");
+  theme::drawCentered(fb, area, y + 3 * line, "Configúralo por USB en:");
+  theme::drawCentered(fb, area, y + 4 * line, cfg::fw::CONFIGURATOR_HOST);
+  theme::drawCentered(fb, area, y + 5 * line, cfg::fw::CONFIGURATOR_PATH);
 }
 
 } // namespace

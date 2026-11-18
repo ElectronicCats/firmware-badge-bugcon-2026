@@ -6,6 +6,7 @@
 
 #include <Arduino.h>
 
+#include "../config/badge_config.h"
 #include "../services/agenda.h"
 #include "../ui/theme.h"
 
@@ -58,11 +59,10 @@ void onEnter() {
 // ">" marca la charla en curso o la próxima.
 int current = -1;
 
-// El configurador fija la hora al conectar el badge (URL partida a 33
-// columnas).
+// El configurador fija la hora al conectar el badge.
 const char *const NO_CLOCK_HINT[] = {
-    "Conéctalo por USB en:", "electroniccats.github.io",
-    "/badge-bugcon-2026/configurator"};
+    "Conéctalo por USB en:", cfg::fw::CONFIGURATOR_HOST,
+    cfg::fw::CONFIGURATOR_PATH};
 constexpr int NO_CLOCK_HINT_LINES = 3;
 
 const char *label(size_t i, char *) {
