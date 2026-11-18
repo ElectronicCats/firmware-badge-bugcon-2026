@@ -116,10 +116,6 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
   y = drawLines(fb, area.x, y, mac, font);
   y = drawLines(fb, area.x, y + font.lineHeight, cfg::fw::LICENSE, font);
   y = drawLines(fb, area.x, y, cfg::fw::SOURCE, font);
-  y = drawLines(fb, area.x, y + font.lineHeight,
-                "Configúralo por USB en:", font);
-  y = drawLines(fb, area.x, y, cfg::fw::CONFIGURATOR_HOST, font);
-  y = drawLines(fb, area.x, y, cfg::fw::CONFIGURATOR_PATH, font);
   // Etapa 1 de N3: el texto cifrado del vestidor (≤ 10 renglones de ≤ 40).
   const char *cipher = challenge_engine::cipher();
   if (cipher != nullptr) { // Una línea de contexto: no es un error de pantalla

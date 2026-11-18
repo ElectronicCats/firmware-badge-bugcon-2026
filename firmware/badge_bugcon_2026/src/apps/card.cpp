@@ -139,10 +139,25 @@ const char *saveNickname(const char *text) {
   }
 }
 
+// Al pie, el configurador web: la estampa también se edita desde la PC, y así
+// se sabe sin leer el README.
+const char *const CONFIGURATOR_HINT[] = {
+    "Configúralo por USB en:", cfg::fw::CONFIGURATOR_HOST,
+    cfg::fw::CONFIGURATOR_PATH};
+constexpr int CONFIGURATOR_HINT_LINES = 3;
+
 void drawEdit(gfx::Framebuffer &fb, const Area &area) {
   Area body = theme::drawTitle(fb, area, "Editar estampa");
   body = theme::drawSoftkeys(fb, body, "Elegir", "Atrás");
-  theme::drawList(fb, body, FIELD_COUNT, field, fieldTop, fieldLabel);
+  const int16_t row = theme::FONT.lineHeight;
+  const int16_t footerY = body.y + body.h - CONFIGURATOR_HINT_LINES * row;
+  fb.drawHLine(body.x, footerY - 2, body.w, Color::Black);
+  for (int i = 0; i < CONFIGURATOR_HINT_LINES; i++) {
+    theme::drawCentered(fb, body, footerY + i * row, CONFIGURATOR_HINT[i]);
+  }
+  theme::drawList(
+      fb, {body.x, body.y, body.w, static_cast<int16_t>(footerY - 2 - body.y)},
+      FIELD_COUNT, field, fieldTop, fieldLabel);
 }
 
 bool onEditEvent(const Event &event) {
