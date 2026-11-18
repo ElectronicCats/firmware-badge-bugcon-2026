@@ -1274,6 +1274,17 @@ void updateIrLoop() {
   irWaiting = true;
 }
 
+// La fase del avatar tras la estampa (la última, o la que va).
+void printIrAvatar(const char *label, const ir_link::AvatarStatus &a) {
+  Serial.printf("%s estado=%s tx=%u/%u rx=%u/%u ms=%lu loop=%lu fin=%s "
+                "completo=%d intacto=%d guardado=%s\r\n",
+                label, a.active ? "activa" : "libre", a.sent, ir_avatar::CHUNKS,
+                a.received, ir_avatar::CHUNKS, static_cast<unsigned long>(a.ms),
+                static_cast<unsigned long>(a.loopMs),
+                ir_avatar::resultName(a.result), a.complete, a.intact,
+                a.complete ? album_avatars::resultName(a.saved) : "-");
+}
+
 // irx: intercambios completos contra el par virtual "Eco" por el lazo. Los
 // papeles se alternan: en los pares busco yo; en los nones busca "Eco" y yo
 // contesto con el puerto activo.
@@ -1313,9 +1324,10 @@ void finishIrExchange(bool cancelled) {
 
 void updateIrExchange() {
   if (irWaiting) {
-    const uint32_t limit =
-        cfg::ir::SEARCH_MS + cfg::ir::SESSION_MS + bc::IR_LOOP_TIMEOUT_MS;
-    if (sessionsDone() == irSessionsBefore && millis() - irSentAt < limit) {
+    const uint32_t limit = cfg::ir::SEARCH_MS + cfg::ir::SESSION_MS +
+                           cfg::ir::POSTURE_MS + bc::IR_LOOP_TIMEOUT_MS;
+    if ((sessionsDone() == irSessionsBefore && millis() - irSentAt < limit) ||
+        ir_link::avatarActive()) {
       return; // Sigue (las canceladas no cuentan: no hay)
     }
     irWaiting = false;
@@ -1353,6 +1365,8 @@ void updateIrExchange() {
         irSent % 2 == 1 ? "busco" : "contesto", ir_session::resultName(result),
         static_cast<unsigned long>(ms), peer.card.nickname, peer.card.badgeNo,
         peer.confirmed, signedOk, shareX(peer), shareX(atEcho));
+    printIrAvatar("  IRAV", ir_link::avatarStatus());
+    printIrAvatar("  IRAVECO", ir_link::avatarStatus(true));
     return;
   }
   if (irSent >= irTarget) {
@@ -1360,7 +1374,8 @@ void updateIrExchange() {
     return;
   }
   // Una pausa entre intercambios para que el que contestó termine de esperar.
-  if (millis() - irSentAt < cfg::ir::LINGER_MS + bc::IR_TX_PERIOD_MS) {
+  if (millis() - irSentAt < cfg::ir::LINGER_MS + bc::IR_TX_PERIOD_MS ||
+      ir_link::avatarActive()) {
     return;
   }
   irSessionsBefore = sessionsDone();
@@ -1591,6 +1606,10 @@ void printIrStatus() {
                 static_cast<unsigned long>(s.sessionsOk),
                 static_cast<unsigned long>(s.sessionsFailed),
                 static_cast<unsigned long>(s.maxSendUs));
+  printIrAvatar("IRAV", ir_link::avatarStatus());
+  if (ir_link::loopback()) {
+    printIrAvatar("IRAVECO", ir_link::avatarStatus(true));
+  }
   // Copa por IR: su propia sesión, aparte de la de estampas; eco = la
   // del par virtual del lazo (`ir loop 1`).
   const cup_link::Session &cup = ir_link::cupSession();
