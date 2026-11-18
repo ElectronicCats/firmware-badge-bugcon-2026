@@ -11,6 +11,7 @@
 #include "../core/event_bus.h"
 #include "../peripherals/buttons.h"
 #include "../services/card.h"
+#include "../services/villa_tour.h"
 #include "../ui/card_face.h"
 #include "../ui/keyboard.h"
 #include "../ui/led_fx.h"
@@ -445,8 +446,13 @@ void invite() {
 
 const uint8_t *avatar() {
   if (avatarStale) {
-    avatarLoaded = (card::get().flags & card::FLAG_AVATAR) != 0 &&
-                   card::avatar(avatarImage);
+    // El maestro de villa lleva el logo de su villa, el mismo que manda por IR.
+    const uint16_t no = card::get().badgeNo;
+    avatarLoaded =
+        villa_tour::isMaster(no)
+            ? theme::villaAvatar(villa_tour::villaOf(no), avatarImage)
+            : (card::get().flags & card::FLAG_AVATAR) != 0 &&
+                  card::avatar(avatarImage);
     avatarStale = false;
   }
   return avatarLoaded ? avatarImage : nullptr;

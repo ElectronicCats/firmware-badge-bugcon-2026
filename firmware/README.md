@@ -1443,8 +1443,9 @@ Capas, de abajo arriba:
   si alguien tiene uno que el otro no, sigue una fase de tramas `AVDATA`
   (trozos con polaridad y máscara de confirmación) hasta `cfg::ir::POSTURE_MS`
   del HELLO contestado. Un maestro de villa solo transmite, y lo que manda
-  no es `avatar.bin` sino el logo de 96 px de su villa (`theme::teamLogo`)
-  centrado sobre blanco: viene en el firmware, no hay que subirlo (≈ 7–8 s la
+  no es `avatar.bin` sino el logo de 96 px de su villa (`theme::villaAvatar`)
+  centrado sobre blanco, el mismo que se ve en su gafete (pantalla principal y
+  Mi Estampa): viene en el firmware, no hay que subirlo (≈ 7–8 s la
   primera vez, medido entre dos PCB con 901 y 902).
   `cfg::ir::AVATAR_EXCHANGE = false` apaga la capacidad y el HELLO es el de
   siempre. Valores de la imagen: `AVATAR_EXCHANGE = true`, 64×64 (512 B, 6

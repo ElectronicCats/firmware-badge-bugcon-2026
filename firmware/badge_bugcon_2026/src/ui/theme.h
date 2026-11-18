@@ -121,6 +121,13 @@ constexpr int16_t LOGO_SHIELD = 24; // Escudo de la estampa
  */
 const Sprite *teamLogo(uint8_t team, bool shield = false);
 
+/**
+ * Avatar de 96×96 (cfg::card::AVATAR_*, 1 = blanco) con el logo LOGO_BIG de
+ * la villa `team` centrado sobre blanco: el de un maestro de villa, en su
+ * gafete y el que manda por IR. false si esa villa no tiene logo.
+ */
+bool villaAvatar(uint8_t team, uint8_t *out);
+
 // --- Texto y barras ----------------------------------------------------------
 /** Texto centrado en el ancho de `area`, con su parte superior en y. */
 void drawCentered(gfx::Framebuffer &fb, const app_manager::Area &area,

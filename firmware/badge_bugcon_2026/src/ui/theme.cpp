@@ -118,6 +118,28 @@ const Sprite *teamLogo(uint8_t team, bool shield) {
   return team < card::TEAM_COUNT ? LOGOS[shield][team] : nullptr;
 }
 
+bool villaAvatar(uint8_t team, uint8_t *out) {
+  const Sprite *logo = teamLogo(team);
+  if (logo == nullptr) {
+    return false;
+  }
+  constexpr int16_t W = cfg::card::AVATAR_WIDTH;
+  constexpr int16_t H = cfg::card::AVATAR_HEIGHT;
+  memset(out, 0xFF, cfg::card::AVATAR_BYTES); // 1 = blanco
+  const int16_t x0 = (W - logo->w) / 2;
+  const int16_t y0 = (H - logo->h) / 2;
+  const int16_t stride = (logo->w + 7) / 8;
+  for (int16_t row = 0; row < logo->h; ++row) {
+    for (int16_t col = 0; col < logo->w; ++col) {
+      if (logo->ink[row * stride + col / 8] & (0x80 >> (col % 8))) {
+        const int16_t x = x0 + col;
+        out[(y0 + row) * (W / 8) + x / 8] &= ~(0x80 >> (x % 8));
+      }
+    }
+  }
+  return true;
+}
+
 void drawCentered(gfx::Framebuffer &fb, const Area &area, int16_t y,
                   const char *text, Color color, const gfx::Font &font) {
   const int16_t width = gfx::Framebuffer::textWidth(text, font);
