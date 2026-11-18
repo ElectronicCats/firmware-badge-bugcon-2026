@@ -322,6 +322,9 @@ constexpr uint16_t ATTENDEES = 400;
 // Estampas guardadas como máximo: las 400 de asistentes, las especiales
 // y margen para dorsales de repuesto. 80 B cada una en RAM y en album.bin.
 constexpr size_t CAPACITY = 480;
+// Avatares recibidos (services/album_avatars): lugares por cubeta de LittleFS.
+// 23 de 64×64 llenan 3 bloques de 4 KiB; con 480 estampas son 21 cubetas.
+constexpr size_t AVATAR_SLOTS = 23;
 // QR de la vista rápida web: QR_URL + "<dorsal>/<bitmap>/<tag>".
 // Todo en mayúsculas para que el QR use el modo alfanumérico (5.5 bits por
 // carácter): ~120 caracteres = versión 5 con corrección M. VERIFICAR el
@@ -676,8 +679,10 @@ namespace remote {
 constexpr uint8_t USER_BRANDS = 8;
 // LittleFS que el control remoto nunca ocupa: el álbum, la estampa y los
 // retos siempre deben poder guardarse (cada botón gasta un bloque de 4 KB si
-// pasa de ~500 B). Con 1.4 MB de partición quedan ~250 botones.
-constexpr size_t FS_RESERVE_BYTES = 256 * 1024;
+// pasa de ~500 B). Con 1.4 MB de partición quedan ~200 botones. Son 256 KB
+// para esos registros y 264 KB para los avatares recibidos (21 cubetas de
+// 12 KB y el temporal de un guardado, services/album_avatars).
+constexpr size_t FS_RESERVE_BYTES = 520 * 1024;
 // Una pulsación aprendida: la trama y sus repeticiones (código de repetición
 // de NEC, las 3 tramas de Sony, el par de Sharp), hasta MAX_FRAMES tramas o
 // END_MS sin otra. Cabe una trama de 48 bits con 4 repeticiones (Kaseikyo)
