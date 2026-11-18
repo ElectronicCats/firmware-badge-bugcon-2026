@@ -16,14 +16,11 @@ namespace {
 using app_manager::Area;
 using gfx::Color;
 
-constexpr int16_t AVATAR_W = cfg::card::AVATAR_WIDTH;
-constexpr int16_t AVATAR_H = cfg::card::AVATAR_HEIGHT;
-constexpr int16_t AVATAR_ROW_BYTES = (AVATAR_W + 7) / 8;
 // Más chico que esto no se distingue: mejor más espacio para el nickname.
 constexpr int16_t AVATAR_MIN = 24;
 
-bool avatarWhite(const uint8_t *avatar, int16_t x, int16_t y) {
-  return avatar[y * AVATAR_ROW_BYTES + x / 8] & (0x80 >> (x % 8));
+bool avatarWhite(const uint8_t *avatar, int16_t source, int16_t x, int16_t y) {
+  return avatar[y * ((source + 7) / 8) + x / 8] & (0x80 >> (x % 8));
 }
 
 void formatStats(const uint8_t *stats, const char *sep, char *out,
@@ -38,21 +35,21 @@ void formatStats(const uint8_t *stats, const char *sep, char *out,
 } // namespace
 
 void drawAvatar(gfx::Framebuffer &fb, int16_t x, int16_t y, int16_t side,
-                const uint8_t *avatar) {
-  const int16_t w = min(side, AVATAR_W);
-  const int16_t h = min(side, AVATAR_H);
+                const uint8_t *avatar, int16_t source) {
+  const int16_t w = min(side, source);
+  const int16_t h = w;
   x += (side - w) / 2;
   y += (side - h) / 2;
   for (int16_t dy = 0; dy < h; ++dy) {
-    const int16_t y0 = dy * AVATAR_H / h;
-    const int16_t y1 = max<int16_t>(y0 + 1, (dy + 1) * AVATAR_H / h);
+    const int16_t y0 = dy * source / h;
+    const int16_t y1 = max<int16_t>(y0 + 1, (dy + 1) * source / h);
     for (int16_t dx = 0; dx < w; ++dx) {
-      const int16_t x0 = dx * AVATAR_W / w;
-      const int16_t x1 = max<int16_t>(x0 + 1, (dx + 1) * AVATAR_W / w);
+      const int16_t x0 = dx * source / w;
+      const int16_t x1 = max<int16_t>(x0 + 1, (dx + 1) * source / w);
       int16_t white = 0;
       for (int16_t sy = y0; sy < y1; ++sy) {
         for (int16_t sx = x0; sx < x1; ++sx) {
-          white += avatarWhite(avatar, sx, sy);
+          white += avatarWhite(avatar, source, sx, sy);
         }
       }
       if (2 * white < (x1 - x0) * (y1 - y0)) {
@@ -81,7 +78,8 @@ const gfx::Font &statsLine(const uint8_t *stats, int16_t maxW, char *out,
 }
 
 void draw(gfx::Framebuffer &fb, const Area &area, const card::Card &c,
-          const uint8_t *avatar, const gfx::Font &nickFont) {
+          const uint8_t *avatar, const gfx::Font &nickFont,
+          int16_t avatarSource) {
   // Las especiales no tienen estadísticas: al pie va su descripción
   // (campo handle).
   char stats[40];
@@ -139,10 +137,11 @@ void draw(gfx::Framebuffer &fb, const Area &area, const card::Card &c,
                static_cast<int16_t>(bottom - area.y)};
   const int16_t nickW = gfx::Framebuffer::textWidth(nick, nickFont);
   const int16_t side =
-      min<int16_t>(min<int16_t>(max(AVATAR_W, AVATAR_H), band.h),
+      min<int16_t>(min<int16_t>(avatarSource, band.h),
                    min<int16_t>(band.w / 2, band.w - 2 - nickW));
   if (avatar != nullptr && side >= AVATAR_MIN) {
-    drawAvatar(fb, band.x, band.y + (band.h - side) / 2, side, avatar);
+    drawAvatar(fb, band.x, band.y + (band.h - side) / 2, side, avatar,
+               avatarSource);
     band.x += side + 2;
     band.w -= side + 2;
   }

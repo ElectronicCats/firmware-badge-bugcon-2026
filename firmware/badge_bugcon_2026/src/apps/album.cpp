@@ -11,6 +11,7 @@
 #include "../core/event_bus.h"
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
+#include "../services/album_avatars.h"
 #include "../services/card.h"
 #include "../services/specials.h"
 #include "../services/villa_tour.h"
@@ -410,10 +411,16 @@ void drawDetail(gfx::Framebuffer &fb, const Area &area) {
   } else {
     snprintf(title, sizeof(title), "#%u", item.number);
   }
+  // El avatar que recibí por IR de esa persona, si lo tengo (12 ms, una vez
+  // por cuadro).
+  uint8_t avatar[album_avatars::BYTES];
+  const bool hasAvatar = c.type == card::ATTENDEE && !item.mine &&
+                         album_avatars::get(c.badgeNo, avatar);
   card_face::draw(fb,
                   theme::drawSoftkeys(fb, theme::drawTitle(fb, area, title),
                                       nullptr, "Atrás"),
-                  c);
+                  c, hasAvatar ? avatar : nullptr, theme::FONT,
+                  cfg::ir::AVATAR_SIDE);
 }
 
 // Izquierda/derecha: la anterior/siguiente estampa que tengo en la sección.
