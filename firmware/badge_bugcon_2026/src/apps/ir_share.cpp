@@ -16,9 +16,11 @@
 #include "../core/event_bus.h"
 #include "../peripherals/buttons.h"
 #include "../services/album.h"
+#include "../services/album_avatars.h"
 #include "../services/card.h"
 #include "../services/ir_link.h"
 #include "../services/villa_tour.h"
+#include "../ui/card_face.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "card.h"
@@ -46,13 +48,16 @@ const app_manager::App *top() {
   return app_manager::at(app_manager::depth() - 1);
 }
 
-// Dos renglones centrados en el área.
+// Dos (o tres) renglones centrados en el área.
 void drawLines(gfx::Framebuffer &fb, const Area &area, const char *first,
-               const char *second) {
+               const char *second, const char *third = nullptr) {
   const int16_t line = theme::FONT.lineHeight;
-  const int16_t y = area.y + (area.h - 2 * line) / 2;
+  const int16_t y = area.y + (area.h - (third != nullptr ? 3 : 2) * line) / 2;
   theme::drawCentered(fb, area, y, first);
   theme::drawCentered(fb, area, y + line, second);
+  if (third != nullptr) {
+    theme::drawCentered(fb, area, y + 2 * line, third);
+  }
 }
 
 // --- Menú Infrarrojo ---------------------------------------------------------
@@ -237,9 +242,27 @@ void drawResult(gfx::Framebuffer &fb, const Area &area) {
               body.y + (theme::ICON_SIZE - font.lineHeight) / 2, title, font,
               Color::Black);
 
+  // Su avatar (de este intercambio o de uno anterior) bajo el título.
+  uint8_t avatar[album_avatars::BYTES];
+  const bool hasAvatar = album_avatars::get(theirs.badgeNo, avatar);
+  int16_t top = body.y + theme::ICON_SIZE + 1;
+  if (hasAvatar) {
+    constexpr int16_t SIDE = cfg::ir::AVATAR_SIDE;
+    card_face::drawAvatar(fb, body.x + (body.w - SIDE) / 2, top, SIDE, avatar,
+                          SIDE);
+    top += SIDE + 2;
+  }
+  // La fase corrió y su avatar no llegó: que se vuelvan a juntar.
+  const ir_link::AvatarStatus phase = ir_link::avatarStatus();
+  const bool incomplete = !hasAvatar && theirs.badgeNo != 0 &&
+                          ir_link::peer().avatarCrc != 0 &&
+                          phase.result != ir_avatar::Result::None;
+
   // Nickname grande en lo que queda; la villa abajo si cabe.
   const char *team = master ? nullptr : card::teamName(theirs.team);
-  int16_t top = body.y + theme::ICON_SIZE + 1;
+  if (incomplete) {
+    team = "Avatar incompleto";
+  }
   int16_t height = body.y + body.h - top;
   if (team != nullptr && height >= 16 + font.lineHeight) {
     height -= font.lineHeight;
@@ -273,6 +296,45 @@ bool onResultEvent(const Event &event) {
 const app_manager::App RESULT = {"irresult",    true,       nullptr, nullptr,
                                  onResultEvent, drawResult, nullptr};
 
+// --- Pasando avatares --------------------------------------------------------
+// Una sola pantalla para toda la fase (un refresco de la e-paper frena el
+// enlace): el tiempo que sale es el que queda al dibujarla; el avance va en
+// los LEDs.
+void drawPassing(gfx::Framebuffer &fb, const Area &area) {
+  const Area body = theme::drawSoftkeys(fb, area, nullptr, "Cancelar");
+  const uint32_t used = ir_link::lastExchangeMs();
+  const uint32_t left = used < cfg::ir::POSTURE_MS
+                            ? (cfg::ir::POSTURE_MS - used + 999) / 1000
+                            : 0;
+  char limit[24];
+  snprintf(limit, sizeof(limit), "Hasta %lu s",
+           static_cast<unsigned long>(left));
+  drawLines(fb, body, "Pasando avatares...", "No separes los badges", limit);
+}
+
+// Un aviso en la cola que ya no tiene fase se cierra solo.
+void onPassingTick() {
+  if (!ir_link::avatarActive()) {
+    app_manager::pop();
+  }
+}
+
+// B (o cerrarlo de cualquier forma con la fase en curso) la cancela. A y B
+// siguen presionados tras el A+B del gafete: sus pulsaciones largas no cuentan.
+void onPassingExit() {
+  if (ir_link::avatarActive()) {
+    ir_link::cancel();
+  }
+}
+
+bool onPassingEvent(const Event &event) {
+  return event.type == EventType::ButtonLongPress;
+}
+
+const app_manager::App PASSING = {"irpass",      true,           nullptr,
+                                  onPassingExit, onPassingEvent, drawPassing,
+                                  onPassingTick};
+
 // --- Eventos del enlace ------------------------------------------------------
 // Con el resultado de la estampa (Ok) ya recibido pero el avatar en camino:
 // la pantalla espera a que termine (un refresco de la e-paper frena el IR).
@@ -301,8 +363,14 @@ void onLinkChanged(const Event &event, void *) {
   app_manager::setIrActive(ir_link::portActive());
   const auto result = static_cast<Result>(event.value);
   if (ir_link::avatarActive()) {
+    // La estampa ya llegó: la pantalla de la fase y, hasta que termine, ni un
+    // refresco más.
+    if (result == Result::Ok && !resultDeferred && !app_manager::paused()) {
+      led_fx::meter(0);
+      app_manager::notify(PASSING);
+    }
     resultDeferred = resultDeferred || result == Result::Ok;
-    return; // Sin refrescos hasta que termine la fase del avatar
+    return;
   }
   app_manager::invalidate();
   if (app_manager::paused()) {
@@ -317,10 +385,19 @@ void onLinkChanged(const Event &event, void *) {
   showResult(result);
 }
 
-// source 0 = la fase terminó; 1 = avanzó (nada que dibujar).
+// source 0 = la fase terminó; 1 = avanzó (solo los LEDs: lo más lento de los
+// dos sentidos, que corren a la par).
 void onAvatarChanged(const Event &event, void *) {
   if (event.source != 0) {
+    if (resultDeferred && !app_manager::paused()) {
+      const uint8_t sent = event.value & 0xFF;
+      const uint8_t received = (event.value >> 8) & 0xFF;
+      led_fx::meter(max(sent, received) * 255 / ir_avatar::CHUNKS);
+    }
     return;
+  }
+  if (top() == &PASSING) {
+    app_manager::pop(); // onPassingExit no cancela: la fase ya terminó
   }
   app_manager::invalidate();
   if (resultDeferred) {
