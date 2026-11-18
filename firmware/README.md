@@ -372,6 +372,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets)).
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · villa o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` y en el badge se edita con la app Mi Estampa; la consola queda para pruebas |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y villa, duración del guardado · una línea por estampa (orden, dorsal, tipo, villa, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin villa; un 901..910 lleva un pedazo de prueba de 20 hex en el handle) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
+| `album av [no]` · `album avadd <no> [g]` · `album avfill [g]` · `album avstress` · `album avcheck` | Avatares recibidos (`album_avatars`): lista con dorsal, CRC, cubeta y lugar, o la imagen de un dorsal en hex y el tiempo de lectura · guarda un avatar de prueba (patrón `g`; el mismo, `ya lo tenía`) · uno por cada asistente que no tenga · guarda sin parar hasta `stop` o un corte · verifica que cada avatar del índice se lee y es el de su dorsal (`RESULT album PASS avatares= verificados= tmp=`). `album` imprime también `AV avatars= buckets= init= save=` |
 | `chal` · `chal clear` · `chal add <x> <y>` | Retos: `CHAL 1=<estado> 2=<estado> 3=<estado> 4=<estado> vestidor=<0\|1> villas=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada` (4 = reto de villas); `vestidor`/`villas` = el vestidor trae los datos de N3 / el bloque del reto de villas; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad: `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr bat [mAh]` | Pilas consumidas (µAh) y nivel del indicador; con mAh las fija (prueba de los iconos) |
@@ -645,6 +646,12 @@ Con `--album` corta durante `album stress` (álbum de 300–475 estampas, cada
 alta reescribe 24–38 KB en 0.5–0.8 s) y tras cada reinicio exige
 `album check` PASS y que sigan todas las estampas del último `saved=` que llegó
 al host: un alta confirmada no se pierde.
+
+Con `--avatars` corta durante `album avstress` (400 estampas, un avatar de
+64×64 por asistente; cada guardado reescribe una cubeta de 12 KB en 0.2–0.4 s)
+y tras cada reinicio exige `album check` con las mismas estampas y
+`album avcheck` PASS (cada avatar del índice se lee y es el de su dorsal, sin
+cubetas mezcladas) con al menos los del último `saved=`.
 
 ### Identidad (`src/services/identity`)
 
@@ -1522,9 +1529,10 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   que se libera al borrarlas (una marca nueva borra lo que hubiera quedado en
   su hueco). La lista cuenta los botones con una sola lectura del directorio
   (`storage::list()`). El control remoto nunca ocupa los últimos
-  `cfg::remote::FS_RESERVE_BYTES` = 256 KB de LittleFS, para que el álbum y la
-  estampa siempre se puedan guardar (un botón de más de ~500 B gasta un bloque
-  de 4 KB: caben ~250). Los 8 botones sin marca de la versión anterior
+  `cfg::remote::FS_RESERVE_BYTES` = 520 KB de LittleFS, para que el álbum, la
+  estampa y los avatares recibidos (`services/album_avatars`) siempre se
+  puedan guardar (un botón de más de ~500 B gasta un bloque de 4 KB: caben
+  ~200). Los 8 botones sin marca de la versión anterior
   (`remote0.bin` … `remote7.bin`) ya no se leen; "Borrar datos" los borra.
 
   Al repetir, `services/ir_protocol` decodifica la primera trama con los
