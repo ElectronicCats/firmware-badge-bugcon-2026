@@ -11,6 +11,7 @@
 #include "../core/event_bus.h"
 #include "../peripherals/buttons.h"
 #include "../services/card.h"
+#include "../services/villa_tour.h"
 #include "../ui/card_face.h"
 #include "../ui/keyboard.h"
 #include "../ui/led_fx.h"
@@ -96,10 +97,12 @@ enum Field : uint8_t {
   FIELD_TEAM,
   FIELD_POSITION,
   FIELD_STATS,
+  FIELD_SHARE,
   FIELD_PHONE
 };
-const char *const FIELDS[] = {"Nickname", "Villa", "Posición", "Estadísticas",
-                              "Desde el teléfono"};
+const char *const FIELDS[] = {"Nickname",         "Villa",
+                              "Posición",         "Estadísticas",
+                              "Compartir avatar", "Desde el teléfono"};
 // Palabras completas en la pantalla de reparto, donde caben; el gafete y la
 // estampa usan las siglas de card::statName() por el espacio.
 const char *const STAT_LABELS[card::STAT_COUNT] = {"Ataque", "Defensa", "Hack",
@@ -111,7 +114,12 @@ size_t field = 0;
 size_t fieldTop = 0;
 bool pickingTeam = false; // Lo que edita PICKER
 
-const char *fieldLabel(size_t i, char *) { return FIELDS[i]; }
+const char *fieldLabel(size_t i, char *right) {
+  if (i == FIELD_SHARE) {
+    strlcpy(right, card::avatarShared() ? "Sí" : "No", theme::LIST_RIGHT);
+  }
+  return FIELDS[i];
+}
 
 static_assert(keyboard::MAX_BYTES == card::NICK_BYTES, "el teclado mide 16 B");
 char nick[card::NICK_BYTES + 1]; // Lo que tenía al abrir el teclado
@@ -157,6 +165,12 @@ bool onEditEvent(const Event &event) {
     break;
   case FIELD_STATS:
     app_manager::push(STATS);
+    break;
+  case FIELD_SHARE:
+    if (!card::setAvatarShared(!card::avatarShared())) {
+      refuse();
+    }
+    app_manager::invalidate();
     break;
   default:
     app_manager::open("wifi"); // apps/wifi_setup
@@ -432,8 +446,13 @@ void invite() {
 
 const uint8_t *avatar() {
   if (avatarStale) {
-    avatarLoaded = (card::get().flags & card::FLAG_AVATAR) != 0 &&
-                   card::avatar(avatarImage);
+    // El maestro de villa lleva el logo de su villa, el mismo que manda por IR.
+    const uint16_t no = card::get().badgeNo;
+    avatarLoaded =
+        villa_tour::isMaster(no)
+            ? theme::villaAvatar(villa_tour::villaOf(no), avatarImage)
+            : (card::get().flags & card::FLAG_AVATAR) != 0 &&
+                  card::avatar(avatarImage);
     avatarStale = false;
   }
   return avatarLoaded ? avatarImage : nullptr;

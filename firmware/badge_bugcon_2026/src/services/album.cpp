@@ -11,6 +11,7 @@
 #include "../config/badge_config.h"
 #include "../core/event_bus.h"
 #include "../utils/log.h"
+#include "album_avatars.h"
 #include "identity.h"
 #include "ir_link.h"
 #include "storage.h"
@@ -252,6 +253,7 @@ bool init() {
   }
   indexDirty = true;
   LOG_I(TAG, "%u estampas", static_cast<unsigned>(entryCount));
+  album_avatars::init();
   return subscribed;
 }
 
@@ -276,7 +278,9 @@ bool save() {
 }
 
 bool clear() {
-  if (storage::exists(FILE_NAME) && !storage::remove(FILE_NAME)) {
+  // Los avatares primero: sin album.bin sus lugares no corresponden a nadie.
+  if (!album_avatars::clear() ||
+      (storage::exists(FILE_NAME) && !storage::remove(FILE_NAME))) {
     return false;
   }
   entryCount = 0;

@@ -212,6 +212,8 @@ Edit setFields(const void *fields) {
   next.team = in.team;
   next.position = in.position;
   memcpy(next.stats, in.stats, sizeof(next.stats));
+  next.flags =
+      (next.flags & ~FLAG_AVATAR_PRIVATE) | (in.flags & FLAG_AVATAR_PRIVATE);
   return commit(next) ? Edit::Ok : Edit::Flash;
 }
 
@@ -245,6 +247,17 @@ bool avatar(uint8_t *image) {
   return storage::load(AVATAR_FILE, version, image, cfg::card::AVATAR_BYTES) ==
              static_cast<int32_t>(cfg::card::AVATAR_BYTES) &&
          version == AVATAR_VERSION;
+}
+
+bool avatarShared() { return !(current.flags & FLAG_AVATAR_PRIVATE); }
+
+bool setAvatarShared(bool shared) {
+  if (shared == avatarShared()) {
+    return true;
+  }
+  Card next = current;
+  next.flags ^= FLAG_AVATAR_PRIVATE;
+  return commit(next);
 }
 
 bool setTeam(uint8_t team) {

@@ -155,6 +155,25 @@ int32_t load(const char *name, uint16_t &version, void *data, size_t capacity) {
   return static_cast<int32_t>(header.length);
 }
 
+bool peek(const char *name, size_t offset, void *data, size_t length) {
+  char path[cfg::storage::MAX_PATH];
+  if (!isMounted || !buildPath(path, name)) {
+    return false;
+  }
+  FILE *file = fopen(path, "rb");
+  if (file == nullptr) {
+    return false;
+  }
+  Header header = {};
+  const bool ok = fread(&header, sizeof(header), 1, file) == 1 &&
+                  header.magic == cfg::storage::FILE_MAGIC &&
+                  offset + length <= header.length &&
+                  fseek(file, offset, SEEK_CUR) == 0 &&
+                  fread(data, length, 1, file) == 1;
+  fclose(file);
+  return ok;
+}
+
 bool exists(const char *name) {
   char path[cfg::storage::MAX_PATH];
   if (!isMounted || !buildPath(path, name)) {

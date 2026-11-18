@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../config/badge_config.h"
 #include "../gfx/framebuffer.h"
 #include "../services/card.h"
 #include "app_manager.h"
@@ -23,20 +24,23 @@ namespace card_face {
 /**
  * Dibuja la estampa `c` en `area`. `avatar` (cfg::card::AVATAR_BYTES en el
  * formato de los slots, 1 = blanco) va a la izquierda del nickname, reducido
- * si no cabe 1:1; nullptr = sin avatar (las del álbum: no viaja por IR). El
- * avatar se achica (o se omite) para que el nickname quepa al menos con
- * `nickFont`: el gafete pide una grande para que el nombre se lea de lejos.
+ * si no cabe 1:1; nullptr = sin avatar. `avatarSource` es su lado (el mío es
+ * de 96; los recibidos por IR, de cfg::ir::AVATAR_SIDE). El avatar se achica (o
+ * se omite) para que el nickname quepa al menos con `nickFont`: el gafete pide
+ * una grande para que el nombre se lea de lejos.
  */
 void draw(gfx::Framebuffer &fb, const app_manager::Area &area,
           const card::Card &c, const uint8_t *avatar = nullptr,
-          const gfx::Font &nickFont = theme::FONT);
+          const gfx::Font &nickFont = theme::FONT,
+          int16_t avatarSource = cfg::card::AVATAR_WIDTH);
 
 /**
  * Avatar en un cuadro de side×side con la esquina en (x, y): 1:1 si cabe; si
  * no, reducido (cada píxel es negro si lo es la mayoría de los que cubre).
  */
 void drawAvatar(gfx::Framebuffer &fb, int16_t x, int16_t y, int16_t side,
-                const uint8_t *avatar);
+                const uint8_t *avatar,
+                int16_t source = cfg::card::AVATAR_WIDTH);
 
 /**
  * Estadísticas en un renglón en `out`: la primera combinación de fuente y

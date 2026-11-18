@@ -246,6 +246,30 @@ constexpr uint32_t BACKOFF_MAX_MS = 200;
 // Respuesta a un HELLO tras 0-ANSWER_JITTER_MS al azar: si hay varios puertos
 // activos cerca, contesta el primero y los demás lo oyen y se callan.
 constexpr uint32_t ANSWER_JITTER_MS = 40;
+
+// Avatar tras la estampa (services/ir_avatar). En false no se anuncia la
+// capacidad y el intercambio es el de siempre.
+constexpr bool AVATAR_EXCHANGE = true;
+// La fase del avatar termina como mucho a POSTURE_MS del HELLO contestado: es
+// lo que dos personas sostienen los badges juntos (promedio medido). Al llegar,
+// la estampa ya está guardada y el avatar queda con lo que haya llegado.
+constexpr uint32_t POSTURE_MS = 30000;
+// No se empieza si quedan menos: no alcanza ni para el saludo y dos trozos.
+constexpr uint32_t AVATAR_MIN_MS = 5000;
+// A se rinde tras tantos intentos seguidos sin avance (sin respuesta, o
+// respuesta sin nada nuevo): con 20 % de tramas perdidas un intento falla 1 de
+// cada 3 (hay que perder la ida o la vuelta), así que 10 seguidos casi nunca
+// son mala suerte sino una postura rota.
+constexpr uint8_t AVATAR_RETRIES = 10;
+// B, que solo contesta, espera esto a la primera trama de A y a la siguiente
+// mientras le falte algo (más que lo que tarda A en agotar sus intentos entre
+// ráfagas cortas); con todo en su sitio solo espera LINGER_MS.
+constexpr uint32_t AVATAR_SILENCE_MS = 8000;
+// Lo que viaja: el avatar de 96×96 reducido a 64×64, 1 bpp, filas completas,
+// MSB primero, 1 = blanco. Trozos de AVATAR_CHUNK B (máscara de 16 bits).
+constexpr uint16_t AVATAR_SIDE = 64;
+constexpr size_t AVATAR_BYTES = AVATAR_SIDE / 8 * AVATAR_SIDE;
+constexpr size_t AVATAR_CHUNK = 89;
 } // namespace ir
 
 // ---------------------------------------------------------------------------
@@ -298,6 +322,9 @@ constexpr uint16_t ATTENDEES = 400;
 // Estampas guardadas como máximo: las 400 de asistentes, las especiales
 // y margen para dorsales de repuesto. 80 B cada una en RAM y en album.bin.
 constexpr size_t CAPACITY = 480;
+// Avatares recibidos (services/album_avatars): lugares por cubeta de LittleFS.
+// 23 de 64×64 llenan 3 bloques de 4 KiB; con 480 estampas son 21 cubetas.
+constexpr size_t AVATAR_SLOTS = 23;
 // QR de la vista rápida web: QR_URL + "<dorsal>/<bitmap>/<tag>".
 // Todo en mayúsculas para que el QR use el modo alfanumérico (5.5 bits por
 // carácter): ~120 caracteres = versión 5 con corrección M. VERIFICAR el
@@ -652,8 +679,10 @@ namespace remote {
 constexpr uint8_t USER_BRANDS = 8;
 // LittleFS que el control remoto nunca ocupa: el álbum, la estampa y los
 // retos siempre deben poder guardarse (cada botón gasta un bloque de 4 KB si
-// pasa de ~500 B). Con 1.4 MB de partición quedan ~250 botones.
-constexpr size_t FS_RESERVE_BYTES = 256 * 1024;
+// pasa de ~500 B). Con 1.4 MB de partición quedan ~200 botones. Son 256 KB
+// para esos registros y 264 KB para los avatares recibidos (21 cubetas de
+// 12 KB y el temporal de un guardado, services/album_avatars).
+constexpr size_t FS_RESERVE_BYTES = 520 * 1024;
 // Una pulsación aprendida: la trama y sus repeticiones (código de repetición
 // de NEC, las 3 tramas de Sony, el par de Sharp), hasta MAX_FRAMES tramas o
 // END_MS sin otra. Cabe una trama de 48 bits con 4 repeticiones (Kaseikyo)
@@ -775,7 +804,7 @@ constexpr size_t SERIAL_TX_BUFFER = 2048; // Cabe el log de arranque completo
 // su comando y alguna línea más.
 constexpr size_t SERIAL_RX_BUFFER = slots::BYTES + 2 * usb::MAX_LINE;
 constexpr size_t EVENT_QUEUE_LENGTH = 32;
-constexpr size_t MAX_SUBSCRIBERS = 32;
+constexpr size_t MAX_SUBSCRIBERS = 40;
 constexpr size_t MAX_SCHEDULED_TASKS = 16;
 constexpr size_t EVENTS_PER_LOOP =
     8; // Eventos despachados por vuelta de loop()

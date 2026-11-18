@@ -37,6 +37,7 @@
  *   AVRD             -> OK <A>\r\n + A bytes   el avatar guardado
  *                                   ERR empty (sin avatar) | flash
  *   ALBM             -> OK <bytes>\r\n + bytes   álbum con tokens
+ *   ALAV             -> OK <bytes>\r\n + bytes   avatares recibidos por IR
  *   PWR              -> OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms>
  *                       USB=<ms> ligero=<n> dormido=<ms> profundo=<n>
  *                       completos=<n> parciales=<n> completo_ms=<ms>
@@ -120,6 +121,14 @@
  *   12  count         u16, entradas que siguen
  *   14  reservado     2 B en ceros
  *   16  mi estampa    64 B firmada; su badge_no es el receptor de los tokens
+ *
+ * ALAV: los avatares que recibió el badge por IR (services/album_avatars), en
+ * little endian: "ALAV", formato u8 = 1, count u16 y count registros de
+ * dorsal u16, crc u16 (ir_avatar::crcOf de la imagen) e imagen de
+ * cfg::ir::AVATAR_BYTES (64x64, 1 bpp, filas completas, MSB primero, 1 =
+ * blanco). Un registro con crc 0 no es un avatar (se dañó al leerlo) y se
+ * ignora. El dorsal está en ALBM como asistente. Se lee de a cubeta (~0.3 s con
+ * 400); mismo corte por cfg::usb::SEND_STALL_MS que ALBM.
  *
  * PWR: contadores desde el encendido o un reset; sobreviven al deep sleep
  * (cuyo tiempo cuenta como SUENO). <e> = ACTIVO | REPOSO | SUENO | USB (con

@@ -12,9 +12,12 @@
 #include "../core/event_bus.h"
 #include "../peripherals/ir_receiver.h"
 #include "../peripherals/ir_transmitter.h"
+#include "../ui/theme.h"
 #include "../utils/log.h"
+#include "album_avatars.h"
 #include "card.h"
 #include "identity.h"
+#include "ir_avatar.h"
 #include "power.h"
 #include "villa_tour.h"
 
@@ -40,7 +43,9 @@ enum class Origin : uint8_t {
   CardEcho,
   CupMine,
   CupEcho,
-  Held
+  Held,
+  AvatarMine, // Fase del avatar (después de la estampa), la mía y la de Eco
+  AvatarEcho
 };
 
 Session mine;
@@ -51,6 +56,20 @@ uint16_t echoNo_ = ECHO_NO;
 // Tiro falso de Eco: x = su dorsal (little endian), y en 0xEC.
 uint8_t echoShare[ir_session::SHARE_BYTES];
 bool echoActive = false;
+
+// Fase del avatar: la mía y la del par virtual. `image` es lo que cada uno
+// ofrece (64×64); Eco manda un patrón con su dorsal y no guarda lo que recibe.
+struct Avatar {
+  ir_avatar::Session session;
+  uint8_t image[ir_avatar::BYTES];
+  uint16_t crc; // 0 = nada que ofrecer
+  AvatarStatus status;
+};
+Avatar avMine;
+Avatar avEcho;
+bool avatarStale = false; // Mi estampa cambió durante la fase
+uint32_t lastUpdate = 0;  // Para medir lo que frena el loop durante la fase
+uint32_t worstLoopMs = 0;
 
 // Copa por IR: mi sesión y, con el lazo, un segundo par virtual.
 cup_link::Session cup_;
@@ -141,13 +160,154 @@ bool transmit(const ir_frame::Frame &frame, Origin from) {
 bool inProgress(State s) {
   return s == State::Searching || s == State::Exchanging;
 }
+bool avatarRunning() {
+  return avMine.session.active() || avEcho.session.active();
+}
 void updateIrHold() {
   // El maestro de villa escucha todo el evento: nunca duerme.
   if (inProgress(mine.state()) || inProgress(cup_.state()) || held.active ||
-      villa_tour::isMaster(identity::badgeNo())) {
+      avatarRunning() || villa_tour::isMaster(identity::badgeNo())) {
     power::holdAwake(power::Hold::Ir);
   } else {
     power::release(power::Hold::Ir);
+  }
+}
+
+// --- Fase del avatar (services/ir_avatar), después de la estampa
+// ---------------- Mi avatar de la estampa (96×96) reducido a lo que viaja, una
+// sola vez y de nuevo solo si cambia (CardChanged); y lo que anuncia mi HELLO:
+// sin avatar la capacidad se anuncia igual (quiero el del otro), con el
+// interruptor apagado no (HELLO de 10 B de siempre).
+// El maestro de villa no usa avatar.bin sino el logo de su villa
+// (theme::villaAvatar): viene ya en el firmware.
+void refreshAvatar() {
+  avMine.crc = 0;
+  uint8_t full[cfg::card::AVATAR_BYTES];
+  if (cfg::ir::AVATAR_EXCHANGE &&
+      (villa_tour::isMaster(identity::badgeNo())
+           ? theme::villaAvatar(villa_tour::villaOf(identity::badgeNo()), full)
+           : card::avatarShared() && card::avatar(full))) {
+    ir_avatar::reduce(full, avMine.image);
+    avMine.crc = ir_avatar::crcOf(avMine.image);
+  }
+  mine.setAvatarOffer(cfg::ir::AVATAR_EXCHANGE ? ir_avatar::CAP_AVATAR : 0,
+                      avMine.crc);
+  avatarStale = false;
+}
+
+// El avatar de Eco: un patrón que depende de su dorsal.
+void refreshEchoAvatar() {
+  for (size_t i = 0; i < ir_avatar::BYTES; ++i) {
+    avEcho.image[i] = static_cast<uint8_t>(echoNo_ + i * 31);
+  }
+  avEcho.crc = ir_avatar::crcOf(avEcho.image);
+  echo.setAvatarOffer(cfg::ir::AVATAR_EXCHANGE ? ir_avatar::CAP_AVATAR : 0,
+                      avEcho.crc);
+}
+
+void onCardChanged(const Event &, void *) {
+  if (avMine.session.active()) {
+    avatarStale = true; // La fase en curso manda `image`: se rehace al terminar
+  } else {
+    refreshAvatar();
+  }
+}
+
+// Con la estampa del otro ya recibida (Ok), arranca la fase si los dos la
+// anunciaron y alguien tiene algo que el otro no. El maestro de villa solo
+// transmite. Mientras dura, la sesión de la estampa no contesta HELLO ajenos.
+bool startAvatar(ir_session::Session &stamp, Avatar &me, bool canReceive,
+                 uint32_t now) {
+  const ir_session::Peer &peer = stamp.peer();
+  const uint16_t have = canReceive ? album_avatars::crc(peer.badgeNo) : 0;
+  const ir_avatar::Plan plan =
+      ir_avatar::negotiate(cfg::ir::AVATAR_EXCHANGE ? ir_avatar::CAP_AVATAR : 0,
+                           me.crc, canReceive, peer.caps, peer.avatarCrc, have);
+  me.status = {};
+  if (!plan.run) {
+    return false;
+  }
+  ir_avatar::Params p = {};
+  p.initiator = stamp.initiator();
+  p.sid = stamp.sid();
+  p.rid = stamp.rid();
+  p.startedAt = stamp.startedAt();
+  p.mine = me.crc != 0 ? me.image : nullptr;
+  p.receive = plan.receive;
+  p.peerCrc = peer.avatarCrc;
+  if (!me.session.start(p, now)) {
+    LOG_I(TAG, "avatar: sin tiempo (postura de %lu ms)",
+          static_cast<unsigned long>(cfg::ir::POSTURE_MS));
+    return false;
+  }
+  stamp.setListening(false, now);
+  me.status.active = true;
+  worstLoopMs = 0;
+  LOG_I(TAG, "avatar: empieza (mando=%d, quiero=%d)", p.mine != nullptr,
+        plan.receive);
+  return true;
+}
+
+// Termina la fase de un lado: el avatar completo y con el CRC anunciado se
+// guarda en el álbum (mi lado; el IR ya está libre, una escritura de flash
+// detiene la caché) y la sesión de la estampa vuelve a escuchar.
+void finishAvatar(Avatar &me, bool isMine, uint32_t now) {
+  AvatarStatus &s = me.status;
+  s.active = false;
+  s.result = me.session.result();
+  s.sent = me.session.chunksSent();
+  s.received = me.session.chunksReceived();
+  s.ms = me.session.durationMs();
+  s.loopMs = worstLoopMs;
+  s.complete = me.session.received();
+  s.saved = album_avatars::Result::NoStamp;
+  const Avatar &other = isMine ? avEcho : avMine; // Lo que ofreció el otro
+  s.intact = s.complete &&
+             memcmp(me.session.image(), other.image, ir_avatar::BYTES) == 0;
+  if (isMine) {
+    if (s.complete) {
+      s.saved = album_avatars::set(mine.peer().badgeNo, me.session.image());
+    }
+    mine.setListening(portActive_, now);
+  } else {
+    echo.setListening(echoActive, now);
+  }
+  LOG_I(TAG, "avatar %s: %s tx=%u/%u rx=%u/%u en %lu ms (loop máx %lu ms)%s",
+        isMine ? "mío" : "Eco", ir_avatar::resultName(s.result), s.sent,
+        ir_avatar::CHUNKS, s.received, ir_avatar::CHUNKS,
+        static_cast<unsigned long>(s.ms), static_cast<unsigned long>(s.loopMs),
+        s.complete
+            ? (s.saved == album_avatars::Result::NoStamp ? " (sin guardar)"
+                                                         : " (guardado)")
+            : "");
+}
+
+// Publica el avance y el final de la fase (nadie dibuja en la e-paper por
+// esto: ir_share espera al final).
+void notifyAvatar(uint32_t now) {
+  struct Side {
+    Avatar &me;
+    bool isMine;
+  };
+  const Side sides[] = {{avMine, true}, {avEcho, false}};
+  for (const Side &side : sides) {
+    ir_avatar::Session &session = side.me.session;
+    if (session.takeFinished()) {
+      finishAvatar(side.me, side.isMine, now);
+      if (side.isMine && avatarStale) {
+        refreshAvatar();
+      }
+      updateIrHold();
+      if (side.isMine) {
+        event_bus::publish(EventType::IrAvatarChanged, 0,
+                           static_cast<int32_t>(side.me.status.result));
+      }
+    } else if (session.takeProgress() && side.isMine) {
+      side.me.status.sent = session.chunksSent();
+      side.me.status.received = session.chunksReceived();
+      event_bus::publish(EventType::IrAvatarChanged, 1,
+                         side.me.status.sent | side.me.status.received << 8);
+    }
   }
 }
 
@@ -155,11 +315,30 @@ void updateIrHold() {
 void notify(bool force) {
   const bool changed = mine.takeChanged();
   const bool finished = mine.takeFinished();
+  const uint32_t now = millis();
+  bool avatarStarted = false;
+  if (finished) {
+    avMine.status = {}; // Una fase por intercambio
+  }
+  if (finished && mine.result() == Result::Ok) {
+    avatarStarted = startAvatar(
+        mine, avMine, !villa_tour::isMaster(identity::badgeNo()), now);
+  }
   if (echoActive) {
     echo.takeChanged();
-    echo.takeFinished();
+    const bool echoFinished = echo.takeFinished();
+    if (echoFinished) {
+      avEcho.status = {};
+    }
+    if (echoFinished && echo.result() == Result::Ok) {
+      avatarStarted |=
+          startAvatar(echo, avEcho, !villa_tour::isMaster(echoNo_), now);
+    }
   }
   if (!changed && !finished && !force) {
+    if (avatarStarted) {
+      updateIrHold();
+    }
     return;
   }
   updateIrHold();
@@ -234,18 +413,55 @@ void onFrame(const Event &, void *) {
   const uint32_t now = millis();
   const bool cupFrame = isCupFrameType(rxFrame.type);
   const Origin from = transmitting_ ? txFrom : heardFrom;
+  bool toMine = false;
+  bool toEcho = false;
   if (!loopback_) {
-    cupFrame ? cup_.onFrame(rxFrame, now) : mine.onFrame(rxFrame, now);
-  } else if (from == Origin::CardMine && echoActive) {
-    echo.onFrame(rxFrame, now); // En el lazo cada quien oye al otro
-  } else if (from == Origin::CardEcho) {
-    mine.onFrame(rxFrame, now);
+    if (cupFrame) {
+      cup_.onFrame(rxFrame, now);
+    } else {
+      toMine = true;
+    }
+  } else if ((from == Origin::CardMine || from == Origin::AvatarMine) &&
+             echoActive) {
+    toEcho = true; // En el lazo cada quien oye al otro
+  } else if (from == Origin::CardEcho || from == Origin::AvatarEcho) {
+    toMine = true;
   } else if (from == Origin::CupMine && cupEchoActive_) {
     cupEcho_.onFrame(rxFrame, now);
   } else if (from == Origin::CupEcho) {
     cup_.onFrame(rxFrame, now);
   }
+  // Quien contestó y terminó la estampa espera al otro para el avatar; si en
+  // vez de eso llega un HELLO (el otro no recibió el ACK y empezó de nuevo), la
+  // fase no se defiende: ni el maestro de una villa ni un puerto activo se
+  // quedan sordos hasta AVATAR_SILENCE_MS.
+  if (rxFrame.type == ir_frame::Type::Hello) {
+    if (toMine && avMine.session.active() && !avMine.session.heard()) {
+      avMine.session.cancel(now);
+    }
+    if (toEcho && avEcho.session.active() && !avEcho.session.heard()) {
+      avEcho.session.cancel(now);
+    }
+    notifyAvatar(now);
+  }
+  if (toMine) {
+    mine.onFrame(rxFrame, now);
+  }
+  if (toEcho) {
+    echo.onFrame(rxFrame, now);
+  }
+  // Un AVDATA puede cerrar la estampa de quien contestó (se perdió el ACK):
+  // notify() arranca la fase y la misma trama se le entrega a ella.
   notify(false);
+  if (rxFrame.type == ir_frame::Type::AvatarData) {
+    if (toMine) {
+      avMine.session.onFrame(rxFrame, now);
+    }
+    if (toEcho) {
+      avEcho.session.onFrame(rxFrame, now);
+    }
+  }
+  notifyAvatar(now);
   notifyCup(false);
 }
 
@@ -285,6 +501,12 @@ void onTxDone(const Event &event, void *) {
   case Origin::CardEcho:
     echo.onTxDone(now);
     break;
+  case Origin::AvatarMine:
+    avMine.session.onTxDone(now);
+    break;
+  case Origin::AvatarEcho:
+    avEcho.session.onTxDone(now);
+    break;
   case Origin::CupMine:
     cup_.onTxDone(now);
     break;
@@ -295,6 +517,7 @@ void onTxDone(const Event &event, void *) {
     break;
   }
   notify(false);
+  notifyAvatar(now);
   notifyCup(false);
 }
 
@@ -331,6 +554,7 @@ void setEchoNo(uint16_t badgeNo) {
   echoShare[0] = badgeNo & 0xFF;
   echoShare[1] = badgeNo >> 8;
   echo.setShare(echoShare);
+  refreshEchoAvatar();
 }
 
 uint16_t echoNo() { return echoNo_; }
@@ -351,12 +575,20 @@ bool init() {
     snprintf(cupEchoNames_[i], sizeof(cupEchoNames_[i]), "Eco %u", i + 1);
   }
   cupEcho_.begin(ECHO_NO, cupEchoSquad_, cupEchoNames_, randomWord);
+  avMine.session.begin(randomWord);
+  avEcho.session.begin(randomWord);
+  refreshAvatar();
   return event_bus::subscribe(EventType::IrFrameReceived, onFrame) &&
-         event_bus::subscribe(EventType::IrTxDone, onTxDone);
+         event_bus::subscribe(EventType::IrTxDone, onTxDone) &&
+         event_bus::subscribe(EventType::CardChanged, onCardChanged);
 }
 
 void update() {
   const uint32_t now = millis();
+  if (avatarRunning()) {
+    worstLoopMs = max(worstLoopMs, static_cast<uint32_t>(now - lastUpdate));
+  }
+  lastUpdate = now;
   if (villa_tour::isMaster(identity::badgeNo())) {
     // Maestro de villa: la recepción no vence ni se apaga.
     if (!portActive_) {
@@ -369,8 +601,10 @@ void update() {
   }
   const bool busy = ir_receiver::busy();
   mine.tick(now, busy);
+  avMine.session.tick(now, busy);
   if (echoActive) {
     echo.tick(now, busy);
+    avEcho.session.tick(now, busy);
   }
   cup_.tick(now, busy);
   if (cupEchoActive_) {
@@ -384,6 +618,13 @@ void update() {
     } else if (echoActive && (frame = echo.outbox(now, busy)) != nullptr &&
                transmit(*frame, Origin::CardEcho)) {
       echo.taken(now);
+    } else if ((frame = avMine.session.outbox(now, busy)) != nullptr &&
+               transmit(*frame, Origin::AvatarMine)) {
+      avMine.session.taken(now);
+    } else if (echoActive &&
+               (frame = avEcho.session.outbox(now, busy)) != nullptr &&
+               transmit(*frame, Origin::AvatarEcho)) {
+      avEcho.session.taken(now);
     } else if ((frame = cup_.outbox(now, busy)) != nullptr &&
                transmit(*frame, Origin::CupMine)) {
       cup_.taken(now);
@@ -394,6 +635,7 @@ void update() {
     }
   }
   notify(false);
+  notifyAvatar(now);
   notifyCup(false);
 }
 
@@ -410,7 +652,9 @@ void setPort(bool active) {
   }
   portActive_ = active;
   portUntil = millis() + cfg::ir::PORT_ACTIVE_MS;
-  mine.setListening(active, millis());
+  // Durante la fase del avatar no se contestan HELLO ajenos (al terminar
+  // vuelve).
+  mine.setListening(active && !avMine.session.active(), millis());
   LOG_I(TAG, "puerto IR %s", active ? "activo" : "inactivo");
   notify(true); // Aunque no cambie el estado, cambia el icono
 }
@@ -424,14 +668,29 @@ bool startExchange() {
     LOG_W(TAG, "sin nickname propio: no se envía la estampa");
     return false;
   }
-  const bool started = mine.search(millis());
+  const bool started = !avMine.session.active() && mine.search(millis());
   notify(false);
   return started;
 }
 
 void cancel() {
-  mine.cancel(millis());
+  const uint32_t now = millis();
+  mine.cancel(now);
+  avMine.session.cancel(now);
   notify(false);
+  notifyAvatar(now);
+}
+
+bool avatarActive() { return avatarRunning(); }
+
+AvatarStatus avatarStatus(bool echoSide) {
+  Avatar &side = echoSide ? avEcho : avMine;
+  AvatarStatus status = side.status;
+  if (side.session.active()) {
+    status.sent = side.session.chunksSent();
+    status.received = side.session.chunksReceived();
+  }
+  return status;
 }
 
 State state() { return mine.state(); }
@@ -509,6 +768,7 @@ void setLoopback(bool on, bool withEcho) {
     echo.setListening(true, millis());
   } else {
     echo.cancel(millis());
+    avEcho.session.cancel(millis());
   }
   if (cupEchoActive_) {
     cupEcho_.setListening(true, millis());
@@ -520,7 +780,9 @@ void setLoopback(bool on, bool withEcho) {
 
 bool loopback() { return loopback_; }
 
-bool echoSearch() { return echoActive && echo.search(millis()); }
+bool echoSearch() {
+  return echoActive && !avEcho.session.active() && echo.search(millis());
+}
 
 const ir_session::Peer &echoPeer() { return echo.peer(); }
 

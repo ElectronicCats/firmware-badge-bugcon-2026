@@ -14,8 +14,9 @@
  * él la clave de desarrollo. Va en MODULES[] después de identity.
  *
  * Avatar: imagen de cfg::card::AVATAR_BYTES en "avatar.bin" (formato de los
- * slots); FLAG_AVATAR dice si hay. No viaja por IR (la estampa mide 64 B):
- * lo sube el configurador web por USB (AVTR).
+ * slots); FLAG_AVATAR dice si hay. Lo sube el configurador web por USB
+ * (AVTR). No va en la estampa (mide 64 B): services/ir_link lo manda aparte,
+ * después de la estampa, salvo con FLAG_AVATAR_PRIVATE.
  *
  * Cada cambio guardado publica EventType::CardChanged para que la UI
  * redibuje: este servicio no conoce la UI.
@@ -36,6 +37,8 @@ constexpr uint8_t TEAM_COUNT = 10;  // Villas de teamName()
 // Campo flags: los pone el badge según lo que tiene la estampa.
 constexpr uint8_t FLAG_AVATAR = 0x01; // Hay avatar (avatar.bin)
 constexpr uint8_t FLAG_HANDLE = 0x02; // El handle no está vacío
+// No mandar mi avatar por IR (por omisión se manda); lo pone setAvatarShared().
+constexpr uint8_t FLAG_AVATAR_PRIVATE = 0x04;
 
 enum Type : uint8_t { ATTENDEE = 0, CHALLENGE = 1, SPECIAL = 2 };
 enum Rarity : uint8_t { COMMON = 0, SILVER = 1, GOLD = 2, RARITY_COUNT };
@@ -96,7 +99,9 @@ Edit setNickname(const char *text);
  * Escribe los campos editables desde los bytes 0..47 de una estampa (comando
  * USB CARD): nickname (no vacío), team, position, stats y handle, con los
  * textos normalizados como setNickname(). version debe ser VERSION; type,
- * badge_no, rarity y flags los pone el badge (se ignoran). Firma y guarda.
+ * badge_no y rarity los pone el badge (se ignoran) y de flags solo cuenta
+ * FLAG_AVATAR_PRIVATE (la casilla "Compartir mi avatar" de las páginas, que
+ * mandan de vuelta los flags que leyeron). Firma y guarda.
  */
 Edit setFields(const void *fields);
 
@@ -111,6 +116,10 @@ const char *editReason(Edit result);
 bool setAvatar(const uint8_t *image);
 /** Lee el avatar en `image`; false si no hay o está dañado. */
 bool avatar(uint8_t *image);
+
+/** Si mi avatar sale por IR (FLAG_AVATAR_PRIVATE apagada); firma y guarda. */
+bool avatarShared();
+bool setAvatarShared(bool shared);
 
 /** Cambian un campo y guardan; false si el valor no es válido o falla. */
 bool setTeam(uint8_t team);         // < teamCount() o NONE

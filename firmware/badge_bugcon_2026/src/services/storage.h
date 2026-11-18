@@ -52,6 +52,14 @@ bool save(const char *name, uint16_t version, const void *data, size_t length);
  */
 int32_t load(const char *name, uint16_t &version, void *data, size_t capacity);
 
+/**
+ * Lee `length` bytes de los datos del registro desde `offset`, sin verificar el
+ * CRC (solo el magic y que alcancen): para armar un índice con las cabeceras
+ * de un registro grande sin leerlo completo. Lo que se use de verdad se
+ * verifica con load().
+ */
+bool peek(const char *name, size_t offset, void *data, size_t length);
+
 bool exists(const char *name);
 bool remove(const char *name);
 

@@ -24,8 +24,10 @@
  * aparece sobre cualquier pantalla "¡Estampa especial!" (o "¡Reto
  * superado!") con su cara y el gol en los LEDs; A o B lo cierran.
  *
- * El avatar no se dibuja: no viaja por IR (la trama CARD lleva solo los 64 B
- * de la estampa). Los datos vienen de services/album y services/card.
+ * El avatar de un asistente (64x64, llegó por IR después de la estampa) se
+ * dibuja en su detalle si existe (services/album_avatars); la trama CARD lleva
+ * solo los 64 B de la estampa. Los datos vienen de services/album y
+ * services/card.
  */
 #pragma once
 

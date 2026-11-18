@@ -178,6 +178,7 @@ fuera de las ISRs, así que los suscriptores pueden usar I²C, SPI y el flash.
 | `IrFrameReceived`    | ir_receiver       | 0              | duraciones capturadas     | ir_link, power |
 | `IrTxDone`           | ir_transmitter    | 0              | ms en el aire             | ir_link |
 | `IrLinkChanged`      | ir_link           | `ir_session::State` | `ir_session::Result` si terminó un intercambio, 0 si no | album, challenge_engine, apps/ir_share |
+| `IrAvatarChanged`    | ir_link (fase del avatar) | 1 mientras dura, 0 al terminar | trozos que mandé \| los que tengo `<< 8`, o `ir_avatar::Result` al terminar | apps/ir_share |
 | `CupLinkChanged`     | ir_link (sesión de la Copa) | `cup_link::State` | `cup_link::Result` si terminó, 0 si no | apps/cup |
 | `DisplayRefreshDone` | epaper            | 0              | ms que tardó el refresco  | bringup, apps/qa |
 | `ImageShowRequested` | usb_protocol      | slot, o `slots::NONE` (CLR) | 0            | apps/frame |
@@ -362,8 +363,8 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets)).
 | `bus [n] [addr]` | Estrés I²C/SPI alternado (10 000 ciclos); con `addr`, verifica por ACK de otro dispositivo I²C |
 | `epd [n]` | BUSY/RST, tablero y duración del refresco completo (300–4000 ms). Con `n`, además n cuadros por `epaper::show()` como la UI (parcial, y completo cada `PARTIALS_PER_FULL`) y al final uno casi en blanco que se queda en pantalla para revisar fantasmas: `RESULT epd PASS parcial=<min>/<prom>/<max> ms … completo_max=<ms> … timeouts=<n>`; PASS si ningún parcial pasa de `EPD_PARTIAL_MAX_MS` (1000) ni hay timeouts. `epd 1022` = prueba de resistencia del panel (~1000 cuadros; el cuadro en blanco cae en el 30.º parcial, el peor caso); `epd 30` = solo ese peor caso |
 | `irrx [s]` · `sniff [s]` · `irtx [n] [B]` | Recepción IR: tramas BugBeam (CRC, pérdidas por `seq`), glitches y otros controles (`CODE <protocolo> A=0x… C=0x…`, como Flipper Zero) · igual con el volcado crudo en µs · n tramas PING de B bytes para `irrx` en otro badge |
-| `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
-| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir press <b> <k>` · `ir release` · `ir export <b>` · `ir import …` · `ir put <b> <k> <ver> <bytes>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos> [A=0x… C=0x…] parsed|raw`, `-` = vacío; `parsed` = guardado como protocolo, dirección y comando) / con `k`, solo ése y los tiempos que envía (`RAW n …`) · envía el botón `k` de la marca `b` como un toque de A en la app (solo la pulsación; `ERR` si el anterior sigue en el aire) · mantiene el botón `k` de `b` como A sostenida en la app (la trama y sus repeticiones) hasta `ir release` (que sin botón sostenido no hace nada; el tope de 30 s también lo suelta) · imprime la marca `b` en formato `.ir` de Flipper Zero (`EXPORT <b> <nombre>` y el archivo; los botones vacíos o dañados no salen; un código reconocido sale `parsed`, "Otro" y Sharp en `raw` a su portadora) · carga un botón desde un `.ir` (`parsed <b> <k> <protocolo> <A> <C>`, o `raw <b> <k> <Hz>`, `data <t> …` por partes de una línea y `end`; `ERR protocol`, `ERR carrier` o `ERR valor` y el botón no cambia; lo usa `tools/ir_import.py`) · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones · escribe el botón `k` de `b` con esa versión y esos bytes de relleno, sin validar (para probar un botón dañado) |
+| `irloop [n] [B]` · `irx [n]` · `ircar [hz]` · `irtv` | Lazo TX→RX (contenido y error de tiempos) · intercambios completos contra el par virtual "Eco" alternando quién busca (meta < 3 s; `tiros=<x de Eco>/<x mío>` = el tiro que recibió cada lado; después de cada uno, la fase del avatar de los dos lados en `IRAV`/`IRAVECO`) · portadora medida con el PCNT en el pin del LED y su ciclo de trabajo (`ciclo=33%`) · cada código de TV de `services/ir_codes` por el lazo, tramo por tramo contra la base (`RESULT irtv PASS ok=11/11 err_marca=… err_espacio=…`). En el DevKit: puente IO18–IO17 e `ir carrier 0` para `irloop`/`irx`/`irtv` |
+| `ir` · `ir port <0\|1>` · `ir send` · `ir cancel` · `ir loop <0\|1>` · `ir echo` · `ir cupecho` · `ir carrier <hz>` · `ir timing [lm ls m s0 s1]` · `ir tv [i]` · `ir remote [b [k]]` · `ir replay <b> <k>` · `ir press <b> <k>` · `ir release` · `ir export <b>` · `ir import …` · `ir put <b> <k> <ver> <bytes>` · `ir brand add <nombre>` · `ir brand rm <b>` | Estado y contadores del enlace, más la línea `IRAV estado=<activa\|libre> tx=<n>/<N> rx=<n>/<N> ms= loop=<peor vuelta del loop> fin=<motivo> completo= intacto= guardado=` de la última fase del avatar (y `IRAVECO` con el lazo) y la línea `IRCOPA estado= ultimo= escucha= lista= lado= rival= semilla= jugada= eco=<estado>/<jugada>` de la Copa por IR · puerto activo 10 min · buscar e intercambiar · cancelar · lazo con "Eco" (y "Eco Copa") para probar la UI con un badge · Eco busca · el Eco de la Copa busca (probar *Copa por IR › Esperar*) · portadora (0 = envolvente) · tiempos de símbolo en µs (sin números, los de `badge_config.h`) · lista los códigos de TV (`TV <i> <marca> <protocolo> <Hz> n=<tiempos> aire=<ms>`) / envía el `i` con su portadora y mide el ciclo de trabajo en su primera marca (`TV ciclo=50%`; 100 % sin portadora) (apuntar a una TV) · marcas del control remoto (`BRAND <b> botones=<aprendidos> propia=<0\|1> <nombre>`) / botones de la marca `b` (`REMOTE <b> <k> <botón> <protocolo> <Hz> n=<tiempos> [A=0x… C=0x…] parsed|raw`, `-` = vacío; `parsed` = guardado como protocolo, dirección y comando) / con `k`, solo ése y los tiempos que envía (`RAW n …`) · envía el botón `k` de la marca `b` como un toque de A en la app (solo la pulsación; `ERR` si el anterior sigue en el aire) · mantiene el botón `k` de `b` como A sostenida en la app (la trama y sus repeticiones) hasta `ir release` (que sin botón sostenido no hace nada; el tope de 30 s también lo suelta) · imprime la marca `b` en formato `.ir` de Flipper Zero (`EXPORT <b> <nombre>` y el archivo; los botones vacíos o dañados no salen; un código reconocido sale `parsed`, "Otro" y Sharp en `raw` a su portadora) · carga un botón desde un `.ir` (`parsed <b> <k> <protocolo> <A> <C>`, o `raw <b> <k> <Hz>`, `data <t> …` por partes de una línea y `end`; `ERR protocol`, `ERR carrier` o `ERR valor` y el botón no cambia; lo usa `tools/ir_import.py`) · agrega una marca propia (`BRAND <b> <nombre>`; admite espacios) / borra la propia `b` con sus botones · escribe el botón `k` de `b` con esa versión y esos bytes de relleno, sin validar (para probar un botón dañado) |
 | `part` | Tabla de particiones grabada contra `partitions.csv`, uso de NVS y de LittleFS |
 | `fs` · `fs test [n]` | Archivos de LittleFS · n ciclos (100) de guardar/leer/verificar 2 KB + ida y vuelta de un blob en NVS |
 | `fs stress` · `fs check` · `fs clean` · `fs rm <archivo>` | Guarda sin parar hasta `stop` o un corte · verifica lo que quedó tras el corte · borra el archivo de prueba · borra un archivo de LittleFS (`fs rm tvgone.bin` vuelve a mostrar el aviso de TV-Gone) |
@@ -372,6 +373,7 @@ ver [Secretos](#secretos-de-n2-srcservicessecrets)).
 | `card` · `card nick <texto>` · `card team\|pos <n>` · `card no <n>` · `card avatar` · `card reset` | Estampa del gafete (con stats, handle, flags y su firma) y catálogo · nickname (admite espacios y UTF-8, hasta 16 B) · villa o posición (-1 = ninguna) · dorsal de desarrollo (0 = sin dorsal; `ERR` si el badge está provisionado) · el avatar que subió `AVTR`, en hex · borrar `card.bin` y `avatar.bin`. El configurador usa `NICK`/`CARD`/`AVTR` y en el badge se edita con la app Mi Estampa; la consola queda para pruebas |
 | `album` · `album list` · `album add <no> [team] [rar]` · `album special <id> [rar]` · `album award [i]` · `album forge <no>` · `album fill <n> [s]` · `album clear` · `album qr` | Contador x/N, estampas por tipo, rareza y villa, duración del guardado · una línea por estampa (orden, dorsal, tipo, villa, rareza, token y el nonce que lo cubre) · estampa de asistente de prueba, firmada con la clave de desarrollo de ese dorsal y la MAC de este badge, con su token hacia mí (nonce al azar; `team` -1 = sin villa; un 901..910 lleva un pedazo de prueba de 20 hex en el handle) · estampa especial de prueba, firmada con mi clave · catálogo de especiales con las que tengo; con `i`, gana la i-ésima (`specials::award`) · estampa con firma inválida (rareza cambiada tras firmar; el badge la guarda y `verify_album.py` la rechaza) · dorsales 1..n y especiales 1..s de prueba con un solo guardado (nonce fijo por dorsal). `special`, `award` y `fill` con especiales dan `ERR badge provisionado` en un badge provisionado: ahí las especiales solo se ganan · borrar `album.bin` · `OK <texto del QR del álbum> v<versión> ecc=<L\|M\|Q\|H> x/400` |
 | `album stress` · `album check` | Agrega las estampas de `fill` una a una (cada una reescribe `album.bin`) e imprime `saved=<n>` tras cada guardado, hasta `stop`, el álbum lleno o un corte · tras el corte, verifica que `album.bin` cargó y que cada entrada es la de `fill`/`stress`, en orden y sin repetidas (`RESULT album PASS count= cap= …`) |
+| `album av [no]` · `album avadd <no> [g]` · `album avfill [g]` · `album avstress` · `album avcheck` | Avatares recibidos (`album_avatars`): lista con dorsal, CRC, cubeta y lugar, o la imagen de un dorsal en hex y el tiempo de lectura · guarda un avatar de prueba (patrón `g`; el mismo, `ya lo tenía`) · uno por cada asistente que no tenga · guarda sin parar hasta `stop` o un corte · verifica que cada avatar del índice se lee y es el de su dorsal (`RESULT album PASS avatares= verificados= tmp=`). `album` imprime también `AV avatars= buckets= init= save=` |
 | `chal` · `chal clear` · `chal add <x> <y>` | Retos: `CHAL 1=<estado> 2=<estado> 3=<estado> 4=<estado> vestidor=<0\|1> villas=<0\|1> tiros=<n>` con `bloqueada`, `abierta` o `superada` (4 = reto de villas); `vestidor`/`villas` = el vestidor trae los datos de N3 / el bloque del reto de villas; `tiros` cuenta el mío y los recibidos. La flag se prueba con `FLAG <texto>` (protocolo) · borra los tiros recibidos (`chal.bin`) · guarda un tiro (`y` en 32 hex) como si llegara por IR: `TIRO nuevo\|repetido\|falso\|lleno\|flash` |
 | `id` · `id test` · `id token <no> <nonce>` · `id prov <no> <K_dev hex>` · `id clear` | Identidad: `ID prov=<0\|1> no=<dorsal> key=<id de la clave> mac=<MAC> card=<estampa firmada en hex>` · autoprueba (RFC 4231, firma y token; `token=<µs>`) · mi token hacia un dorsal con su nonce (u32, decimal o 0x) · provisión de desarrollo (64 hex a NVS) · borrar la identidad de NVS. Se verifican en la PC con `tools/identity.py` |
 | `pwr bat [mAh]` | Pilas consumidas (µAh) y nivel del indicador; con mAh las fija (prueba de los iconos) |
@@ -413,6 +415,7 @@ hasta tener la respuesta.
 | `AVTR` + 1152 B | `OK` | Avatar de 96×96 en el formato de las imágenes |
 | `AVRD` | `OK <A>` + A bytes · `ERR empty` | Devuelve el avatar que guardó `AVTR` (`empty` si no hay); el configurador lo dibuja en la plantilla del gafete |
 | `ALBM` | `OK <bytes>` + bytes | Mi estampa y el álbum con tokens, para exportar y verificar |
+| `ALAV` | `OK <bytes>` + bytes · `ERR badcmd` (firmware sin avatares) | Los avatares recibidos por IR (`"ALAV"`, formato 1, `count` u16 y `count` × dorsal u16, crc u16, imagen de 512 B de 64×64). El configurador y `badge_usb.py album -o x.json` lo piden tras `ALBM` y guardan el `.json` v2; con `badcmd` guardan el v1 |
 | `PWR` | `OK estado=<e> ACTIVO=<ms> REPOSO=<ms> SUENO=<ms> USB=<ms> ligero=<n> dormido=<ms> profundo=<n> completos=<n> parciales=<n> completo_ms=<ms> completo_max_ms=<ms> parcial_ms=<ms> parcial_max_ms=<ms> epd_timeouts=<n> ir=<n> apps=<app>:<ms>,…` | Energía: tiempo en cada estado, sueños, refrescos de la e-paper con la duración del último y la más larga de cada tipo (salud del panel: ~1.5 s completo y ~0.64 s parcial en el DevKit), transmisiones IR y ms con cada app arriba, desde el encendido (sobreviven al deep sleep, que cuenta como SUENO) |
 | `QA` | `OK`, luego `RESULT qa_<bloque> PASS\|FAIL <detalle>` por bloque y `RESULT qa PASS\|FAIL btn=… led=… acc=… epd=… ir=…` | Abre (o reinicia) la QA de producción; también con A+B presionados al encender. Ver [App qa](#app-qa-de-producción) |
 | `QA GOLD` | `OK` | Abre el badge dorado: devuelve los PING de la QA de otros badges |
@@ -449,10 +452,12 @@ estampa no cambia.
   `STAT_BUDGET` = 200, los mismos que aplica la app Mi Estampa; el reparto
   final está por definir) y `handle` (puede ir
   vacío); `version` debe ser 1, y `type`, `badge_no`, `rarity` y `flags` los
-  pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle). Cada cambio se
+  pone el badge (`flags`: 0x01 hay avatar, 0x02 hay handle; de lo que llega solo se
+  toma 0x04 = el avatar no sale por IR, la casilla "Compartir mi avatar"). Cada cambio se
   firma (`identity::signCard`), se guarda en `card.bin` y publica
-  `CardChanged`, que redibuja el gafete. El avatar va en `avatar.bin` (no
-  viaja por IR: la estampa mide 64 B).
+  `CardChanged`, que redibuja el gafete. El avatar va en `avatar.bin`; la
+  estampa mide 64 B y el avatar (64×64) sale aparte, después de la estampa
+  (ver Enlace infrarrojo BugBeam).
 - **`ALBM`:** cabecera de 80 B (`"ALBM"`, formato 1, `provisioned`, MAC base,
   `count` u16, 2 B reservados, mi estampa firmada) y `count` entradas de 80 B
   tal como están en `album.bin` (estampa, token, orden, nonce; ver
@@ -530,8 +535,8 @@ está pendiente. No verifica firmas ni tokens: eso lo hace
 álbum web y el `LEEME.txt` tienen una sección "Privacidad" (`id="privacy"` en
 las páginas): no hay servidor ni almacenamiento central; la estampa (nickname,
 villa, posición, stats y dorsal) viaja por IR y se queda en el álbum del
-otro badge; el handle solo va si se marca la casilla; el avatar y el gafete no
-salen del badge; el `.json` (y los `.vcf`) traen nicknames y handles de otros;
+otro badge; el handle solo va si se marca la casilla; el avatar sale por IR (64×64)
+salvo que se desmarque "Compartir mi avatar" y el gafete no sale del badge; el `.json` (y los `.vcf`) traen nicknames y handles de otros;
 y se borra con Ajustes > "Borrar datos". `tools/test_configurator.py` revisa
 que el aviso siga en las cuatro.
 
@@ -645,6 +650,12 @@ Con `--album` corta durante `album stress` (álbum de 300–475 estampas, cada
 alta reescribe 24–38 KB en 0.5–0.8 s) y tras cada reinicio exige
 `album check` PASS y que sigan todas las estampas del último `saved=` que llegó
 al host: un alta confirmada no se pierde.
+
+Con `--avatars` corta durante `album avstress` (400 estampas, un avatar de
+64×64 por asistente; cada guardado reescribe una cubeta de 12 KB en 0.2–0.4 s)
+y tras cada reinicio exige `album check` con las mismas estampas y
+`album avcheck` PASS (cada avatar del índice se lee y es el de su dorsal, sin
+cubetas mezcladas) con al menos los del último `saved=`.
 
 ### Identidad (`src/services/identity`)
 
@@ -1175,7 +1186,7 @@ Todas las funciones son opcionales.
     formato más grande en el que caben con dos cifras. Izquierda/derecha: la
     anterior/siguiente que tengo; B = "Atrás".
   - Huecos de 48×26 o más (número y nickname) si caben 2×2; si no, de 30×16
-    (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar no se dibuja porque no viaja por IR. La estampa se
+    (solo el número): 5×4 a 250×122, 2×9 a 122×250 (probado en la PC). El avatar de un asistente (el que llegó por IR) solo se dibuja en el detalle. La estampa se
     dibuja con `ui/card_face`, igual que en Mi Estampa.
   - El QR del álbum no tiene pantalla: su URL necesita un hosting que no
     hay. `album::qrText()` se queda para `album qr` y
@@ -1426,11 +1437,37 @@ Capas, de abajo arriba:
   mientras llega una trama. Cada CARD lleva el token de intercambio
   (`services/identity`); la firma y el token del otro no se pueden verificar
   en el badge y se guardan para `verify_album.py`.
+- **`services/ir_avatar`** — fase del avatar tras la estampa (spec en su
+  cabecera; lógica pura, probada en la PC con `tools/test_ir_avatar.py`). Los
+  dos anuncian la capacidad y el CRC de su avatar de 64×64 en el HELLO;
+  si alguien tiene uno que el otro no, sigue una fase de tramas `AVDATA`
+  (trozos con polaridad y máscara de confirmación) hasta `cfg::ir::POSTURE_MS`
+  del HELLO contestado. Un maestro de villa solo transmite, y lo que manda
+  no es `avatar.bin` sino el logo de 96 px de su villa (`theme::villaAvatar`)
+  centrado sobre blanco, el mismo que se ve en su gafete (pantalla principal y
+  Mi Estampa): viene en el firmware, no hay que subirlo (≈ 7–8 s la
+  primera vez, medido entre dos PCB con 901 y 902).
+  `cfg::ir::AVATAR_EXCHANGE = false` apaga la capacidad y el HELLO es el de
+  siempre. Valores de la imagen: `AVATAR_EXCHANGE = true`, 64×64 (512 B, 6
+  tramas de `AVATAR_CHUNK` = 89 B por sentido, con la polaridad que menos
+  tiempo ocupa en el aire) y `POSTURE_MS` = 30 000 ms, que es el tope duro: al
+  llegar, el avatar queda con lo que haya llegado (la estampa ya está
+  guardada). Medido entre dos PCB fijas en la postura "puntas de arriba
+  juntas" (50 intercambios completos): estampa 50/50 y avatar completo en los
+  dos sentidos 50/50, fase de 11.1 s a 12.6 s (p95 11.6 s); con un solo
+  sentido ≈ 8.5 s; con "ya tengo el tuyo" ≈ 0.4 s después de la estampa. Los
+  avatares recibidos se guardan en cubetas `av<k>.bin` de 23 lugares
+  (`services/album_avatars`), una por cada 23 estampas del álbum.
 - **`services/ir_link`** — único dueño del IR: apaga el RX al transmitir (sin
   eco propio), no transmite con el canal ocupado (flancos en los últimos 10 ms
   o una trama capturada sin leer) ni antes de `cfg::ir::TX_GAP_MS` (20 ms)
   tras su última trama, para que el otro la cierre aparte, y publica
-  `IrLinkChanged`. Modo
+  `IrLinkChanged`. Tras una estampa recibida arranca la fase del avatar (la
+  misma trama que cerró la estampa se le entrega a ella), el avatar completo
+  se guarda en `album_avatars` al terminar y se publica `IrAvatarChanged`;
+  mientras dura, el badge no duerme, no contesta HELLO ajenos (salvo quien
+  contestó y aún no oyó nada del otro) y `apps/ir_share` no refresca la
+  e-paper: muestra el resultado al final. Modo
   lazo con un par virtual "Eco" para probar con un solo badge.
   `sendCode()` manda un código de TV con su portadora, al 50 % de ciclo de
   trabajo (`cfg::ir::TV_CARRIER_DUTY`: la fundamental que filtra la TV es
@@ -1522,9 +1559,10 @@ está en [docs/CONTROL_REMOTO_Y_TV_GONE.md](docs/CONTROL_REMOTO_Y_TV_GONE.md).
   que se libera al borrarlas (una marca nueva borra lo que hubiera quedado en
   su hueco). La lista cuenta los botones con una sola lectura del directorio
   (`storage::list()`). El control remoto nunca ocupa los últimos
-  `cfg::remote::FS_RESERVE_BYTES` = 256 KB de LittleFS, para que el álbum y la
-  estampa siempre se puedan guardar (un botón de más de ~500 B gasta un bloque
-  de 4 KB: caben ~250). Los 8 botones sin marca de la versión anterior
+  `cfg::remote::FS_RESERVE_BYTES` = 520 KB de LittleFS, para que el álbum, la
+  estampa y los avatares recibidos (`services/album_avatars`) siempre se
+  puedan guardar (un botón de más de ~500 B gasta un bloque de 4 KB: caben
+  ~200). Los 8 botones sin marca de la versión anterior
   (`remote0.bin` … `remote7.bin`) ya no se leen; "Borrar datos" los borra.
 
   Al repetir, `services/ir_protocol` decodifica la primera trama con los
