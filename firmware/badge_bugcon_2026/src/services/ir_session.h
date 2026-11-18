@@ -26,6 +26,7 @@
  *
  * Payload (little endian, como la estampa):
  *   HELLO  sid u16, rid u16 (0 = petición), badge_no u16, nonce u32 (10 B)
+ *          + caps u8, crc del avatar que ofrezco u16, si hay oferta  (13 B)
  *   CARD   sid u16, rid u16, estampa (64 B), token (8 B)             (76 B)
  *          + tiro de N3 (SHARE_BYTES), si el badge tiene uno          (94 B)
  *   ACK    sid u16, rid u16                                          (4 B)
@@ -41,6 +42,12 @@
  *
  * Tiro: el share Shamir del reto N3 (services/challenge_engine) viaja
  * al final de la CARD; una CARD de 76 B (sin tiro) sigue siendo válida.
+ *
+ * Avatar: las capacidades (ir_avatar::CAP_AVATAR) y el CRC del
+ * avatar que ofrezco (0 = ninguno) van al final del HELLO; un badge sin
+ * oferta manda el HELLO de 10 B de siempre y uno viejo ignora los 3 B
+ * extra. La fase del avatar es de services/ir_avatar y empieza después del
+ * ACK: aquí solo se guarda lo que el otro anunció (Peer::caps, avatarCrc).
  *
  * Lógica pura: no transmite ni lee el reloj. services/ir_link le entrega las
  * tramas y el tiempo, y transmite lo que deja en outbox(). Se prueba en la PC.
@@ -88,6 +95,8 @@ struct Peer {
   bool confirmed;
   bool hasShare; // Su CARD traía tiro
   uint8_t share[SHARE_BYTES];
+  uint8_t caps;       // Capacidades de su HELLO (0 si no trae)
+  uint16_t avatarCrc; // CRC del avatar que ofrece (0 = ninguno)
 };
 
 class Session {
@@ -100,6 +109,11 @@ public:
   void begin(const card::Card *mine, Random random, Token token = nullptr);
   /** Tiro que va en mi CARD (SHARE_BYTES, debe vivir); nullptr = sin tiro. */
   void setShare(const uint8_t *share) { share_ = share; }
+  /** Lo que anuncia mi HELLO: caps = 0 manda el HELLO de 10 B de siempre. */
+  void setAvatarOffer(uint8_t caps, uint16_t crc) {
+    caps_ = caps;
+    avatarCrc_ = crc;
+  }
 
   /** Puerto activo: en reposo contesta a quien busque. */
   void setListening(bool on, uint32_t now);
@@ -131,6 +145,11 @@ public:
   const Peer &peer() const { return peer_; }
   /** Duración del último intercambio (del HELLO contestado al final). */
   uint32_t lastDurationMs() const { return duration_; }
+  /** Ids del último intercambio y su inicio (HELLO contestado), para la
+   * fase del avatar. */
+  uint16_t sid() const { return sid_; }
+  uint16_t rid() const { return rid_; }
+  uint32_t startedAt() const { return startedAt_; }
 
   /** true una vez tras cada cambio de estado. */
   bool takeChanged();
@@ -147,7 +166,7 @@ private:
   void queueHello(uint32_t readyAt, bool reply);
   void queueCard(uint32_t now);
   void queueShort(ir_frame::Type type, uint8_t reason, uint32_t now);
-  void onHello(const uint8_t *p, uint32_t now);
+  void onHello(const uint8_t *p, size_t length, uint32_t now);
   void onCard(const uint8_t *p, size_t length, uint32_t now);
   void onWaitExpired(uint32_t now);
   bool matches(const uint8_t *p) const;
@@ -156,6 +175,8 @@ private:
   Random random_ = nullptr;
   Token token_ = nullptr;
   const uint8_t *share_ = nullptr;
+  uint8_t caps_ = 0;
+  uint16_t avatarCrc_ = 0;
   State state_ = State::Idle;
   Result result_ = Result::None;
   bool listening_ = false;

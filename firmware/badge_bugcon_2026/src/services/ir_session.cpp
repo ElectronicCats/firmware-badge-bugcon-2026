@@ -14,6 +14,7 @@ using ir_frame::Type;
 
 constexpr size_t IDS_BYTES = 4; // sid, rid
 constexpr size_t HELLO_BYTES = IDS_BYTES + 2 + 4;
+constexpr size_t HELLO_AVATAR_BYTES = HELLO_BYTES + 1 + 2;
 constexpr size_t CARD_BYTES = IDS_BYTES + sizeof(card::Card) + TOKEN_BYTES;
 static_assert(CARD_BYTES + SHARE_BYTES <= ir_frame::MAX_PAYLOAD,
               "la estampa con el tiro no cabe");
@@ -103,7 +104,7 @@ void Session::onFrame(const Frame &frame, uint32_t now) {
   switch (frame.type) {
   case Type::Hello:
     if (frame.length >= HELLO_BYTES) {
-      onHello(frame.payload, now);
+      onHello(frame.payload, frame.length, now);
     }
     break;
   case Type::Card:
@@ -112,6 +113,17 @@ void Session::onFrame(const Frame &frame, uint32_t now) {
     }
     break;
   case Type::Ack:
+    if (frame.length >= IDS_BYTES && matches(frame.payload) && !initiator_ &&
+        haveCard_) {
+      peer_.confirmed = true;
+      finish(Result::Ok, now);
+    }
+    break;
+  case Type::AvatarData:
+    // El avatar solo empieza después de mi ACK: si llega, el ACK se perdió
+    // pero A ya tiene mi estampa. Sin esto, la espera de B se alarga con
+    // cada trama de A (el canal está ocupado) y no termina hasta que A calla.
+    // ir_link la vuelve a entregar a la fase del avatar al arrancarla.
     if (frame.length >= IDS_BYTES && matches(frame.payload) && !initiator_ &&
         haveCard_) {
       peer_.confirmed = true;
@@ -255,6 +267,11 @@ void Session::queueHello(uint32_t readyAt, bool reply) {
   put16(out_.payload + 2, reply ? rid_ : 0);
   put16(out_.payload + 4, mine_->badgeNo);
   put32(out_.payload + 6, nonce_);
+  if (caps_ != 0) {
+    out_.length = HELLO_AVATAR_BYTES;
+    out_.payload[HELLO_BYTES] = caps_;
+    put16(out_.payload + HELLO_BYTES + 1, avatarCrc_);
+  }
   send(readyAt, reply);
 }
 
@@ -293,11 +310,14 @@ bool Session::matches(const uint8_t *p) const {
          get16(p + 2) == rid_;
 }
 
-void Session::onHello(const uint8_t *p, uint32_t now) {
+void Session::onHello(const uint8_t *p, size_t length, uint32_t now) {
   const uint16_t sid = get16(p);
   const uint16_t rid = get16(p + 2);
   const uint16_t badgeNo = get16(p + 4);
   const uint32_t nonce = get32(p + 6);
+  const bool offer = length >= HELLO_AVATAR_BYTES;
+  const uint8_t caps = offer ? p[HELLO_BYTES] : 0;
+  const uint16_t avatarCrc = offer ? get16(p + HELLO_BYTES + 1) : 0;
 
   if (rid != 0) {
     // Respuesta: solo si es a mi búsqueda (la primera que llega).
@@ -305,6 +325,8 @@ void Session::onHello(const uint8_t *p, uint32_t now) {
       rid_ = rid;
       peer_.badgeNo = badgeNo;
       peer_.nonce = nonce;
+      peer_.caps = caps;
+      peer_.avatarCrc = avatarCrc;
       retries_ = 0;
       startedAt_ = helloAt_;
       sessionUntil_ = now + cfg::ir::SESSION_MS;
@@ -336,6 +358,8 @@ void Session::onHello(const uint8_t *p, uint32_t now) {
   peer_ = {};
   peer_.badgeNo = badgeNo;
   peer_.nonce = nonce;
+  peer_.caps = caps;
+  peer_.avatarCrc = avatarCrc;
   result_ = Result::None;
   finishAfterTx_ = Result::None;
   startedAt_ = now;
