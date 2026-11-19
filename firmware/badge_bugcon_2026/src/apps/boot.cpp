@@ -57,7 +57,7 @@ void draw(gfx::Framebuffer &fb, const app_manager::Area &area) {
                   scale, gfx::Color::Black);
   y += iconSize + GAP;
   theme::drawCentered(fb, area, y, "Copa BugCon 2026");
-  theme::drawCentered(fb, area, y + theme::FONT.lineHeight, "CDMX · 20-21 nov");
+  theme::drawCentered(fb, area, y + theme::FONT.lineHeight, "CDMX · 24-27 nov");
 }
 
 } // namespace
