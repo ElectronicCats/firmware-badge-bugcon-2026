@@ -20,7 +20,7 @@ EXCLUDE=(
   tools/test_agenda.py tools/test_battery.py tools/test_captive_dns.py
   tools/test_cup_link.py tools/test_game_engine.py tools/test_home_slots.py
   tools/test_img2bitmap.py tools/test_ir_codes.py tools/test_ir_import.py
-  tools/test_ir_remote.py tools/test_provision.py tools/test_theme_list.py
+  tools/test_ir_avatar.py tools/test_ir_remote.py tools/test_provision.py tools/test_theme_list.py
   tools/test_token_store.py tools/test_villa_logos.py tools/test_villa_tour.py
 )
 PATHS=(); for p in "${EXCLUDE[@]}"; do PATHS+=(--path "$p"); done

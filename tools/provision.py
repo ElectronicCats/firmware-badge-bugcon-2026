@@ -77,7 +77,7 @@ CSV_FIELDS = ["no", "mac", "fecha", "puerto", "resultado", "segundos",
               "detalle"]
 PARTITION_TABLE = 0x8000  # Tabla de particiones dentro del merged.bin
 SECTOR = 0x1000
-BOOT_TIMEOUT_S = 30
+RESET_AFTER_S = 10  # Sin INFO para entonces, connect() pide presionar RST
 QA_TIMEOUT_S = 300  # Cada paso de la QA tiene su tiempo límite en el badge
 ID_RE = re.compile(r"^ID prov=(\d) no=(\d+) key=([0-9A-F]{8}) "
                    r"mac=([0-9A-F:]{17}) ")
@@ -85,6 +85,26 @@ ID_RE = re.compile(r"^ID prov=(\d) no=(\d+) key=([0-9A-F]{8}) "
 
 class Failure(Exception):
     pass
+
+
+# --- Colores ANSI (solo en terminal; NO_COLOR=1 los apaga) ------------------
+COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+GREEN, RED, YELLOW, CYAN, BOLD = "1;32", "1;31", "1;33", "36", "1"
+
+
+def paint(text, code):
+    return f"\033[{code}m{text}\033[0m" if COLOR else text
+
+
+def show_qa(line):
+    """Instrucciones de la QA en amarillo; cada RESULT en verde o rojo."""
+    words = line.split()
+    if line.startswith("QA "):
+        code = YELLOW
+    else:
+        code = {"PASS": GREEN, "FAIL": RED}.get(words[2] if len(words) > 2
+                                                else "", BOLD)
+    print(paint(line, code))
 
 
 # --- Imagen -----------------------------------------------------------------
@@ -196,25 +216,29 @@ def flash(args, image_path, littlefs, vest=None):
 
 # --- Badge ------------------------------------------------------------------
 def connect(port):
-    """Espera a que el badge recién reiniciado conteste INFO."""
-    deadline = time.time() + BOOT_TIMEOUT_S
+    """Espera a que el badge recién grabado conteste INFO. Si a los
+    RESET_AFTER_S no contesta, pide presionar RST y sigue esperando sin
+    tiempo límite (Ctrl+C cancela)."""
+    ask_at = time.time() + RESET_AFTER_S
     while True:
+        if ask_at and time.time() > ask_at:
+            ask_at = None
+            print(paint(">>> El badge no arrancó solo: presiona RST "
+                        "(Ctrl+C cancela) <<<", YELLOW))
         try:
             badge = badge_usb.Badge(port)
         except (serial.SerialException, OSError):
-            if time.time() > deadline:
-                raise Failure(f"{port} no apareció tras el reinicio")
             time.sleep(0.5)
             continue
         try:  # Un puerto abierto antes de re-enumerar no contesta: reintenta
-            badge.port.write(b"INFO\n")
+            # CR LF cierra la línea a medias o el ESC [ … que haya quedado
+            # en la consola (el firmware descarta la línea vacía).
+            badge.port.write(b"\r\nINFO\n")
             if badge.read_reply(2).startswith("OK BB26"):
                 return badge
         except (badge_usb.ProtocolError, serial.SerialException, OSError):
             pass
         badge.close()
-        if time.time() > deadline:
-            raise Failure("el badge no contesta INFO")
 
 
 def ask(badge, line, prefix, timeout=5):
@@ -260,7 +284,7 @@ def set_villa(badge, villa, handle):
     badge.expect_ok("CARD", payload)
 
 
-def run_qa(badge, show=print):
+def run_qa(badge, show=show_qa):
     """Corre la QA y regresa su línea final; show() recibe cada línea de
     instrucciones (QA …) y de resultados (RESULT …)."""
     # Sin expect_ok: `QA` imprime las primeras instrucciones antes de su OK.
@@ -333,16 +357,17 @@ def main():
                                        segundos="", detalle=""),
                         lambda rows: assign(rows, row["mac"], args.no))
         no = int(row["no"])
-        print(f"MAC {row['mac']} -> dorsal {no}")
+        print(f"MAC {row['mac']} -> {paint(f'dorsal {no}', BOLD)}")
         vest = vestidor(args.vestidor, no, image) if args.vestidor else None
         if not args.no_flash:
             with tempfile.NamedTemporaryFile(suffix=".bin") as tmp:
                 tmp.write(trim(image))
                 tmp.flush()
-                print(f"Grabando {os.path.basename(args.bin)}…")
+                print(paint(f"Grabando {os.path.basename(args.bin)}…",
+                            CYAN))
                 flash(args, tmp.name, littlefs, vest)
         elif vest:
-            print(f"Grabando {os.path.basename(vest[1])}…")
+            print(paint(f"Grabando {os.path.basename(vest[1])}…", CYAN))
             esptool(args, "write_flash", hex(vest[0]), vest[1])
         badge = connect(args.port)
         key = identity.derive_key(args.master, bytes.fromhex(
@@ -359,14 +384,16 @@ def main():
         if passed:
             reset(badge)
         record("PASS" if passed else "FAIL", result)
-        print(f"{'PASS' if passed else 'FAIL'} dorsal {no} "
-              f"en {time.time() - start:.0f} s")
+        print(paint(f"{'PASS' if passed else 'FAIL'} dorsal {no} "
+                    f"en {time.time() - start:.0f} s",
+                    GREEN if passed else RED))
         return 0 if passed else 1
     except (Failure, badge_usb.ProtocolError, serial.SerialException,
-            OSError) as e:
+            OSError, KeyboardInterrupt) as e:
+        e = e if str(e) else "cancelado con Ctrl+C"
         if row["mac"]:
             record("ERROR", str(e))
-        print(f"ERROR: {e}", file=sys.stderr)
+        print(paint(f"ERROR: {e}", RED), file=sys.stderr)
         return 1
     finally:
         if badge:

@@ -138,6 +138,36 @@ class Log(unittest.TestCase):
             self.assertEqual(macs[2][0].hex(":").upper(), B)
 
 
+class Connect(unittest.TestCase):
+    def test_asks_for_rst_and_waits_without_timeout(self):
+        from unittest import mock
+        state = {"tries": 0, "sent": b""}
+
+        class Port:
+            def write(self, data):
+                state["sent"] += data
+
+        class Badge:  # Lo que connect() usa del badge
+            def __init__(self, port):
+                self.port = Port()
+
+            def read_reply(self, timeout):
+                state["tries"] += 1  # "Presiona RST" tras el intento 50
+                return "OK BB26" if state["tries"] > 50 else ""
+
+            def close(self):
+                pass
+
+        clock = iter(range(0, 1000, 3))  # Cada llamada a time() avanza 3 s
+        with mock.patch.object(provision.badge_usb, "Badge", Badge), \
+                mock.patch.object(provision.time, "time", lambda: next(clock)), \
+                mock.patch("builtins.print") as shown:
+            provision.connect("/dev/null")  # > 100 s: sin Failure
+        self.assertEqual(shown.call_count, 1)
+        self.assertIn("presiona RST", shown.call_args[0][0])
+        self.assertTrue(state["sent"].startswith(b"\r\nINFO\n"))
+
+
 class Image(unittest.TestCase):
     def test_trim(self):
         self.assertEqual(provision.trim(b"\x01" + b"\xff" * 9000),
