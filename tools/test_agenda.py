@@ -88,13 +88,13 @@ class GeneratorTest(unittest.TestCase):
             "2026-11-20,,,,Sin hora,\n")
         self.assertEqual([t["ponente"] for t in talks],
                          ["Andrés Sabas", "C", "B", "Sin fecha", "Sin hora"])
-        self.assertEqual(m.row(talks[0]), "Vie 10:00 Andrés Sabas")
+        self.assertEqual(m.row(talks[0]), "Vie 10:00 Mañana")
         self.assertEqual(m.when(talks[2]), "Sáb 21 nov 09:00-10:00")
         self.assertEqual(m.when(talks[4]), "Vie 20 nov, hora por confirmar")
-        self.assertEqual(m.row(talks[3]), "--- --:-- Sin fecha")
+        self.assertEqual(m.row(talks[3]), "--- --:-- Título por confirmar")
         cpp = m.generate(talks)
-        self.assertIn('{20261120, 600, 645, "Vie 10:00 Andrés Sabas",', cpp)
-        self.assertIn('{0, 0, 0, "Vie --:-- Sin hora",', cpp)
+        self.assertIn('{20261120, 600, 645, "Vie 10:00 Mañana",', cpp)
+        self.assertIn('{0, 0, 0, "Vie --:-- Título por confirmar",', cpp)
 
     def test_wraps_and_escapes(self):
         t = self.read('2026-11-20,10:00,11:00,A,"Dice ""hola""",'
