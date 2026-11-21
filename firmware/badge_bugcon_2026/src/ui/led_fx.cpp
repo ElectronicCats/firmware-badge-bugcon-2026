@@ -216,14 +216,19 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
     if (tiltDir == 0 || tiltDir > 4) {
       return true;
     }
-    // Arriba/abajo en los 2 del centro; izquierda y derecha en las orillas.
-    constexpr uint8_t FIRST[] = {0, N / 2 - 1, N / 2 - 1, 0, N - 2};
+    // Vistos de frente van en dos filas: arriba 3 2 1 y abajo 4 5 6
+    // (índices 2 1 0 / 3 4 5). Se enciende el lado hacia el que se inclina.
+    constexpr uint8_t MASK[] = {0, 0b000111, 0b111000, 0b001100, 0b100001};
+    static_assert(N == 6, "MASK es para las dos filas de 3");
     const Color color = tiltBump && t < KICK_FLASH_MS ? WHITE
                         : tiltDir == 1                ? BLUE
                         : tiltDir == 2                ? YELLOW
                                                       : GREEN;
-    out[FIRST[tiltDir]] = color;
-    out[FIRST[tiltDir] + 1] = color;
+    for (size_t i = 0; i < N; ++i) {
+      if (MASK[tiltDir] & (1u << i)) {
+        out[i] = color;
+      }
+    }
     return true;
   }
   default:

@@ -91,9 +91,9 @@ void fill(leds::Color color);
 void rods(uint8_t position, bool kick = false);
 
 /**
- * Dirección del laberinto: `dir` 0 = ninguna (apagados), 1 = arriba (los 2
- * del centro en azul), 2 = abajo (los del centro en ámbar), 3 = izquierda (los
- * 2 de la izquierda en verde), 4 = derecha (los 2 de la derecha en verde).
+ * Dirección del laberinto: `dir` 0 = ninguna (apagados), 1 = arriba (la
+ * fila de arriba en azul), 2 = abajo (la de abajo en ámbar), 3 = izquierda (la
+ * columna izquierda en verde), 4 = derecha (la columna derecha en verde).
  * `bump` (chocó con una pared) los pone en blanco un instante. Como rods():
  * el juego lo llama en cada lectura y el cuadro sale antes de regresar si
  * cambió (< 30 ms). Queda hasta stop() u otro play().
