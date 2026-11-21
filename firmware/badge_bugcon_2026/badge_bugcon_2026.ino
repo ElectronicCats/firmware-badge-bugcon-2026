@@ -81,6 +81,7 @@
 #include "src/apps/games.h"
 #include "src/apps/home.h"
 #include "src/apps/ir_share.h"
+#include "src/apps/laberinto.h"
 #include "src/apps/lights.h"
 #include "src/apps/lowbattery.h"
 #include "src/apps/menu.h"
@@ -165,12 +166,13 @@ const Module MODULES[] = {
 
 // Apps de la UI. La primera es la raíz: el gafete (pantalla de reposo).
 const app_manager::App *const APPS[] = {
-    &home::APP,      &menu::APP,       &card_app::APP,      &album_app::APP,
-    &ir_share::MENU, &ir_share::SEND,  &ir_share::RECEIVE,  &about::APP,
-    &frame::APP,     &wifi_setup::APP, &penalty_app::APP,   &qa::APP,
-    &qa::GOLDEN,     &challenges::APP, &lights::APP,        &settings::APP,
-    &games::APP,     &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
-    &remote::APP,    &desk::APP,       &agenda_app::APP,    &sdr_app::APP,
+    &home::APP,          &menu::APP,       &card_app::APP,      &album_app::APP,
+    &ir_share::MENU,     &ir_share::SEND,  &ir_share::RECEIVE,  &about::APP,
+    &frame::APP,         &wifi_setup::APP, &penalty_app::APP,   &qa::APP,
+    &qa::GOLDEN,         &challenges::APP, &lights::APP,        &settings::APP,
+    &games::APP,         &cup_app::APP,    &futbolito_app::APP, &tvgone::APP,
+    &remote::APP,        &desk::APP,       &agenda_app::APP,    &sdr_app::APP,
+    &laberinto_app::APP,
 };
 static_assert(sizeof(APPS) / sizeof(APPS[0]) <= cfg::ui::MAX_APPS,
               "subir cfg::ui::MAX_APPS (tiempo por app)");

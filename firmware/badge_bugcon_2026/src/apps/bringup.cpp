@@ -63,6 +63,7 @@
 #include "../ui/theme.h"
 #include "cup.h"
 #include "futbolito.h"
+#include "laberinto.h"
 #include "lowbattery.h"
 #include "penalty.h"
 #include "remote.h"
@@ -259,6 +260,7 @@ constexpr const char *HELP =
     "partido\r\n"
     "  game fut [seed]   abre el futbolito; seed = el próximo "
     "partido\r\n"
+    "  game lab [nivel]  abre el laberinto en ese nivel (1 = el primero)\r\n"
     "  card              mi estampa (gafete) y el catálogo de villas y\r\n"
     "                    posiciones\r\n"
     "  card nick <texto> nickname (hasta 16 B de UTF-8, admite espacios)\r\n"
@@ -2650,6 +2652,14 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
       app_manager::open(futbolito_app::APP.name);
     }
     Serial.println("OK futbolito");
+  } else if (strcmp(mode, "lab") == 0 && argc <= 3) {
+    // Si ya está abierto, lo reabre en el nivel pedido.
+    laberinto_app::setLevel(argc == 3 ? static_cast<uint8_t>(numbers[2]) : 0);
+    if (app_manager::at(app_manager::depth() - 1) == &laberinto_app::APP) {
+      app_manager::pop();
+    }
+    app_manager::open(laberinto_app::APP.name);
+    Serial.println("OK laberinto");
   } else if (strcmp(mode, "rec") == 0 && argc == 2) {
     const penalty_app::Records &r = penalty_app::records();
     Serial.printf("PEN partidas=%u ganadas=%u racha=%u mejor_racha=%u "
@@ -2660,7 +2670,7 @@ void runGame(const char *mode, size_t argc, const long *numbers) {
   } else {
     Serial.println("ERR uso: game [demo [semilla] | rng <semilla> [stream] "
                    "[n] | pen [semilla] | cup [semilla] | fut [semilla] | "
-                   "rec]");
+                   "lab [nivel] | rec]");
   }
 }
 
