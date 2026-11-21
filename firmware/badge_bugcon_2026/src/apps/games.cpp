@@ -20,6 +20,7 @@ const Entry ENTRIES[] = {
     {"Penales", "penales"},
     {"Copa BugCon", "copa"},
     {"Futbolito", "futbolito"},
+    {"Laberinto", "laberinto"},
 };
 constexpr size_t COUNT = sizeof(ENTRIES) / sizeof(ENTRIES[0]);
 

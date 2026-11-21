@@ -19,6 +19,7 @@
 #include "../utils/log.h"
 #include "cup.h"
 #include "futbolito.h"
+#include "laberinto.h"
 #include "penalty.h"
 #include "tvgone.h"
 
@@ -89,6 +90,7 @@ bool erase(size_t option) {
   ok = album::clear() && ok;
   ok = challenge_engine::clearShares() && ok;
   ok = champion::clear() && ok;
+  ok = laberinto_app::resetProgress() && ok;
   if (option == DATA) {
     ok = cup_app::resetTutorial() && ok;
     ok = futbolito_app::resetTutorial() && ok;
