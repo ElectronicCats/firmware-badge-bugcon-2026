@@ -41,7 +41,7 @@ static_assert(sizeof(FLAG) / sizeof(FLAG[0]) == N, "un color por LED");
 
 constexpr const char *NAMES[] = {"off",   "wave", "radar", "goal",
                                  "error", "load", "tap",   "meter",
-                                 "morse", "fill", "rods"};
+                                 "morse", "fill", "rods",  "tilt"};
 static_assert(sizeof(NAMES) / sizeof(NAMES[0]) ==
                   static_cast<size_t>(Effect::Count),
               "un nombre por efecto");
@@ -70,6 +70,8 @@ const char *morseText = "";
 Color fillColor = WHITE;
 uint8_t rodsPosition = 0;
 bool rodsKick = false;
+uint8_t tiltDir = 0;
+bool tiltBump = false;
 
 // Morse internacional de A a Z: '.' = punto, '-' = raya.
 constexpr const char *MORSE[26] = {
@@ -210,6 +212,20 @@ bool render(Effect fx, uint32_t t, Color (&out)[N]) {
     out[rodsPosition + 1] = color;
     return true;
   }
+  case Effect::Tilt: {
+    if (tiltDir == 0 || tiltDir > 4) {
+      return true;
+    }
+    // Arriba/abajo en los 2 del centro; izquierda y derecha en las orillas.
+    constexpr uint8_t FIRST[] = {0, N / 2 - 1, N / 2 - 1, 0, N - 2};
+    const Color color = tiltBump && t < KICK_FLASH_MS ? WHITE
+                        : tiltDir == 1                ? BLUE
+                        : tiltDir == 2                ? YELLOW
+                                                      : GREEN;
+    out[FIRST[tiltDir]] = color;
+    out[FIRST[tiltDir] + 1] = color;
+    return true;
+  }
   default:
     return false;
   }
@@ -286,6 +302,17 @@ void rods(uint8_t position, bool kick) {
     dirty = true;
   }
   rodsPosition = min<uint8_t>(position, N - 2);
+  update(); // Solo envía si el cuadro cambió
+}
+
+void tilt(uint8_t dir, bool bump) {
+  if (effect != Effect::Tilt || bump) {
+    effect = Effect::Tilt;
+    startedAt = millis();
+    tiltBump = bump;
+    dirty = true;
+  }
+  tiltDir = dir;
   update(); // Solo envía si el cuadro cambió
 }
 
