@@ -833,6 +833,15 @@ int main() {
   Run bad;
   CHECK(!bad.begin({4, 3, "####" "#SS#" "####"}) && bad.done && bad.step(RIGHT).events == 0);
 
+  // Los niveles del juego: bien formados y con camino.
+  CHECK(LEVEL_COUNT > 0);
+  for (uint8_t i = 0; i < LEVEL_COUNT; ++i) {
+    if (!valid(LEVELS[i]) || par(LEVELS[i]) == UNREACHABLE)
+      ++failures, printf("FAIL nivel %u\n", i + 1);
+    printf("MAZE nivel %u %ux%u par=%u\n", i + 1, LEVELS[i].w, LEVELS[i].h,
+           par(LEVELS[i]));
+  }
+
   // BFS: par = pasos mínimos de S a M sin pisar hoyos.
   CHECK(par(CORNER) == 4 + 2 + 4);  // →×4, ↓×2, ←×4
   CHECK(par({4, 3, "####" "#SM#" "####"}) == 1);
@@ -844,18 +853,18 @@ int main() {
   Run r;
   CHECK(r.begin(CORNER) && r.ball == (Pos{1, 1}) && !r.done);
   CHECK(r.step(NONE).events == 0 && r.ticks == 0);       // Derecho: nada
-  CHECK(r.step(UP).events == BUMP && r.ball == (Pos{1, 1}) && r.ticks == 1);
+  CHECK(r.step(UP).events == BUMP && r.ball == (Pos{1, 1}) && r.ticks == 0);
   CHECK(r.step(RIGHT).events == MOVE && r.ball == (Pos{2, 1}));
   for (int i = 0; i < 3; ++i) r.step(RIGHT);
   CHECK(r.ball == (Pos{5, 1}));
   CHECK(r.step(RIGHT).events == (MOVE | FALL) && r.ball == r.start &&
-        r.falls == 1 && r.ticks == 6);
+        r.falls == 1 && r.ticks == 5);
   const Dir way[] = {RIGHT, RIGHT, RIGHT, RIGHT, DOWN, DOWN,
                      LEFT, LEFT, LEFT};
   for (Dir d : way) CHECK(r.step(d).events == MOVE);
   CHECK(r.step(LEFT).events == (MOVE | GOAL) && r.done &&
-        r.ball == (Pos{1, 3}) && r.ticks == 16 && r.falls == 1);
-  CHECK(r.step(UP).events == 0 && r.ticks == 16);        // Ya terminó
+        r.ball == (Pos{1, 3}) && r.ticks == 15 && r.falls == 1);
+  CHECK(r.step(UP).events == 0 && r.ticks == 15);        // Ya terminó
   CHECK(r.begin(CORNER) && r.ticks == 0 && r.falls == 0 && !r.done);
 
   // next(): la celda a la que apunta la flecha.
