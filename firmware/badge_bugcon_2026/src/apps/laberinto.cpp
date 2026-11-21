@@ -302,6 +302,10 @@ void poll(uint32_t now) {
     return;
   }
   if (phase.is(Phase::Calibrate)) {
+    // Al empezar un nivel, tiempo para leer antes de tomar el cero.
+    if (!started && phase.elapsed(now) < mc::READ_MS) {
+      return;
+    }
     const bool was = stillRun;
     if (settle(now, s)) {
       play(true);
@@ -542,7 +546,7 @@ Area levelTitle(gfx::Framebuffer &fb, const Area &area) {
 void drawCalibrate(gfx::Framebuffer &fb, const Area &area) {
   Area body =
       started ? levelTitle(fb, area) : theme::drawTitle(fb, area, "Laberinto");
-  body = theme::drawSoftkeys(fb, body, "Flechas", "Niveles");
+  body = theme::drawSoftkeys(fb, body, "Jugar con flechas", "Niveles");
   const int16_t row = theme::FONT.lineHeight;
   const gfx::Font &big = gfx::FONT_10X20B;
   int16_t y = body.y + 6;

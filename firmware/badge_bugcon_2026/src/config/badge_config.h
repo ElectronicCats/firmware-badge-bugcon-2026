@@ -590,6 +590,9 @@ constexpr uint8_t STABLE_POLLS = 3;
 constexpr int16_t SETTLE_Z_MG = 700;
 constexpr int16_t STILL_MG = 120;
 constexpr uint32_t SETTLE_MS = 1000;
+// Al empezar un nivel (no al reanudar la pausa), el cero espera READ_MS para
+// que se lean las instrucciones; A juega con las flechas antes si se quiere.
+constexpr uint32_t READ_MS = 5000;
 constexpr int16_t LIFT_MG = 450;
 constexpr uint32_t LIFT_MS = 500;
 constexpr uint32_t POLL_MS = 20; // Los LEDs siguen la inclinación al instante

@@ -8,7 +8,8 @@
  *    siguiente (laberinto.bin). B en cualquier otra pantalla vuelve aquí.
  *  - "Sostén el badge quieto": en la mano o en la mesa, con la pantalla más o
  *    menos hacia arriba, quieto cfg::maze::SETTLE_MS: toma el cero de X/Y en
- *    esa postura y empieza. A = jugar con las flechas (sin sensor).
+ *    esa postura y empieza (al empezar un nivel, no antes de READ_MS, para
+ *    leer las instrucciones). A = jugar con las flechas (sin sensor).
  *  - Nivel: un tick por cuadro (app_manager::idle(), al menos TICK_MS). La
  *    pelotita avanza hacia la inclinación (o la flecha presionada) y se
  *    detiene al enderezar; la flecha en pantalla marca a dónde va. Los LEDs
