@@ -17,6 +17,7 @@
 #include "../peripherals/buttons.h"
 #include "../sensors/accelerometer.h"
 #include "../services/power.h"
+#include "../services/storage.h"
 #include "../ui/led_fx.h"
 #include "../ui/theme.h"
 #include "../utils/log.h"
@@ -34,9 +35,25 @@ using gfx::Color;
 constexpr int16_t CELL_MAX = 24;
 constexpr char DIR_CHAR[] = "-UDLR"; // Por Dir, para el log
 
-enum class Phase : uint8_t { Calibrate, Play, Goal };
+// laberinto.bin es Progress tal cual: si cambia, subir FILE_VERSION. Lugar
+// para 16 niveles, así agregar niveles no cambia el formato.
+constexpr const char *FILE_NAME = "laberinto.bin";
+constexpr uint16_t FILE_VERSION = 1;
+constexpr uint8_t SLOTS = 16;
+struct Progress {
+  uint8_t unlocked;     // Niveles abiertos; 0 = solo el primero
+  uint8_t stars[SLOTS]; // Las mejores de cada nivel; 0 = sin terminar
+};
+static_assert(sizeof(Progress) == 17, "formato de laberinto.bin");
+static_assert(LEVEL_COUNT <= SLOTS, "más niveles que lugares en Progress");
+
+enum class Phase : uint8_t { Select, Calibrate, Play, Goal };
 
 game::State<Phase> phase;
+Progress progress = {};
+bool loaded = false;
+size_t selected = 0; // En la lista de niveles
+size_t top = 0;
 Run run;
 Step last = {};
 uint8_t levelIndex = 0;
@@ -64,6 +81,35 @@ int16_t zeroX = 0, zeroY = 0;
 uint32_t liftedSince = 0; // 0 = de frente
 
 const Level &level() { return LEVELS[levelIndex]; }
+
+uint8_t unlocked() { return constrain(progress.unlocked, 1, LEVEL_COUNT); }
+
+void load() {
+  if (loaded) {
+    return;
+  }
+  loaded = true;
+  Progress stored;
+  uint16_t version = 0;
+  if (storage::load(FILE_NAME, version, &stored, sizeof(stored)) ==
+          static_cast<int32_t>(sizeof(stored)) &&
+      version == FILE_VERSION) {
+    progress = stored;
+  }
+}
+
+// Al llegar a la meta: las estrellas si mejoraron y el nivel siguiente.
+void record(uint8_t stars) {
+  const uint8_t open = min<uint8_t>(levelIndex + 2, LEVEL_COUNT);
+  if (stars <= progress.stars[levelIndex] && open <= unlocked()) {
+    return;
+  }
+  progress.stars[levelIndex] = max(stars, progress.stars[levelIndex]);
+  progress.unlocked = max(open, unlocked());
+  if (!storage::save(FILE_NAME, FILE_VERSION, &progress, sizeof(progress))) {
+    LOG_W(TAG, "no se guardó el progreso");
+  }
+}
 
 void enter(Phase next, bool full = false) {
   phase.set(next, millis());
@@ -117,13 +163,34 @@ void pause() {
 void reachGoal() {
   durationS = (millis() - levelMs) / 1000;
   const uint8_t p = par(level());
+  const uint8_t n = stars(p, run.ticks, run.falls);
   LOG_I(TAG, "meta nivel=%u ticks=%u par=%u caidas=%u estrellas=%u dur=%lus",
-        levelIndex + 1, run.ticks, p, run.falls, stars(p, run.ticks, run.falls),
+        levelIndex + 1, run.ticks, p, run.falls, n,
         static_cast<unsigned long>(durationS));
+  record(n);
   started = false;
   power::release(power::Hold::Game);
   led_fx::play(led_fx::Effect::Goal);
   enter(Phase::Goal, true);
+}
+
+void abandon() {
+  if (started) {
+    LOG_I(TAG, "abandonado nivel=%u ticks=%u caidas=%u", levelIndex + 1,
+          run.ticks, run.falls);
+    started = false;
+  }
+  power::release(power::Hold::Game);
+  stopTilt();
+}
+
+void toSelect() {
+  abandon();
+  stillRun = false;
+  // Desde la meta, el nivel que se acaba de abrir.
+  selected = phase.is(Phase::Goal) ? min<size_t>(levelIndex + 1, unlocked() - 1)
+                                   : levelIndex;
+  enter(Phase::Select, true);
 }
 
 // La flecha presionada ahora o, si ya se soltó, la que se presionó desde el
@@ -258,33 +325,51 @@ void poll(uint32_t now) {
 }
 
 void onEnter() {
+  load();
   started = false;
   stillRun = false;
-  levelIndex = nextLevel > 0 && nextLevel <= LEVEL_COUNT ? nextLevel - 1 : 0;
-  nextLevel = 0;
   accelerometer::setGameMode(true);
   accelerometer::Sample s;
   sensor = accelerometer::read(s);
-  enter(Phase::Calibrate);
+  // setLevel() (la consola) va directo a ese nivel, aunque esté cerrado.
+  if (nextLevel > 0 && nextLevel <= LEVEL_COUNT) {
+    levelIndex = nextLevel - 1;
+    enter(Phase::Calibrate);
+  } else {
+    levelIndex = unlocked() - 1;
+    selected = levelIndex;
+    enter(Phase::Select);
+  }
+  nextLevel = 0;
 }
 
 void onExit() {
-  if (started) {
-    LOG_I(TAG, "abandonado nivel=%u ticks=%u caidas=%u", levelIndex + 1,
-          run.ticks, run.falls);
-    started = false;
-  }
+  abandon();
   accelerometer::setGameMode(false);
-  power::release(power::Hold::Game);
-  stopTilt();
 }
 
 bool onEvent(const ::Event &event) {
+  if (phase.is(Phase::Select) &&
+      theme::listEvent(event, unlocked(), selected)) {
+    return true;
+  }
   if (event.type != EventType::ButtonPressed) {
     return false;
   }
   const auto id = static_cast<Id>(event.source);
+  if (id == Id::B && !phase.is(Phase::Select) &&
+      !(phase.is(Phase::Goal) && levelIndex + 1 >= LEVEL_COUNT)) {
+    toSelect();
+    return true;
+  }
   switch (phase.get()) {
+  case Phase::Select:
+    if (id == Id::A) {
+      levelIndex = selected;
+      enter(Phase::Calibrate, true);
+      return true;
+    }
+    return false;
   case Phase::Calibrate:
     if (id == Id::A) {
       play(false);
@@ -309,14 +394,14 @@ bool onEvent(const ::Event &event) {
       pause();
       return true;
     default:
-      return id != Id::B;
+      return true;
     }
   case Phase::Goal:
     if (id == Id::A) {
-      levelIndex = levelIndex + 1 < LEVEL_COUNT ? levelIndex + 1 : 0;
-      if (levelIndex == 0) {
-        enter(Phase::Calibrate); // Otra vez desde el primero
+      if (levelIndex + 1 >= LEVEL_COUNT) {
+        toSelect();
       } else {
+        ++levelIndex;
         play(tiltMode); // Mismo cero: sigue en la misma postura
       }
       return true;
@@ -335,7 +420,11 @@ void tick() {
   if (!phase.is(Phase::Play)) {
     return;
   }
-  app_manager::holdOpen(); // Inclinar no es un botón
+  // Inclinar no es un botón. Derecho y sin botones, IDLE_ROOT_MS cierra el
+  // juego (si no, olvidado en la mesa no dormiría nunca).
+  if (dir != NONE) {
+    app_manager::holdOpen();
+  }
   if (app_manager::idle() && now - steppedAt >= mc::TICK_MS) {
     step(now);
   }
@@ -453,7 +542,7 @@ Area levelTitle(gfx::Framebuffer &fb, const Area &area) {
 void drawCalibrate(gfx::Framebuffer &fb, const Area &area) {
   Area body =
       started ? levelTitle(fb, area) : theme::drawTitle(fb, area, "Laberinto");
-  body = theme::drawSoftkeys(fb, body, "Flechas", started ? "Salir" : "Atrás");
+  body = theme::drawSoftkeys(fb, body, "Flechas", "Niveles");
   const int16_t row = theme::FONT.lineHeight;
   const gfx::Font &big = gfx::FONT_10X20B;
   int16_t y = body.y + 6;
@@ -486,7 +575,7 @@ void drawCalibrate(gfx::Framebuffer &fb, const Area &area) {
 
 void drawPlay(gfx::Framebuffer &fb, const Area &area) {
   Area body = levelTitle(fb, area);
-  body = theme::drawSoftkeys(fb, body, "Pausa", "Salir");
+  body = theme::drawSoftkeys(fb, body, "Pausa", "Niveles");
   const Grid g = drawGrid(fb, body);
   drawBall(fb, g);
   if (last.events & FALL) {
@@ -518,8 +607,8 @@ void drawStar(gfx::Framebuffer &fb, int16_t x0, int16_t y0, bool filled) {
 void drawGoal(gfx::Framebuffer &fb, const Area &area) {
   const bool lastLevel = levelIndex + 1 >= LEVEL_COUNT;
   Area body = theme::drawTitle(fb, area, lastLevel ? "¡Terminaste!" : "¡Meta!");
-  body = theme::drawSoftkeys(fb, body, lastLevel ? "Otra vez" : "Siguiente",
-                             "Salir");
+  body = theme::drawSoftkeys(fb, body, lastLevel ? "Niveles" : "Siguiente",
+                             lastLevel ? "Salir" : "Niveles");
   const gfx::Font &big = gfx::FONT_12X24B;
   const int16_t row = theme::FONT.lineHeight;
   const uint8_t p = par(level());
@@ -544,8 +633,54 @@ void drawGoal(gfx::Framebuffer &fb, const Area &area) {
   theme::drawCentered(fb, body, y + 2 * row, text);
 }
 
+// "Nivel n" y sus estrellas (* ganada, · no), o "Nuevo" sin terminar.
+const char *levelLabel(size_t i, char *right) {
+  static char text[12];
+  snprintf(text, sizeof(text), "Nivel %u", static_cast<unsigned>(i + 1));
+  const uint8_t n = progress.stars[i];
+  if (n == 0) {
+    strcpy(right, "Nuevo");
+  } else {
+    for (uint8_t k = 0; k < 3; ++k) {
+      strcat(right, k < n ? "*" : "·");
+    }
+  }
+  return text;
+}
+
+// La lista arriba; abajo las estrellas ganadas y, si falta, cómo se abre el
+// nivel siguiente.
+void drawSelect(gfx::Framebuffer &fb, const Area &area) {
+  Area body = theme::drawTitle(fb, area, "Laberinto");
+  body = theme::drawSoftkeys(fb, body, "Jugar", "Atrás");
+  const int16_t row = theme::FONT.lineHeight;
+  const bool more = unlocked() < LEVEL_COUNT;
+  const int16_t foot = 16 + 8 + (more ? row + 2 : 0);
+  Area list = body;
+  list.h -= foot;
+  theme::drawList(fb, list, unlocked(), selected, top, levelLabel);
+  unsigned total = 0;
+  for (uint8_t i = 0; i < LEVEL_COUNT; ++i) {
+    total += progress.stars[i];
+  }
+  char text[12];
+  snprintf(text, sizeof(text), "%u/%u", total, 3u * LEVEL_COUNT);
+  const gfx::Font &font = gfx::FONT_8X16B;
+  const int16_t w = 16 + 6 + gfx::Framebuffer::textWidth(text, font);
+  const int16_t x = body.x + (body.w - w) / 2;
+  int16_t y = list.y + list.h + 4;
+  drawStar(fb, x, y, true);
+  fb.drawText(x + 22, y, text, font, Color::Black);
+  if (more) {
+    theme::drawCentered(fb, body, y + 16 + 4, "Llega a la meta: se abre otro");
+  }
+}
+
 void draw(gfx::Framebuffer &fb, const Area &area) {
   switch (phase.get()) {
+  case Phase::Select:
+    drawSelect(fb, area);
+    break;
   case Phase::Calibrate:
     drawCalibrate(fb, area);
     break;
@@ -561,6 +696,12 @@ void draw(gfx::Framebuffer &fb, const Area &area) {
 } // namespace
 
 void setLevel(uint8_t value) { nextLevel = value; }
+
+bool resetProgress() {
+  progress = {};
+  loaded = true;
+  return !storage::exists(FILE_NAME) || storage::remove(FILE_NAME);
+}
 
 const app_manager::App APP = {"laberinto", false, onEnter, onExit,
                               onEvent,     draw,  tick};

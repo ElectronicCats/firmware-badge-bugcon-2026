@@ -4,6 +4,8 @@
  * cuadro de la e-paper; esquiva los hoyos y llega a la meta (reglas en
  * games/maze.h).
  *
+ *  - Niveles: los abiertos, con sus estrellas; llegar a la meta abre el
+ *    siguiente (laberinto.bin). B en cualquier otra pantalla vuelve aquí.
  *  - "Sostén el badge quieto": en la mano o en la mesa, con la pantalla más o
  *    menos hacia arriba, quieto cfg::maze::SETTLE_MS: toma el cero de X/Y en
  *    esa postura y empieza. A = jugar con las flechas (sin sensor).
@@ -15,7 +17,7 @@
  *    y empezar un nivel van con refresco completo. A o ponerlo de lado
  *    LIFT_MS pausa; al quedar quieto de nuevo, retoma con el cero nuevo.
  *  - Meta: estrellas contra el par (el camino más corto), ticks y caídas;
- *    A = siguiente nivel.
+ *    A = siguiente nivel. Se guarda solo aquí, nunca a mitad del nivel.
  *
  * El acelerómetro va en modo juego (100 Hz) mientras la app está abierta y
  * power::Hold::Game mientras se juega sin pausa. Logs [laberinto]: el cero y
@@ -30,8 +32,14 @@
 
 namespace laberinto_app {
 
-/** Al abrir, empieza en este nivel (1..LEVEL_COUNT); 0 = el primero. */
+/**
+ * Al abrir, empieza en este nivel (1..LEVEL_COUNT) aunque esté cerrado;
+ * 0 = la lista de niveles.
+ */
 void setLevel(uint8_t level);
+
+/** Borra laberinto.bin (Ajustes → Borrar progreso). */
+bool resetProgress();
 
 extern const app_manager::App APP; // "laberinto"
 
