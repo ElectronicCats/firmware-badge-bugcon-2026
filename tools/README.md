@@ -169,7 +169,7 @@ Si todo va bien, verás algo parecido a esto:
   Dorsal    127
   Álbum     25/400  █░░░░░░░░░░░░░░░
   Marco     0 ocupado · 1 libre · 2 libre · 3 libre
-  Versión   0.1.0
+  Versión   1.0.0
 ```
 
 Lo importante:
