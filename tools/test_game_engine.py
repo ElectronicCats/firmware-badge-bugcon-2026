@@ -833,14 +833,54 @@ int main() {
   Run bad;
   CHECK(!bad.begin({4, 3, "####" "#SS#" "####"}) && bad.done && bad.step(RIGHT).events == 0);
 
-  // Los niveles del juego: bien formados y con camino.
+  // Los niveles del juego: bien formados, con camino de a lo más 30 pasos
+  // (el refresco completo forzado llega cada 30 parciales), sin hoyo junto a
+  // la S y el mundo (ancho del mapa) en orden. El jugador simulado, un tick
+  // tarde la mitad de las veces: casi nunca cae en el mundo 1, más en cada
+  // mundo, y en el último a lo más ~3 caídas por nivel.
   CHECK(LEVEL_COUNT > 0);
+  int worldFalls[3] = {}, worldLevels[3] = {}, totalTicks = 0;
   for (uint8_t i = 0; i < LEVEL_COUNT; ++i) {
-    if (!valid(LEVELS[i]) || par(LEVELS[i]) == UNREACHABLE)
-      ++failures, printf("FAIL nivel %u\n", i + 1);
-    printf("MAZE nivel %u %ux%u par=%u\n", i + 1, LEVELS[i].w, LEVELS[i].h,
-           par(LEVELS[i]));
+    const Level &l = LEVELS[i];
+    const uint8_t p = par(l);
+    if (!valid(l) || p == UNREACHABLE || p > 30)
+      ++failures, printf("FAIL nivel %u par=%u\n", i + 1, p);
+    if (valid(l)) {
+      const Pos s = find(l, START);
+      for (uint8_t k = UP; k <= RIGHT; ++k)
+        if (cellAt(l, next(s, static_cast<Dir>(k))) == HOLE)
+          ++failures, printf("FAIL nivel %u hoyo junto a la S\n", i + 1);
+    }
+    if (i > 0 && l.w < LEVELS[i - 1].w)
+      ++failures, printf("FAIL nivel %u fuera de su mundo\n", i + 1);
+    const int world = l.w <= 8 ? 0 : l.w <= 10 ? 1 : 2;
+    int falls = 0, ticks = 0, done = 0;
+    for (int s = 0; s < 200; ++s) {
+      const Result x = play(l, 1, 50, s);
+      falls += x.falls;
+      ticks += x.ticks;
+      done += x.done;
+    }
+    CHECK(done == 200);
+    worldFalls[world] += falls;
+    ++worldLevels[world];
+    totalTicks += ticks / 200;
+    printf("MAZE nivel %u %ux%u par=%u caidas=%d.%02d ticks=%d\n", i + 1, l.w,
+           l.h, p, falls / 200, falls * 100 / 200 % 100, ticks / 200);
   }
+  int prev = -1;
+  for (int w = 0; w < 3; ++w) {
+    if (worldLevels[w] == 0) continue;
+    const int avg = worldFalls[w] * 100 / (200 * worldLevels[w]); // ×100
+    printf("MAZE mundo %d caidas=%d.%02d\n", w + 1, avg / 100, avg % 100);
+    CHECK(avg > prev);
+    CHECK(w > 0 || avg < 100);
+    CHECK(avg <= 350);
+    prev = avg;
+  }
+  // Todo el juego en menos de 15 min a 0.86 s por tick.
+  printf("MAZE total ticks=%d (%d s)\n", totalTicks, totalTicks * 86 / 100);
+  CHECK(totalTicks * 86 / 100 < 15 * 60);
 
   // BFS: par = pasos mínimos de S a M sin pisar hoyos.
   CHECK(par(CORNER) == 4 + 2 + 4);  // →×4, ↓×2, ←×4
