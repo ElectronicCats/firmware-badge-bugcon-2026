@@ -221,7 +221,7 @@ public:
   Level level = {};
   Pos ball = {-1, -1};
   Pos start = {-1, -1};
-  uint16_t ticks = 0; // Ticks con dirección (avances + choques)
+  uint16_t ticks = 0; // Avances (también el que cae en un hoyo)
   uint8_t falls = 0;
   bool done = false;
 
@@ -248,14 +248,15 @@ public:
     if (done || dir == NONE) {
       return out;
     }
+    const Pos to = next(ball, dir);
+    if (cell(to) == WALL) {
+      out.events = BUMP; // Chocar no cuenta como paso
+      return out;
+    }
     if (ticks < UINT16_MAX) {
       ++ticks;
     }
-    const Pos to = next(ball, dir);
     switch (cell(to)) {
-    case WALL:
-      out.events = BUMP;
-      break;
     case HOLE:
       if (falls < UINT8_MAX) {
         ++falls;
@@ -276,5 +277,44 @@ public:
     return out;
   }
 };
+
+// Niveles en orden de dificultad. Mundo 1: 8 columnas (celdas de 24 px), sin
+// hoyos, una o dos vueltas.
+constexpr Level LEVELS[] = {
+    {8, 6,
+     "########"
+     "#S....##"
+     "#####.##"
+     "#####.##"
+     "#####M##"
+     "########"},
+    {8, 7,
+     "########"
+     "#S#....#"
+     "#.#.##.#"
+     "#...#..#"
+     "###.#.##"
+     "#M....##"
+     "########"},
+    {8, 7,
+     "########"
+     "#S.....#"
+     "#.####.#"
+     "#.#M...#"
+     "#.######"
+     "#......#"
+     "########"},
+    // Mundo 2: 10 columnas (celdas de 20 px) y hoyos donde se pasa de largo.
+    {10, 8,
+     "##########"
+     "#S......O#"
+     "#######.##"
+     "#.O.....##"
+     "####.#####"
+     "#....O...#"
+     "#M########"
+     "##########"},
+};
+constexpr uint8_t LEVEL_COUNT = sizeof(LEVELS) / sizeof(LEVELS[0]);
 
 } // namespace maze
