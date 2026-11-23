@@ -40,6 +40,7 @@ enum class Effect : uint8_t {
   Morse,   // Un texto en Morse con los 6 LEDs en blanco (una vez; ver morse())
   Fill,    // Los 6 LEDs de un color fijo (hasta stop(); ver fill())
   Rods,    // Futbolito: 2 LEDs = posición de tus barras (hasta stop(); rods())
+  Tilt,    // Laberinto: hacia dónde rueda la pelotita (hasta stop(); tilt())
   Count
 };
 
@@ -88,6 +89,16 @@ void fill(leds::Color color);
  * otro play().
  */
 void rods(uint8_t position, bool kick = false);
+
+/**
+ * Dirección del laberinto: `dir` 0 = ninguna (apagados), 1 = arriba (la
+ * fila de arriba en azul), 2 = abajo (la de abajo en ámbar), 3 = izquierda (la
+ * columna izquierda en verde), 4 = derecha (la columna derecha en verde).
+ * `bump` (chocó con una pared) los pone en blanco un instante. Como rods():
+ * el juego lo llama en cada lectura y el cuadro sale antes de regresar si
+ * cambió (< 30 ms). Queda hasta stop() u otro play().
+ */
+void tilt(uint8_t dir, bool bump = false);
 
 /** Detiene el efecto y apaga los LEDs. */
 void stop();

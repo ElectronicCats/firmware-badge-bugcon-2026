@@ -45,7 +45,7 @@ exportación completa en base64 ("albm") y un resumen legible; lo único que
 cuenta es "albm" y un resumen que no coincide con ella se rechaza:
   {"format": "bb26-album", "version": 1, "badge_no": 42,
    "mac": "F4:12:FA:52:03:F8", "provisioned": false, "count": 1,
-   "fw": "0.1.0", "exported_at": "2026-10-08T19:00:00Z", "albm": "<base64>"}
+   "fw": "1.0.0", "exported_at": "2026-10-08T19:00:00Z", "albm": "<base64>"}
 La versión 2 (firmware con ALAV) agrega los avatares que el badge recibió por IR:
 "avatar_count": n y "avatars": {"<dorsal>": "<base64 de 512 B>"} (64x64, 1 bpp,
 filas completas, MSB primero, 1 = blanco), un dorsal de asistente que está en

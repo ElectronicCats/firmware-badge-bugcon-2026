@@ -23,7 +23,7 @@ namespace cfg {
 // ---------------------------------------------------------------------------
 namespace fw {
 constexpr const char *NAME = "Badge BugCon 2026";
-constexpr const char *VERSION = "0.1.0";
+constexpr const char *VERSION = "1.0.0";
 // Licencia y código fuente (GPL-3.0): se muestran en "Acerca de". El '\n'
 // parte la URL en dos líneas para que quepa en los 200 px del panel.
 constexpr const char *LICENSE = "Licencia GPL-3.0";
@@ -125,7 +125,7 @@ namespace ui {
 constexpr uint32_t POLL_PERIOD_MS = 5;
 constexpr size_t STACK_DEPTH = 6;  // Pantallas apiladas como máximo
 constexpr size_t NOTICE_QUEUE = 4; // Avisos esperando a que se cierre otro
-constexpr size_t MAX_APPS = 24;    // APPS[] del .ino (tiempo por app)
+constexpr size_t MAX_APPS = 25;    // APPS[] del .ino (tiempo por app)
 // Barras de estado, de título y de teclas: una línea de theme::FONT (12 px) +
 // separador + 1 px de aire.
 constexpr int16_t BAR_HEIGHT = 14;
@@ -566,6 +566,40 @@ constexpr uint32_t POLL_MS = 20; // X/Y/Z + golpe; los LEDs siguen al instante
 // Primera perilla si el playtest lo siente lento o rápido.
 constexpr uint32_t TICK_MS = 800;
 } // namespace futbolito
+
+namespace maze {
+// App (apps/laberinto). En la PCB (U10 atrás) +X apunta al borde de arriba y
+// +Y al derecho: bajar el borde derecho da Y < 0 y bajar el de arriba X < 0.
+// La pelotita va hacia el borde que baja: derecha = −ΔY, abajo = +ΔX (Δ =
+// lectura menos el cero tomado en la postura del jugador).
+constexpr int8_t RIGHT_SIGN = -1; // Sobre Y
+constexpr int8_t DOWN_SIGN = 1;   // Sobre X
+// Dirección con zona muerta de TILT_DEADBAND_MG (~6°); se suelta
+// TILT_HYST_MG abajo; dos ejes a menos de AXIS_MARGIN_MG no cambian de eje
+// (maze::tiltDir()). Ruido medido en reposo: σ ≈ 20 mg con picos sueltos de
+// ~70, por eso la dirección nueva cuenta tras STABLE_POLLS lecturas iguales.
+// Inclinar ~2 cm en la mesa da 260–370 mg; "un poco" en la mano, 500–600.
+// Provisionales hasta el playtest.
+constexpr int16_t TILT_DEADBAND_MG = 100;
+constexpr int16_t TILT_HYST_MG = 30;
+constexpr int16_t AXIS_MARGIN_MG = 60;
+constexpr uint8_t STABLE_POLLS = 3;
+// Se juega en la mano o en la mesa: el cero se toma con |z| ≥ SETTLE_Z_MG
+// (~45°) y X/Y quietos dentro de STILL_MG durante SETTLE_MS. De lado (|z| <
+// LIFT_MG, ~63°) durante LIFT_MS: pausa.
+constexpr int16_t SETTLE_Z_MG = 700;
+constexpr int16_t STILL_MG = 120;
+constexpr uint32_t SETTLE_MS = 1000;
+// Al empezar un nivel (no al reanudar la pausa), el cero espera READ_MS para
+// que se lean las instrucciones; A juega con las flechas antes si se quiere.
+constexpr uint32_t READ_MS = 5000;
+constexpr int16_t LIFT_MG = 450;
+constexpr uint32_t LIFT_MS = 500;
+constexpr uint32_t POLL_MS = 20; // Los LEDs siguen la inclinación al instante
+// Mínimo entre ticks: la e-paper marca el ritmo (app_manager::idle(), ~0.74 s
+// por parcial medido en la PCB). Primera perilla si se siente lento.
+constexpr uint32_t TICK_MS = 800;
+} // namespace maze
 
 // ---------------------------------------------------------------------------
 // Consola de bring-up por bloques (base de la app qa)

@@ -98,7 +98,7 @@ def hhmm(m):
 def row(t):
     day = DAYS[t["day"].weekday()] if t["day"] else "---"
     start = hhmm(t["start"]) if t["start"] is not None else "--:--"
-    return f"{day} {start} {t['ponente']}"[:ROW]
+    return f"{day} {start} {t['titulo'] or 'Título por confirmar'}"[:ROW]
 
 
 def when(t):

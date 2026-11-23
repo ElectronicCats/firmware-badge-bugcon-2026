@@ -13,6 +13,9 @@ Penales: tabla de resultados, fin de la tanda (5 tiros y muerte súbita), el
 portero que aprende y 1000 tandas simuladas.
 Copa: ciclo de tácticas, portero, partido determinista, estadísticas
 coherentes y balance en 1000 partidos (la plantilla y la táctica pesan).
+Laberinto (games/maze.h): mapas válidos, camino más corto, paredes, hoyos y
+meta, inclinación → dirección con ruido, estrellas y un jugador simulado
+que reacciona tarde.
 
 Uso (biblioteca estándar + un compilador de C++ en el PATH):
   python3 -m unittest tools/test_game_engine.py -v
@@ -764,6 +767,221 @@ int main() {
 """
 
 
+MAZE = r"""
+#include <stdio.h>
+#include <string.h>
+#include "games/engine.h"
+#include "games/maze.h"
+
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { printf("FAIL %d %s\n", __LINE__, #x); \
+                                  ++failures; } } while (0)
+
+using namespace maze;
+
+static const Level CORNER = {8, 6,
+                             "########"
+                             "#S....O#"
+                             "#####..#"
+                             "#M.....#"
+                             "#......#"
+                             "########"};
+
+// Jugador simulado: sigue el camino más corto, pero en cada tick, con
+// `latePercent`, reacciona a la pelotita de hace `lag` ticks (la e-paper va
+// atrás): en una vuelta sigue derecho de más.
+struct Result { uint16_t ticks; uint8_t falls; bool done; };
+static Result play(const Level &level, int lag, uint8_t latePercent = 100,
+                   uint64_t seed = 1, int maxTicks = 400) {
+  uint8_t dist[MAX_CELLS];
+  distances(level, dist);
+  game::Rng rng(seed);
+  Run run;
+  run.begin(level);
+  Pos seen[4] = {run.ball, run.ball, run.ball, run.ball};  // [k] = hace k
+  for (int t = 0; t < maxTicks && !run.done; ++t) {
+    const Pos p = seen[rng.chance(latePercent) ? lag : 0];
+    Dir best = NONE;
+    uint8_t d = dist[p.y * level.w + p.x];
+    for (uint8_t k = UP; k <= RIGHT; ++k) {
+      const Pos n = next(p, static_cast<Dir>(k));
+      const Cell c = cellAt(level, n);
+      if (c != WALL && c != HOLE && dist[n.y * level.w + n.x] < d) {
+        d = dist[n.y * level.w + n.x];
+        best = static_cast<Dir>(k);
+      }
+    }
+    run.step(best);
+    for (int i = 3; i > 0; --i) seen[i] = seen[i - 1];
+    seen[0] = run.ball;
+  }
+  return {run.ticks, run.falls, run.done};
+}
+
+int main() {
+  // valid(): tamaño exacto, caracteres conocidos, borde cerrado, una S y
+  // una M.
+  CHECK(valid(CORNER));
+  CHECK(!valid({3, 3, "###" "#S#" "###"}));             // Sin meta
+  CHECK(!valid({4, 3, "####" "#SS#" "####"}));          // Dos S
+  CHECK(!valid({4, 3, "####" "SM.#" "####"}));          // Borde abierto
+  CHECK(!valid({4, 3, "####" "#SM#" "###"}));           // Corto
+  CHECK(!valid({4, 3, "####" "#SM#" "#####"}));         // Largo
+  CHECK(!valid({4, 3, "####" "#Sx#" "####"}));          // Carácter raro
+  CHECK(valid({4, 3, "####" "#SM#" "####"}));
+  CHECK(!valid({17, 3, nullptr}));
+  Run bad;
+  CHECK(!bad.begin({4, 3, "####" "#SS#" "####"}) && bad.done && bad.step(RIGHT).events == 0);
+
+  // Los niveles del juego: bien formados, con camino de a lo más 30 pasos
+  // (el refresco completo forzado llega cada 30 parciales), sin hoyo junto a
+  // la S y el mundo (ancho del mapa) en orden. El jugador simulado, un tick
+  // tarde la mitad de las veces: casi nunca cae en el mundo 1, más en cada
+  // mundo, y en el último a lo más ~3 caídas por nivel.
+  CHECK(LEVEL_COUNT > 0);
+  int worldFalls[3] = {}, worldLevels[3] = {}, totalTicks = 0;
+  for (uint8_t i = 0; i < LEVEL_COUNT; ++i) {
+    const Level &l = LEVELS[i];
+    const uint8_t p = par(l);
+    if (!valid(l) || p == UNREACHABLE || p > 30)
+      ++failures, printf("FAIL nivel %u par=%u\n", i + 1, p);
+    if (valid(l)) {
+      const Pos s = find(l, START);
+      for (uint8_t k = UP; k <= RIGHT; ++k)
+        if (cellAt(l, next(s, static_cast<Dir>(k))) == HOLE)
+          ++failures, printf("FAIL nivel %u hoyo junto a la S\n", i + 1);
+    }
+    if (i > 0 && l.w < LEVELS[i - 1].w)
+      ++failures, printf("FAIL nivel %u fuera de su mundo\n", i + 1);
+    const int world = l.w <= 8 ? 0 : l.w <= 10 ? 1 : 2;
+    int falls = 0, ticks = 0, done = 0;
+    for (int s = 0; s < 200; ++s) {
+      const Result x = play(l, 1, 50, s);
+      falls += x.falls;
+      ticks += x.ticks;
+      done += x.done;
+    }
+    CHECK(done == 200);
+    worldFalls[world] += falls;
+    ++worldLevels[world];
+    totalTicks += ticks / 200;
+    printf("MAZE nivel %u %ux%u par=%u caidas=%d.%02d ticks=%d\n", i + 1, l.w,
+           l.h, p, falls / 200, falls * 100 / 200 % 100, ticks / 200);
+  }
+  int prev = -1;
+  for (int w = 0; w < 3; ++w) {
+    if (worldLevels[w] == 0) continue;
+    const int avg = worldFalls[w] * 100 / (200 * worldLevels[w]); // ×100
+    printf("MAZE mundo %d caidas=%d.%02d\n", w + 1, avg / 100, avg % 100);
+    CHECK(avg > prev);
+    CHECK(w > 0 || avg < 100);
+    CHECK(avg <= 350);
+    prev = avg;
+  }
+  // Todo el juego en menos de 15 min a 0.86 s por tick.
+  printf("MAZE total ticks=%d (%d s)\n", totalTicks, totalTicks * 86 / 100);
+  CHECK(totalTicks * 86 / 100 < 15 * 60);
+
+  // BFS: par = pasos mínimos de S a M sin pisar hoyos.
+  CHECK(par(CORNER) == 4 + 2 + 4);  // →×4, ↓×2, ←×4
+  CHECK(par({4, 3, "####" "#SM#" "####"}) == 1);
+  CHECK(par({5, 3, "#####" "#SOM#" "#####"}) == UNREACHABLE);
+  CHECK(cellAt(CORNER, {-1, 0}) == WALL && cellAt(CORNER, {8, 1}) == WALL);
+  CHECK(find(CORNER, START) == (Pos{1, 1}) && find(CORNER, FINISH) == (Pos{1, 3}));
+
+  // Reglas a mano.
+  Run r;
+  CHECK(r.begin(CORNER) && r.ball == (Pos{1, 1}) && !r.done);
+  CHECK(r.step(NONE).events == 0 && r.ticks == 0);       // Derecho: nada
+  CHECK(r.step(UP).events == BUMP && r.ball == (Pos{1, 1}) && r.ticks == 0);
+  CHECK(r.step(RIGHT).events == MOVE && r.ball == (Pos{2, 1}));
+  for (int i = 0; i < 3; ++i) r.step(RIGHT);
+  CHECK(r.ball == (Pos{5, 1}));
+  CHECK(r.step(RIGHT).events == (MOVE | FALL) && r.ball == r.start &&
+        r.falls == 1 && r.ticks == 5);
+  const Dir way[] = {RIGHT, RIGHT, RIGHT, RIGHT, DOWN, DOWN,
+                     LEFT, LEFT, LEFT};
+  for (Dir d : way) CHECK(r.step(d).events == MOVE);
+  CHECK(r.step(LEFT).events == (MOVE | GOAL) && r.done &&
+        r.ball == (Pos{1, 3}) && r.ticks == 15 && r.falls == 1);
+  CHECK(r.step(UP).events == 0 && r.ticks == 15);        // Ya terminó
+  CHECK(r.begin(CORNER) && r.ticks == 0 && r.falls == 0 && !r.done);
+
+  // next(): la celda a la que apunta la flecha.
+  CHECK(next({3, 3}, UP) == (Pos{3, 2}) && next({3, 3}, DOWN) == (Pos{3, 4}));
+  CHECK(next({3, 3}, LEFT) == (Pos{2, 3}) && next({3, 3}, RIGHT) == (Pos{4, 3}));
+  CHECK(next({3, 3}, NONE) == (Pos{3, 3}));
+
+  // Estrellas.
+  CHECK(stars(10, 10, 0) == 3 && stars(10, 9, 0) == 3);
+  CHECK(stars(10, 10, 1) == 2 && stars(10, 11, 0) == 2 &&
+        stars(10, 15, 0) == 2);
+  CHECK(stars(10, 16, 0) == 1 && stars(10, 40, 3) == 1);
+
+  // tiltDir: zona muerta 100, histéresis 30, margen 40.
+  struct Row { int dx, dy; Dir cur, want; };
+  const Row rows[] = {
+      {0, 0, NONE, NONE},      {99, 0, NONE, NONE},
+      {100, 0, NONE, RIGHT},   {-100, 0, NONE, LEFT},
+      {0, 100, NONE, DOWN},    {0, -100, NONE, UP},
+      {75, 0, RIGHT, RIGHT},   {69, 0, RIGHT, NONE},    // Histéresis
+      {75, 0, LEFT, NONE},     {-75, 0, RIGHT, NONE},   // Solo la que se tenía
+      {80, 0, NONE, NONE},
+      {200, 170, DOWN, DOWN},  {200, 170, RIGHT, RIGHT}, // Casi diagonal
+      {200, 170, NONE, RIGHT}, {170, 200, NONE, DOWN},
+      {200, 170, UP, RIGHT},   {200, 150, DOWN, RIGHT}, // Fuera del margen
+      {200, -190, UP, UP},     {-200, 90, DOWN, LEFT},
+      {150, 80, DOWN, RIGHT},  // DOWN se suelta a 70: 80 aún vale, gana X
+  };
+  for (const Row &x : rows) {
+    const Dir got = tiltDir(x.dx, x.dy, x.cur, 100, 30, 40);
+    if (got != x.want) ++failures, printf("FAIL tilt %d %d %d -> %d (quería %d)\n",
+                              x.dx, x.dy, x.cur, got, x.want);
+  }
+  // Ruido en el borde: ±15 mg alrededor de 100 no hace parpadear.
+  Dir cur = NONE;
+  int changes = 0;
+  for (int i = 0; i < 200; ++i) {
+    const Dir d = tiltDir(100 + (i % 2 ? 15 : -15), 0, cur, 100, 30, 40);
+    changes += d != cur;
+    cur = d;
+  }
+  CHECK(changes <= 1);
+  // Ruido en la diagonal: no alterna entre ejes.
+  cur = RIGHT;
+  changes = 0;
+  for (int i = 0; i < 200; ++i) {
+    const int n = i % 2 ? 15 : -15;
+    const Dir d = tiltDir(200 + n, 200 - n, cur, 100, 30, 40);
+    changes += d != cur;
+    cur = d;
+  }
+  CHECK(changes == 0);
+
+  // Jugador simulado: sin retraso nunca cae y llega en par; si siempre
+  // reacciona un tick tarde, cae una y otra vez en el hoyo de la esquina; si
+  // solo a veces, termina con algunas caídas.
+  const Result p0 = play(CORNER, 0), always = play(CORNER, 1);
+  CHECK(p0.done && p0.falls == 0 && p0.ticks == par(CORNER));
+  CHECK(!always.done && always.falls >= 10);
+  for (int lag = 1; lag <= 2; ++lag) {
+    int falls = 0, ticks = 0, done = 0;
+    for (int s = 0; s < 200; ++s) {
+      const Result x = play(CORNER, lag, 50, s);
+      falls += x.falls;
+      ticks += x.ticks;
+      done += x.done;
+    }
+    printf("MAZE corner par=%d lag%d caidas=%d.%02d ticks=%d terminados=%d/200\n",
+           par(CORNER), lag, falls / 200, falls * 100 / 200 % 100,
+           ticks / 200, done);
+    CHECK(done == 200 && falls > 0);
+  }
+  return failures == 0 ? 0 : 1;
+}
+"""
+
+
 def build_and_run(program):
     with tempfile.TemporaryDirectory() as tmp:
         source, exe = Path(tmp, "t.cpp"), Path(tmp, "t")
@@ -824,6 +1042,15 @@ class CupTest(unittest.TestCase):
 class FutbolitoTest(unittest.TestCase):
     def test_rules(self):
         run = build_and_run(FUTBOLITO)
+        self.assertEqual(failures(run), [])
+        self.assertEqual(run.returncode, 0)
+
+
+@unittest.skipUnless(CXX, "sin compilador de C++")
+class MazeTest(unittest.TestCase):
+    def test_rules(self):
+        run = build_and_run(MAZE)
+        print(run.stdout)
         self.assertEqual(failures(run), [])
         self.assertEqual(run.returncode, 0)
 

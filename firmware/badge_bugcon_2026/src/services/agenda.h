@@ -22,7 +22,7 @@ struct Talk {
   uint32_t date;      // AAAAMMDD en hora local; 0 = por confirmar
   uint16_t start;     // Minutos desde las 00:00
   uint16_t end;       // Minutos desde las 00:00 (> start)
-  const char *row;    // Renglón de la lista: "Vie 10:00 Ponente"
+  const char *row;    // Renglón de la lista: "Vie 10:00 Título"
   const char *detail; // Pantalla de la charla, ya cortada en renglones
 };
 
